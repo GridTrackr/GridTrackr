@@ -1,0 +1,19 @@
+{
+  "name": "gastracker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Live map of European gas storage, landing page and (later) a self-serve API.",
+  "scripts": {
+    "fetch-data": "node scripts/fetch-agsi.mjs",
+    "build-geo": "node scripts/build-geo.mjs",
+    "sample-data": "node scripts/make-sample.mjs",
+    "dev": "npx --yes serve public -l 8080"
+  },
+  "engines": { "node": ">=20" },
+  "devDependencies": {
+    "d3-geo": "^3.1.1",
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2"
+  }
+}

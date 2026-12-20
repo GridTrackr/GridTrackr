@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GasTracker · Europe's gas storage, live</title>
+  <meta name="description" content="A live map of European natural gas storage levels, updated daily from GIE AGSI+.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><span class="brand-mark">◆</span>GasTracker</a>
+    <nav>
+      <a href="/map/">Live map</a>
+      <a href="#api">API <span class="pill">soon</span></a>
+      <a href="#data">Data</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div>
+        <h1>Europe's gas,<br>live on one map.</h1>
+        <p class="lead">See how full every country's gas storage is, how fast it is being filled or drawn down, and how today compares with last year. Updated every day from official operator data.</p>
+        <div class="ctas">
+          <a class="btn btn-primary" href="/map/">Open the live map →</a>
+          <a class="btn btn-ghost" href="#api">Get API access</a>
+        </div>
+        <div class="kpis">
+          <div class="kpi"><div class="v num" id="kpi-full">–</div><div class="l">EU storage full</div></div>
+          <div class="kpi"><div class="v num" id="kpi-twh">–</div><div class="l">Gas in storage</div></div>
+          <div class="kpi"><div class="v num" id="kpi-yoy">–</div><div class="l">vs. a year ago</div></div>
+        </div>
+        <p class="muted" style="font-size:13px;margin-top:14px">Gas day <span id="kpi-day">–</span></p>
+      </div>
+      <a class="preview" href="/map/" aria-label="Open the live map">
+        <svg id="preview" role="img" aria-label="Map of European gas storage levels"></svg>
+        <span class="btn btn-primary open">Explore →</span>
+      </a>
+    </section>
+
+    <section class="features" id="data">
+      <div class="card"><h3>Storage by country</h3><p>Fill level, gas in storage and working capacity for every European country that reports to GIE AGSI+.</p></div>
+      <div class="card"><h3>Daily flows</h3><p>Injection and withdrawal per day, so you can see whether Europe is filling up or drawing down.</p></div>
+      <div class="card"><h3>Year-on-year</h3><p>A year of history for every country, compared with the same day last year.</p></div>
+      <div class="card" id="api"><h3>API <span class="pill">coming soon</span></h3><p>A simple self-serve REST API with the same data, cleaned and consistent. Sign-up opens soon.</p></div>
+    </section>
+  </main>
+
+  <footer>
+    Data: <a href="https://agsi.gie.eu" rel="noopener">GIE AGSI+</a> (Gas Infrastructure Europe). Figures are as reported by storage operators and may be revised.
+  </footer>
+
+  <script type="module">
+    import { loadData, drawMap, fmt, sampleBanner } from '/js/common.js';
+    const { geo, storage } = await loadData();
+    sampleBanner(storage);
+    drawMap(document.getElementById('preview'), geo, storage, { labels: false });
+    const eu = storage.eu;
+    if (eu) {
+      document.getElementById('kpi-full').textContent = fmt.pct(eu.full);
+      document.getElementById('kpi-twh').textContent = fmt.twh(eu.gasInStorage);
+      const yoy = eu.fullYearAgo !== null ? eu.full - eu.fullYearAgo : null;
+      const el = document.getElementById('kpi-yoy');
+      el.textContent = fmt.pp(yoy);
+      if (yoy !== null) el.className = 'v num ' + (yoy >= 0 ? 'up' : 'down');
+      document.getElementById('kpi-day').textContent = fmt.date(eu.gasDay);
+    }
+  </script>
+</body>
+</html>

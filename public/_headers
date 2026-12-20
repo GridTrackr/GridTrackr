@@ -1,0 +1,4 @@
+/data/storage.json
+  Cache-Control: public, max-age=600
+/data/europe-geo.json
+  Cache-Control: public, max-age=86400
