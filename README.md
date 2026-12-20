@@ -1,4 +1,6 @@
-# GasTracker
+# GridTrackr
+
+Live at https://gridtrackr.com
 
 A public website with a live, interactive map of European gas storage, in the spirit of Electricity Maps. A self-serve API comes later.
 
