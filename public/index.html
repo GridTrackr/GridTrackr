@@ -3,70 +3,97 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>GridTrackr · Europe's gas storage, live</title>
-  <meta name="description" content="A live map of European natural gas storage levels, updated daily from GIE AGSI+.">
+  <title>GridTrackr · Gas and power data for every market</title>
+  <meta name="description" content="Official gas and power data from grid operators and agencies, cleaned into one format, with the source and licence on every series.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/css/style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/home.css">
 </head>
 <body>
-  <header class="topbar">
-    <a class="brand" href="/"><span class="brand-mark">◆</span>GridTrackr</a>
+  <header class="bar">
+    <a class="logo" href="/">gridtrackr</a>
     <nav>
-      <a href="/map/">Live map</a>
-      <a href="#api">API <span class="pill">soon</span></a>
-      <a href="#data">Data</a>
+      <a href="#datasets">Datasets</a>
+      <a href="#api">API</a>
+      <a href="#sources">Sources</a>
+      <a href="/map/">EU gas storage</a>
     </nav>
   </header>
 
-  <main>
-    <section class="hero">
-      <div>
-        <h1>Europe's gas,<br>live on one map.</h1>
-        <p class="lead">See how full every country's gas storage is, how fast it is being filled or drawn down, and how today compares with last year. Updated every day from official operator data.</p>
-        <div class="ctas">
-          <a class="btn btn-primary" href="/map/">Open the live map →</a>
-          <a class="btn btn-ghost" href="#api">Get API access</a>
-        </div>
-        <div class="kpis">
-          <div class="kpi"><div class="v num" id="kpi-full">–</div><div class="l">EU storage full</div></div>
-          <div class="kpi"><div class="v num" id="kpi-twh">–</div><div class="l">Gas in storage</div></div>
-          <div class="kpi"><div class="v num" id="kpi-yoy">–</div><div class="l">vs. a year ago</div></div>
-        </div>
-        <p class="muted" style="font-size:13px;margin-top:14px">Gas day <span id="kpi-day">–</span></p>
+  <section class="stage">
+    <aside class="panel" id="panel" aria-live="polite"></aside>
+    <div class="map" id="map-wrap">
+      <svg id="map" role="img" aria-label="World map of GridTrackr data coverage"></svg>
+      <div class="tip" id="tip"></div>
+      <div class="zoom">
+        <button id="zin" aria-label="Zoom in">+</button>
+        <button id="zout" aria-label="Zoom out">−</button>
+        <button id="zhome" aria-label="Reset view">⟲</button>
       </div>
-      <a class="preview" href="/map/" aria-label="Open the live map">
-        <svg id="preview" role="img" aria-label="Map of European gas storage levels"></svg>
-        <span class="btn btn-primary open">Explore →</span>
-      </a>
+    </div>
+  </section>
+
+  <main>
+    <section class="block" id="datasets">
+      <div class="block-head">
+        <h2>Datasets</h2>
+        <p>The fundamentals analysts ask for most, in one schema: same units, UTC timestamps, same fuel names in every country.</p>
+      </div>
+      <table class="t">
+        <thead><tr><th>Data</th><th>Resolution</th><th>Coverage today</th></tr></thead>
+        <tbody>
+          <tr><td>Power generation by fuel</td><td class="m">3 min – 30 min</td><td>Germany, France, Belgium, Denmark, Finland, Great Britain, Ireland, United States</td></tr>
+          <tr><td>Power demand and forecasts</td><td class="m">15 min – hourly</td><td>Same markets</td></tr>
+          <tr><td>Cross-border power flows</td><td class="m">Hourly</td><td>All ENTSO-E countries</td></tr>
+          <tr><td>Outages</td><td class="m">Per event</td><td>Nordic countries</td></tr>
+          <tr><td>Gas storage</td><td class="m">Daily</td><td>All EU storage countries, Ukraine, Great Britain, United States (weekly)</td></tr>
+          <tr><td>LNG terminals</td><td class="m">Daily</td><td>All European LNG terminals</td></tr>
+          <tr><td>Gas flows, supply and demand</td><td class="m">Daily</td><td>Great Britain, Germany (imports and exports), Denmark</td></tr>
+          <tr><td>Gas demand by sector</td><td class="m">Hourly – daily</td><td>France, United States (monthly)</td></tr>
+          <tr><td>Generation, demand and emissions</td><td class="m">Monthly – yearly</td><td>About 200 countries</td></tr>
+        </tbody>
+      </table>
     </section>
 
-    <section class="features" id="data">
-      <div class="card"><h3>Storage by country</h3><p>Fill level, gas in storage and working capacity for every European country that reports to GIE AGSI+.</p></div>
-      <div class="card"><h3>Daily flows</h3><p>Injection and withdrawal per day, so you can see whether Europe is filling up or drawing down.</p></div>
-      <div class="card"><h3>Year-on-year</h3><p>A year of history for every country, compared with the same day last year.</p></div>
-      <div class="card" id="api"><h3>API <span class="pill">coming soon</span></h3><p>A simple self-serve REST API with the same data, cleaned and consistent. Sign-up opens soon.</p></div>
+    <section class="block split" id="api">
+      <div class="block-head">
+        <h2>One API <span class="tag">in development</span></h2>
+        <p>Every market through the same endpoints. Each series carries its source, licence and last update, so you always know where a number comes from.</p>
+        <p class="small">The example shows the planned format.</p>
+      </div>
+      <pre class="code"><span class="c"># Generation by fuel, Germany, 15 min</span>
+curl https://api.gridtrackr.com/v1/power/generation \
+  -G -d country=DE -d start=2026-12-21 \
+  -H "Authorization: Bearer $GRIDTRACKR_KEY"
+
+{
+  <span class="k">"country"</span>: <span class="s">"DE"</span>,
+  <span class="k">"unit"</span>: <span class="s">"MW"</span>,
+  <span class="k">"resolution"</span>: <span class="s">"PT15M"</span>,
+  <span class="k">"source"</span>: { <span class="k">"name"</span>: <span class="s">"SMARD"</span>, <span class="k">"licence"</span>: <span class="s">"CC BY 4.0"</span> },
+  <span class="k">"data"</span>: [
+    { <span class="k">"t"</span>: <span class="s">"2026-12-21T00:00Z"</span>, <span class="k">"wind_onshore"</span>: <span class="n">31240</span>, <span class="k">"solar"</span>: <span class="n">0</span>, <span class="k">"gas"</span>: <span class="n">6810</span> },
+    …
+  ]
+}</pre>
+    </section>
+
+    <section class="block" id="sources">
+      <div class="block-head">
+        <h2>Sources and licences</h2>
+        <p>Only data we are allowed to share goes into GridTrackr. Where an operator's terms don't allow it, we ask first, and the map shows where we are still waiting.</p>
+      </div>
+      <div class="src" id="src"></div>
     </section>
   </main>
 
-  <footer>
-    Data: <a href="https://agsi.gie.eu" rel="noopener">GIE AGSI+</a> (Gas Infrastructure Europe). Figures are as reported by storage operators and may be revised.
+  <footer class="foot">
+    <span>© 2026 GridTrackr · Md Import AS</span>
+    <span>Map: Natural Earth. Coverage updated <span id="upd">–</span>.</span>
   </footer>
 
-  <script type="module">
-    import { loadData, drawMap, fmt, sampleBanner } from '/js/common.js';
-    const { geo, storage } = await loadData();
-    sampleBanner(storage);
-    drawMap(document.getElementById('preview'), geo, storage, { labels: false });
-    const eu = storage.eu;
-    if (eu) {
-      document.getElementById('kpi-full').textContent = fmt.pct(eu.full);
-      document.getElementById('kpi-twh').textContent = fmt.twh(eu.gasInStorage);
-      const yoy = eu.fullYearAgo !== null ? eu.full - eu.fullYearAgo : null;
-      const el = document.getElementById('kpi-yoy');
-      el.textContent = fmt.pp(yoy);
-      if (yoy !== null) el.className = 'v num ' + (yoy >= 0 ? 'up' : 'down');
-      document.getElementById('kpi-day').textContent = fmt.date(eu.gasDay);
-    }
-  </script>
+  <script type="module" src="/js/home.js"></script>
 </body>
 </html>

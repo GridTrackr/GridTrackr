@@ -1,0 +1,1361 @@
+{
+ "updated": "2026-12-22",
+ "sources": {
+  "smard": {
+   "name": "SMARD (Bundesnetzagentur)",
+   "url": "https://www.smard.de",
+   "licence": "CC BY 4.0",
+   "credit": "Bundesnetzagentur | SMARD.de"
+  },
+  "eco2mix": {
+   "name": "éCO2mix, RTE via ODRÉ",
+   "url": "https://odre.opendatasoft.com",
+   "licence": "Licence Ouverte 2.0",
+   "credit": "RTE / ODRÉ"
+  },
+  "elia": {
+   "name": "Elia Open Data",
+   "url": "https://opendata.elia.be",
+   "licence": "CC BY 4.0",
+   "credit": "Elia"
+  },
+  "energinet": {
+   "name": "Energi Data Service (Energinet)",
+   "url": "https://www.energidataservice.dk",
+   "licence": "CC BY 4.0",
+   "credit": "Energinet"
+  },
+  "fingrid": {
+   "name": "Fingrid Open Data",
+   "url": "https://data.fingrid.fi",
+   "licence": "CC BY 4.0",
+   "credit": "Fingrid"
+  },
+  "elexon": {
+   "name": "Elexon BMRS",
+   "url": "https://bmrs.elexon.co.uk",
+   "licence": "BMRS licence",
+   "credit": "Elexon"
+  },
+  "neso": {
+   "name": "NESO Data Portal",
+   "url": "https://www.neso.energy/data-portal",
+   "licence": "NESO Open Licence",
+   "credit": "National Energy System Operator"
+  },
+  "eirgrid": {
+   "name": "EirGrid and SONI Smart Grid Dashboard",
+   "url": "https://www.smartgriddashboard.com",
+   "licence": "EirGrid open data licence",
+   "credit": "EirGrid / SONI"
+  },
+  "entsoe": {
+   "name": "ENTSO-E Transparency Platform (free re-use list)",
+   "url": "https://transparency.entsoe.eu",
+   "licence": "Free re-use (CC)",
+   "credit": "ENTSO-E"
+  },
+  "nucs": {
+   "name": "NUCS, Nordic Unavailability Collection System",
+   "url": "https://www.nucs.net",
+   "licence": "Written permission",
+   "credit": "Nordic Unavailability Collection System (NUCS), www.nucs.net"
+  },
+  "ember": {
+   "name": "Ember",
+   "url": "https://ember-energy.org",
+   "licence": "CC BY 4.0",
+   "credit": "Ember"
+  },
+  "eia": {
+   "name": "U.S. Energy Information Administration",
+   "url": "https://www.eia.gov/opendata/",
+   "licence": "Public domain",
+   "credit": "U.S. EIA"
+  },
+  "agsi": {
+   "name": "GIE AGSI+",
+   "url": "https://agsi.gie.eu",
+   "licence": "GIE data terms",
+   "credit": "GIE AGSI+"
+  },
+  "alsi": {
+   "name": "GIE ALSI",
+   "url": "https://alsi.gie.eu",
+   "licence": "GIE data terms",
+   "credit": "GIE ALSI"
+  },
+  "bnetza": {
+   "name": "Bundesnetzagentur gas supply page",
+   "url": "https://www.bundesnetzagentur.de",
+   "licence": "Datenlizenz Deutschland BY 2.0",
+   "credit": "Bundesnetzagentur"
+  },
+  "odregas": {
+   "name": "ODRÉ gas data (NaTran, Teréga)",
+   "url": "https://odre.opendatasoft.com",
+   "licence": "Licence Ouverte 2.0",
+   "credit": "NaTran, Teréga / ODRÉ"
+  },
+  "nationalgas": {
+   "name": "National Gas Data Portal",
+   "url": "https://data.nationalgas.com",
+   "licence": "Open reuse, written confirmation",
+   "credit": "National Gas Transmission"
+  },
+  "energinetgas": {
+   "name": "Energi Data Service, Gasflow (Energinet)",
+   "url": "https://www.energidataservice.dk",
+   "licence": "CC BY 4.0",
+   "credit": "Energinet"
+  }
+ },
+ "countries": {
+  "DE": {
+   "power": {
+    "level": 3,
+    "data": [
+     [
+      "Generation by fuel",
+      "15 min",
+      "smard"
+     ],
+     [
+      "Load and forecasts",
+      "15 min",
+      "smard"
+     ],
+     [
+      "Cross-border flows",
+      "15 min",
+      "smard"
+     ]
+    ]
+   },
+   "gas": {
+    "level": 3,
+    "data": [
+     [
+      "Imports and exports by country, LNG",
+      "Daily",
+      "bnetza"
+     ],
+     [
+      "Storage",
+      "Daily",
+      "agsi"
+     ],
+     [
+      "LNG terminals",
+      "Daily",
+      "alsi"
+     ]
+    ],
+    "note": "Pipeline-level flows: permission requested from 15 operators."
+   }
+  },
+  "FR": {
+   "power": {
+    "level": 3,
+    "data": [
+     [
+      "Generation by fuel",
+      "15 min",
+      "eco2mix"
+     ],
+     [
+      "Load and CO2 intensity",
+      "15 min",
+      "eco2mix"
+     ],
+     [
+      "Cross-border exchanges",
+      "15 min",
+      "eco2mix"
+     ]
+    ]
+   },
+   "gas": {
+    "level": 3,
+    "data": [
+     [
+      "Demand by sector (power, industry, homes)",
+      "Hourly and daily",
+      "odregas"
+     ],
+     [
+      "Storage",
+      "Daily",
+      "agsi"
+     ],
+     [
+      "LNG terminals",
+      "Daily",
+      "alsi"
+     ]
+    ],
+    "note": "Flows published only on ENTSOG or NaTran SMART are not included."
+   }
+  },
+  "BE": {
+   "power": {
+    "level": 3,
+    "data": [
+     [
+      "Generation by fuel",
+      "15 min",
+      "elia"
+     ],
+     [
+      "Load",
+      "15 min",
+      "elia"
+     ],
+     [
+      "Wind and solar forecasts",
+      "15 min",
+      "elia"
+     ],
+     [
+      "Cross-border flows",
+      "15 min",
+      "elia"
+     ]
+    ]
+   },
+   "gas": {
+    "level": 2,
+    "data": [
+     [
+      "Storage",
+      "Daily",
+      "agsi"
+     ],
+     [
+      "LNG terminals",
+      "Daily",
+      "alsi"
+     ]
+    ],
+    "note": "Pipeline flows and demand: permission requested from the gas grid operator."
+   }
+  },
+  "DK": {
+   "power": {
+    "level": 3,
+    "data": [
+     [
+      "Generation and consumption",
+      "Hourly or faster",
+      "energinet"
+     ],
+     [
+      "Cross-border exchanges",
+      "Hourly or faster",
+      "energinet"
+     ],
+     [
+      "Outages",
+      "Per event",
+      "nucs"
+     ]
+    ]
+   },
+   "gas": {
+    "level": 3,
+    "data": [
+     [
+      "Flows (North Sea, biogas, storage, borders)",
+      "Daily",
+      "energinetgas"
+     ],
+     [
+      "Storage",
+      "Daily",
+      "agsi"
+     ]
+    ]
+   }
+  },
+  "FI": {
+   "power": {
+    "level": 3,
+    "data": [
+     [
+      "Generation and consumption",
+      "Down to 3 min",
+      "fingrid"
+     ],
+     [
+      "Forecasts",
+      "Hourly",
+      "fingrid"
+     ],
+     [
+      "Outages",
+      "Per event",
+      "nucs"
+     ]
+    ]
+   },
+   "gas": {
+    "level": 2,
+    "data": [
+     [
+      "LNG terminals",
+      "Daily",
+      "alsi"
+     ]
+    ],
+    "note": "Pipeline flows and demand: permission requested from the gas grid operator."
+   }
+  },
+  "GB": {
+   "power": {
+    "level": 3,
+    "data": [
+     [
+      "Generation by fuel",
+      "30 min",
+      "elexon"
+     ],
+     [
+      "Demand",
+      "30 min",
+      "elexon"
+     ],
+     [
+      "Demand and wind forecasts",
+      "30 min",
+      "neso"
+     ]
+    ]
+   },
+   "gas": {
+    "level": 3,
+    "data": [
+     [
+      "Flows, supply and demand",
+      "Daily and within-day",
+      "nationalgas"
+     ],
+     [
+      "Storage",
+      "Daily",
+      "agsi"
+     ]
+    ]
+   }
+  },
+  "IE": {
+   "power": {
+    "level": 3,
+    "data": [
+     [
+      "Generation mix, wind",
+      "15 min",
+      "eirgrid"
+     ],
+     [
+      "Demand",
+      "15 min",
+      "eirgrid"
+     ]
+    ]
+   },
+   "gas": {
+    "level": 1,
+    "data": [],
+    "note": "Pipeline flows and demand: permission requested from the gas grid operator."
+   }
+  },
+  "AL": {
+   "power": {
+    "level": 2,
+    "data": [
+     [
+      "Cross-border physical flows",
+      "Hourly",
+      "entsoe"
+     ],
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Generation and load: permission requested from the grid operator."
+   }
+  },
+  "AT": {
+   "power": {
+    "level": 2,
+    "data": [
+     [
+      "Cross-border physical flows",
+      "Hourly",
+      "entsoe"
+     ],
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Generation and load: permission requested from the grid operator."
+   },
+   "gas": {
+    "level": 2,
+    "data": [
+     [
+      "Storage",
+      "Daily",
+      "agsi"
+     ]
+    ],
+    "note": "Pipeline flows and demand: permission requested from the gas grid operator."
+   }
+  },
+  "BA": {
+   "power": {
+    "level": 2,
+    "data": [
+     [
+      "Cross-border physical flows",
+      "Hourly",
+      "entsoe"
+     ],
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Generation and load: permission requested from the grid operator."
+   }
+  },
+  "BG": {
+   "power": {
+    "level": 2,
+    "data": [
+     [
+      "Cross-border physical flows",
+      "Hourly",
+      "entsoe"
+     ],
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Generation and load: permission requested from the grid operator."
+   },
+   "gas": {
+    "level": 2,
+    "data": [
+     [
+      "Storage",
+      "Daily",
+      "agsi"
+     ]
+    ],
+    "note": "Pipeline flows and demand: permission requested from the gas grid operator."
+   }
+  },
+  "HR": {
+   "power": {
+    "level": 2,
+    "data": [
+     [
+      "Cross-border physical flows",
+      "Hourly",
+      "entsoe"
+     ],
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Generation and load: permission requested from the grid operator."
+   },
+   "gas": {
+    "level": 2,
+    "data": [
+     [
+      "Storage",
+      "Daily",
+      "agsi"
+     ],
+     [
+      "LNG terminals",
+      "Daily",
+      "alsi"
+     ]
+    ],
+    "note": "Pipeline flows and demand: permission requested from the gas grid operator."
+   }
+  },
+  "CY": {
+   "power": {
+    "level": 2,
+    "data": [
+     [
+      "Cross-border physical flows",
+      "Hourly",
+      "entsoe"
+     ],
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Generation and load: permission requested from the grid operator."
+   }
+  },
+  "CZ": {
+   "power": {
+    "level": 2,
+    "data": [
+     [
+      "Cross-border physical flows",
+      "Hourly",
+      "entsoe"
+     ],
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Generation and load: permission requested from the grid operator."
+   },
+   "gas": {
+    "level": 2,
+    "data": [
+     [
+      "Storage",
+      "Daily",
+      "agsi"
+     ]
+    ],
+    "note": "Pipeline flows and demand: permission requested from the gas grid operator."
+   }
+  },
+  "EE": {
+   "power": {
+    "level": 2,
+    "data": [
+     [
+      "Cross-border physical flows",
+      "Hourly",
+      "entsoe"
+     ],
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Generation and load: permission requested from the grid operator."
+   }
+  },
+  "GR": {
+   "power": {
+    "level": 2,
+    "data": [
+     [
+      "Cross-border physical flows",
+      "Hourly",
+      "entsoe"
+     ],
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Generation and load: permission requested from the grid operator."
+   },
+   "gas": {
+    "level": 2,
+    "data": [
+     [
+      "LNG terminals",
+      "Daily",
+      "alsi"
+     ]
+    ],
+    "note": "Pipeline flows and demand: permission requested from the gas grid operator."
+   }
+  },
+  "HU": {
+   "power": {
+    "level": 2,
+    "data": [
+     [
+      "Cross-border physical flows",
+      "Hourly",
+      "entsoe"
+     ],
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Generation and load: permission requested from the grid operator."
+   },
+   "gas": {
+    "level": 2,
+    "data": [
+     [
+      "Storage",
+      "Daily",
+      "agsi"
+     ]
+    ],
+    "note": "Pipeline flows and demand: permission requested from the gas grid operator."
+   }
+  },
+  "IS": {
+   "power": {
+    "level": 2,
+    "data": [
+     [
+      "Cross-border physical flows",
+      "Hourly",
+      "entsoe"
+     ],
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Generation and load: permission requested from the grid operator."
+   }
+  },
+  "IT": {
+   "power": {
+    "level": 2,
+    "data": [
+     [
+      "Cross-border physical flows",
+      "Hourly",
+      "entsoe"
+     ],
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Generation and load: permission requested from the grid operator."
+   },
+   "gas": {
+    "level": 2,
+    "data": [
+     [
+      "Storage",
+      "Daily",
+      "agsi"
+     ],
+     [
+      "LNG terminals",
+      "Daily",
+      "alsi"
+     ]
+    ],
+    "note": "Pipeline flows and demand: permission requested from the gas grid operator."
+   }
+  },
+  "LV": {
+   "power": {
+    "level": 2,
+    "data": [
+     [
+      "Cross-border physical flows",
+      "Hourly",
+      "entsoe"
+     ],
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Generation and load: permission requested from the grid operator."
+   },
+   "gas": {
+    "level": 2,
+    "data": [
+     [
+      "Storage",
+      "Daily",
+      "agsi"
+     ]
+    ],
+    "note": "Pipeline flows and demand: permission requested from the gas grid operator."
+   }
+  },
+  "LT": {
+   "power": {
+    "level": 2,
+    "data": [
+     [
+      "Cross-border physical flows",
+      "Hourly",
+      "entsoe"
+     ],
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Generation and load: permission requested from the grid operator."
+   },
+   "gas": {
+    "level": 2,
+    "data": [
+     [
+      "LNG terminals",
+      "Daily",
+      "alsi"
+     ]
+    ],
+    "note": "Pipeline flows and demand: permission requested from the gas grid operator."
+   }
+  },
+  "LU": {
+   "power": {
+    "level": 2,
+    "data": [
+     [
+      "Cross-border physical flows",
+      "Hourly",
+      "entsoe"
+     ],
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Generation and load: permission requested from the grid operator."
+   }
+  },
+  "MD": {
+   "power": {
+    "level": 2,
+    "data": [
+     [
+      "Cross-border physical flows",
+      "Hourly",
+      "entsoe"
+     ],
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Generation and load: permission requested from the grid operator."
+   }
+  },
+  "ME": {
+   "power": {
+    "level": 2,
+    "data": [
+     [
+      "Cross-border physical flows",
+      "Hourly",
+      "entsoe"
+     ],
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Generation and load: permission requested from the grid operator."
+   }
+  },
+  "NL": {
+   "power": {
+    "level": 2,
+    "data": [
+     [
+      "Cross-border physical flows",
+      "Hourly",
+      "entsoe"
+     ],
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Generation and load: permission requested from the grid operator."
+   },
+   "gas": {
+    "level": 2,
+    "data": [
+     [
+      "Storage",
+      "Daily",
+      "agsi"
+     ],
+     [
+      "LNG terminals",
+      "Daily",
+      "alsi"
+     ]
+    ],
+    "note": "Pipeline flows and demand: permission requested from the gas grid operator."
+   }
+  },
+  "MK": {
+   "power": {
+    "level": 2,
+    "data": [
+     [
+      "Cross-border physical flows",
+      "Hourly",
+      "entsoe"
+     ],
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Generation and load: permission requested from the grid operator."
+   }
+  },
+  "PL": {
+   "power": {
+    "level": 2,
+    "data": [
+     [
+      "Cross-border physical flows",
+      "Hourly",
+      "entsoe"
+     ],
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Generation and load: permission requested from the grid operator."
+   },
+   "gas": {
+    "level": 2,
+    "data": [
+     [
+      "Storage",
+      "Daily",
+      "agsi"
+     ]
+    ],
+    "note": "Pipeline flows and demand: permission requested from the gas grid operator."
+   }
+  },
+  "PT": {
+   "power": {
+    "level": 2,
+    "data": [
+     [
+      "Cross-border physical flows",
+      "Hourly",
+      "entsoe"
+     ],
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Generation and load: permission requested from the grid operator."
+   },
+   "gas": {
+    "level": 2,
+    "data": [
+     [
+      "Storage",
+      "Daily",
+      "agsi"
+     ],
+     [
+      "LNG terminals",
+      "Daily",
+      "alsi"
+     ]
+    ],
+    "note": "Pipeline flows and demand: permission requested from the gas grid operator."
+   }
+  },
+  "RO": {
+   "power": {
+    "level": 2,
+    "data": [
+     [
+      "Cross-border physical flows",
+      "Hourly",
+      "entsoe"
+     ],
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Generation and load: permission requested from the grid operator."
+   },
+   "gas": {
+    "level": 2,
+    "data": [
+     [
+      "Storage",
+      "Daily",
+      "agsi"
+     ]
+    ],
+    "note": "Pipeline flows and demand: permission requested from the gas grid operator."
+   }
+  },
+  "RS": {
+   "power": {
+    "level": 2,
+    "data": [
+     [
+      "Cross-border physical flows",
+      "Hourly",
+      "entsoe"
+     ],
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Generation and load: permission requested from the grid operator."
+   }
+  },
+  "SK": {
+   "power": {
+    "level": 2,
+    "data": [
+     [
+      "Cross-border physical flows",
+      "Hourly",
+      "entsoe"
+     ],
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Generation and load: permission requested from the grid operator."
+   },
+   "gas": {
+    "level": 2,
+    "data": [
+     [
+      "Storage",
+      "Daily",
+      "agsi"
+     ]
+    ],
+    "note": "Pipeline flows and demand: permission requested from the gas grid operator."
+   }
+  },
+  "SI": {
+   "power": {
+    "level": 2,
+    "data": [
+     [
+      "Cross-border physical flows",
+      "Hourly",
+      "entsoe"
+     ],
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Generation and load: permission requested from the grid operator."
+   },
+   "gas": {
+    "level": 1,
+    "data": [],
+    "note": "Pipeline flows and demand: permission requested from the gas grid operator."
+   }
+  },
+  "ES": {
+   "power": {
+    "level": 2,
+    "data": [
+     [
+      "Cross-border physical flows",
+      "Hourly",
+      "entsoe"
+     ],
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Generation and load: permission requested from the grid operator."
+   },
+   "gas": {
+    "level": 2,
+    "data": [
+     [
+      "Storage",
+      "Daily",
+      "agsi"
+     ],
+     [
+      "LNG terminals",
+      "Daily",
+      "alsi"
+     ]
+    ],
+    "note": "Pipeline flows and demand: permission requested from the gas grid operator."
+   }
+  },
+  "CH": {
+   "power": {
+    "level": 2,
+    "data": [
+     [
+      "Cross-border physical flows",
+      "Hourly",
+      "entsoe"
+     ],
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Generation and load: permission requested from the grid operator."
+   }
+  },
+  "UA": {
+   "power": {
+    "level": 2,
+    "data": [
+     [
+      "Cross-border physical flows",
+      "Hourly",
+      "entsoe"
+     ],
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Generation and load: permission requested from the grid operator."
+   },
+   "gas": {
+    "level": 2,
+    "data": [
+     [
+      "Storage",
+      "Daily",
+      "agsi"
+     ]
+    ],
+    "note": "Pipeline flows and demand: permission requested from the gas grid operator."
+   }
+  },
+  "NO": {
+   "power": {
+    "level": 2,
+    "data": [
+     [
+      "Cross-border physical flows",
+      "Hourly",
+      "entsoe"
+     ],
+     [
+      "Outages",
+      "Per event",
+      "nucs"
+     ],
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Generation and load: permission requested from the grid operator."
+   }
+  },
+  "SE": {
+   "power": {
+    "level": 2,
+    "data": [
+     [
+      "Cross-border physical flows",
+      "Hourly",
+      "entsoe"
+     ],
+     [
+      "Outages",
+      "Per event",
+      "nucs"
+     ],
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Generation and load: permission requested from the grid operator."
+   },
+   "gas": {
+    "level": 2,
+    "data": [
+     [
+      "Storage",
+      "Daily",
+      "agsi"
+     ]
+    ],
+    "note": "Pipeline flows and demand: permission requested from the gas grid operator."
+   }
+  },
+  "US": {
+   "power": {
+    "level": 3,
+    "data": [
+     [
+      "Generation by fuel",
+      "Hourly",
+      "eia"
+     ],
+     [
+      "Demand and forecast",
+      "Hourly",
+      "eia"
+     ],
+     [
+      "Interchange between regions",
+      "Hourly",
+      "eia"
+     ]
+    ]
+   },
+   "gas": {
+    "level": 3,
+    "data": [
+     [
+      "Storage",
+      "Weekly",
+      "eia"
+     ],
+     [
+      "Production and consumption by sector",
+      "Monthly",
+      "eia"
+     ],
+     [
+      "LNG exports",
+      "Monthly",
+      "eia"
+     ]
+    ]
+   }
+  },
+  "JP": {
+   "power": {
+    "level": 1,
+    "data": [
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Grid operator data: licence check in progress."
+   },
+   "gas": {
+    "level": 1,
+    "data": [],
+    "note": "Official sources found, licence check in progress."
+   }
+  },
+  "KR": {
+   "power": {
+    "level": 1,
+    "data": [
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Grid operator data: licence check in progress."
+   },
+   "gas": {
+    "level": 1,
+    "data": [],
+    "note": "Official sources found, licence check in progress."
+   }
+  },
+  "TW": {
+   "power": {
+    "level": 1,
+    "data": [
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Grid operator data: licence check in progress."
+   },
+   "gas": {
+    "level": 1,
+    "data": [],
+    "note": "Official sources found, licence check in progress."
+   }
+  },
+  "IN": {
+   "power": {
+    "level": 1,
+    "data": [
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Grid operator data: licence check in progress."
+   },
+   "gas": {
+    "level": 1,
+    "data": [],
+    "note": "Official sources found, licence check in progress."
+   }
+  },
+  "SG": {
+   "power": {
+    "level": 1,
+    "data": [
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Grid operator data: licence check in progress."
+   },
+   "gas": {
+    "level": 1,
+    "data": [],
+    "note": "Official sources found, licence check in progress."
+   }
+  },
+  "MY": {
+   "power": {
+    "level": 1,
+    "data": [
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Grid operator data: licence check in progress."
+   },
+   "gas": {
+    "level": 1,
+    "data": [],
+    "note": "Official sources found, licence check in progress."
+   }
+  },
+  "AU": {
+   "power": {
+    "level": 1,
+    "data": [
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Grid operator data: licence check in progress."
+   },
+   "gas": {
+    "level": 1,
+    "data": [],
+    "note": "Official sources found, licence check in progress."
+   }
+  },
+  "CN": {
+   "power": {
+    "level": 1,
+    "data": [
+     [
+      "Generation by fuel, demand, emissions",
+      "Monthly or yearly",
+      "ember"
+     ]
+    ],
+    "note": "Grid operator data: licence check in progress."
+   },
+   "gas": {
+    "level": 1,
+    "data": [],
+    "note": "Official sources found, licence check in progress."
+   }
+  },
+  "TH": {
+   "gas": {
+    "level": 1,
+    "data": [],
+    "note": "Official sources found, licence check in progress."
+   }
+  },
+  "ID": {
+   "gas": {
+    "level": 1,
+    "data": [],
+    "note": "Official sources found, licence check in progress."
+   }
+  },
+  "PK": {
+   "gas": {
+    "level": 1,
+    "data": [],
+    "note": "Official sources found, licence check in progress."
+   }
+  },
+  "BD": {
+   "gas": {
+    "level": 1,
+    "data": [],
+    "note": "Official sources found, licence check in progress."
+   }
+  },
+  "QA": {
+   "gas": {
+    "level": 1,
+    "data": [],
+    "note": "Official sources found, licence check in progress."
+   }
+  }
+ }
+}

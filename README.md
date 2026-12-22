@@ -4,7 +4,7 @@ Live at https://gridtrackr.com
 
 A public website with a live, interactive map of European gas storage, in the spirit of Electricity Maps. A self-serve API comes later.
 
-- **Landing page** `public/index.html`: headline EU numbers and a map preview that opens the full map.
+- **Landing page** `public/index.html`: a world map of data coverage (power and gas layers, click a country for its datasets, sources and licences), then datasets, API and sources sections. Coverage lives in `public/data/coverage.json`; the map shapes in `public/data/world-geo.json` are built with `python -I scripts/build-world-geo.py countries-50m.json public/data/world-geo.json` (Natural Earth via world-atlas).
 - **Live map** `public/map/`: every European country coloured by how full its gas storage is. Hover for a quick read, click for details (fill level, TWh in storage, daily net flow, change vs. a year ago, 12-month chart). Links like `/map/#DE` open a country directly.
 - **Data** `public/data/storage.json`: written daily by a GitHub Action from [GIE AGSI+](https://agsi.gie.eu).
 
