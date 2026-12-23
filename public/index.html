@@ -3,29 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>GridTrackr · Gas and power data for every market</title>
-  <meta name="description" content="Official gas and power data from grid operators and agencies, cleaned into one format, with the source and licence on every series.">
+  <title>GridTrackr · Live power generation and load</title>
+  <meta name="description" content="Live power generation by fuel and load from grid operators, cleaned into one format, with the source and licence on every series.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/home.css">
+  <link rel="stylesheet" href="/css/home.css?v=3">
 </head>
 <body>
   <header class="bar">
     <a class="logo" href="/">gridtrackr</a>
     <nav>
-      <a href="#datasets">Datasets</a>
       <a href="#api">API</a>
       <a href="#sources">Sources</a>
-      <a href="/map/">EU gas storage</a>
     </nav>
   </header>
 
   <section class="stage">
     <aside class="panel" id="panel" aria-live="polite"></aside>
     <div class="map" id="map-wrap">
-      <svg id="map" role="img" aria-label="World map of GridTrackr data coverage"></svg>
+      <svg id="map" role="img" aria-label="World map of countries with live power generation and load"></svg>
       <div class="tip" id="tip"></div>
       <div class="zoom">
         <button id="zin" aria-label="Zoom in">+</button>
@@ -36,31 +34,10 @@
   </section>
 
   <main>
-    <section class="block" id="datasets">
-      <div class="block-head">
-        <h2>Datasets</h2>
-        <p>The fundamentals analysts ask for most, in one schema: same units, UTC timestamps, same fuel names in every country.</p>
-      </div>
-      <table class="t">
-        <thead><tr><th>Data</th><th>Resolution</th><th>Coverage today</th></tr></thead>
-        <tbody>
-          <tr><td>Power generation by fuel</td><td class="m">5 min – hourly</td><td>Germany, France, Belgium, Denmark, Finland, Great Britain, Ireland, United States</td></tr>
-          <tr><td>Power demand and forecasts</td><td class="m">15 min – hourly</td><td>Same markets</td></tr>
-          <tr><td>Cross-border power flows</td><td class="m">Hourly</td><td>All ENTSO-E countries</td></tr>
-          <tr><td>Outages</td><td class="m">Per event</td><td>Nordic countries</td></tr>
-          <tr><td>Gas storage</td><td class="m">Daily</td><td>All EU storage countries, Ukraine, Great Britain, United States (weekly)</td></tr>
-          <tr><td>LNG terminals</td><td class="m">Daily</td><td>All European LNG terminals</td></tr>
-          <tr><td>Gas flows, supply and demand</td><td class="m">Daily</td><td>Great Britain, Germany (imports and exports), Denmark</td></tr>
-          <tr><td>Gas demand by sector</td><td class="m">Hourly – daily</td><td>France, United States (monthly)</td></tr>
-          <tr><td>Generation, demand and emissions</td><td class="m">Monthly – yearly</td><td>About 200 countries</td></tr>
-        </tbody>
-      </table>
-    </section>
-
     <section class="block split" id="api">
       <div class="block-head">
         <h2>One API <span class="tag">in development</span></h2>
-        <p>Every market through the same endpoints. Each series carries its source, licence and last update, so you always know where a number comes from.</p>
+        <p>Generation by fuel and load for every covered country through the same endpoints. Each series carries its source, licence and last update, so you always know where a number comes from.</p>
         <p class="small">The example shows the planned format.</p>
       </div>
       <pre class="code"><span class="c"># Generation by fuel, Germany, 15 min</span>
@@ -83,7 +60,7 @@ curl https://api.gridtrackr.com/v1/power/generation \
     <section class="block" id="sources">
       <div class="block-head">
         <h2>Sources and licences</h2>
-        <p>Only data we are allowed to share goes into GridTrackr. Where an operator's terms don't allow it, we ask first, and the map shows where we are still waiting.</p>
+        <p>Only data we are allowed to share goes into GridTrackr. New countries appear on the map as operators give us access.</p>
       </div>
       <div class="src" id="src"></div>
     </section>
@@ -91,9 +68,9 @@ curl https://api.gridtrackr.com/v1/power/generation \
 
   <footer class="foot">
     <span>© 2026 GridTrackr · Md Import AS</span>
-    <span>Map: Natural Earth. Coverage updated <span id="upd">–</span>.</span>
+    <span>Map: Natural Earth. Updated <span id="upd">–</span>.</span>
   </footer>
 
-  <script type="module" src="/js/home.js"></script>
+  <script type="module" src="/js/home.js?v=3"></script>
 </body>
 </html>

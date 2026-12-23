@@ -1,30 +1,8 @@
-// Landing page: world coverage map. No dependencies.
+// Landing page: world map of live power generation and load. No dependencies.
 const [geo, cov] = await Promise.all([
   fetch('/data/world-geo.json').then((r) => r.json()),
   fetch('/data/coverage.json', { cache: 'no-cache' }).then((r) => r.json()),
 ]);
-
-const LAYERS = {
-  power: {
-    name: 'Power', color: 'var(--p3)',
-    levels: {
-      3: ['Grid data, open licence', 'var(--p3)'],
-      2: ['Flows open, grid data requested', 'var(--p2)'],
-      1: ['Monthly or yearly (Ember)', 'var(--p1)'],
-    },
-    fallback: 1,
-  },
-  gas: {
-    name: 'Gas', color: 'var(--g3)',
-    levels: {
-      3: ['Flows, supply or demand, open', 'var(--g3)'],
-      2: ['Storage and LNG, flows requested', 'var(--g2)'],
-      1: ['Requested or licence check', 'var(--g1)'],
-    },
-    fallback: 0,
-  },
-};
-const EMBER = { level: 1, data: [['Generation by fuel, demand, emissions', 'Monthly or yearly', 'ember']] };
 
 const NS = 'http://www.w3.org/2000/svg';
 const svg = document.getElementById('map');
@@ -33,17 +11,9 @@ const tip = document.getElementById('tip');
 const panel = document.getElementById('panel');
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-let layer = 'power';
 let selected = null;
 const byId = Object.fromEntries(geo.countries.map((c) => [c.id, c]));
-
-function info(id, l) {
-  const c = cov.countries[id]?.[l];
-  if (c) return c;
-  if (l === 'power') return EMBER;
-  return { level: 0, data: [] };
-}
-const fill = (id, l = layer) => LAYERS[l].levels[info(id, l).level]?.[1] || 'var(--none)';
+const covered = (id) => Boolean(cov.countries[id]);
 
 /* ---------- draw ---------- */
 svg.setAttribute('viewBox', `0 0 ${geo.width} ${geo.height}`);
@@ -53,12 +23,11 @@ const paths = {};
 for (const c of geo.countries) {
   const p = document.createElementNS(NS, 'path');
   p.setAttribute('d', c.d);
-  p.setAttribute('class', 'cty');
+  p.setAttribute('class', covered(c.id) ? 'cty on' : 'cty');
   p.dataset.id = c.id;
   root.appendChild(p);
   paths[c.id] = p;
 }
-function paint() { for (const id in paths) paths[id].style.fill = fill(id); }
 
 /* ---------- pan and zoom ---------- */
 const bb = root.getBBox();
@@ -117,10 +86,7 @@ function hover(e) {
   if (e.pointerType !== 'mouse') return;
   const id = e.target.dataset?.id;
   if (!id) { tip.style.display = 'none'; return; }
-  const c = byId[id];
-  const lv = info(id, layer).level;
-  const label = LAYERS[layer].levels[lv]?.[0] || 'Not covered yet';
-  tip.innerHTML = `<b>${esc(c.name)}</b><span>${LAYERS[layer].name}: ${esc(label)}</span>`;
+  tip.innerHTML = `<b>${esc(byId[id].name)}</b><span>${covered(id) ? 'Live generation and load' : 'Not covered yet'}</span>`;
   const r = wrap.getBoundingClientRect();
   tip.style.left = `${e.clientX - r.left}px`;
   tip.style.top = `${e.clientY - r.top}px`;
@@ -128,64 +94,37 @@ function hover(e) {
 }
 
 /* ---------- panel ---------- */
-function counts(l) {
-  const n = { 3: 0, 2: 0, 1: 0 };
-  for (const c of geo.countries) { const lv = info(c.id, l).level; if (n[lv] !== undefined) n[lv]++; }
-  return n;
-}
 function overview() {
-  const L = LAYERS[layer];
-  const n = counts(layer);
-  const p = counts('power'), g = counts('gas');
-  const waiting = Object.values(cov.countries).filter((c) => /requested/.test((c.power?.note || '') + (c.gas?.note || ''))).length;
+  const ids = Object.keys(cov.countries).sort((a, b) => byId[a].name.localeCompare(byId[b].name));
   panel.innerHTML = `
-    <h1>Gas and power data for every market. One clean API.</h1>
-    <p>Official data from grid operators and energy agencies, cleaned into one format, with the source and licence on every series.</p>
-    <div class="seg" role="group" aria-label="Map layer">
-      ${Object.entries(LAYERS).map(([k, v]) => `<button data-layer="${k}" aria-pressed="${k === layer}"><i style="background:${v.color}"></i>${v.name}</button>`).join('')}
+    <h1>Live power generation and load.</h1>
+    <p>Generation by fuel and load, straight from grid operators, cleaned into one format with the source and licence on every series. More countries and datasets are added as we get access.</p>
+    <div class="legend">
+      <div><i style="background:var(--p3)"></i>Live generation and load<span class="num">${ids.length}</span></div>
+      <div><i style="background:var(--none)"></i>Not covered yet<span class="num"></span></div>
     </div>
-    <div>
-      <p class="lab">${L.name} coverage</p>
-      <div class="legend">
-        ${[3, 2, 1].map((lv) => `<div><i style="background:${L.levels[lv][1]}"></i>${L.levels[lv][0]}<span class="num">${lv > 1 ? n[lv] : ''}</span></div>`).join('')}
-        ${layer === 'gas' ? '<div><i style="background:var(--none)"></i>Not covered yet<span class="num"></span></div>' : ''}
-      </div>
-    </div>
-    <div class="kv">
-      <div><div class="num">${p[3]}</div><div class="l">power markets, open grid data</div></div>
-      <div><div class="num">${g[3]}</div><div class="l">gas markets, open flows or demand</div></div>
-      <div><div class="num">${waiting}</div><div class="l">countries waiting on operator permission</div></div>
-      <div><div class="num">215</div><div class="l">countries with yearly power data (Ember)</div></div>
-    </div>
-    <p class="hint">Click a country to see its datasets and sources. Scroll or pinch to zoom.</p>`;
-  panel.querySelectorAll('[data-layer]').forEach((b) => b.addEventListener('click', () => { layer = b.dataset.layer; paint(); overview(); }));
-}
-function section(l, id) {
-  const L = LAYERS[l];
-  const c = info(id, l);
-  const status = L.levels[c.level]?.[0] || 'Not covered yet';
-  const rows = c.data.map(([what, res, src]) => {
-    const s = cov.sources[src];
-    return `<div class="row"><span>${esc(what)}</span><span class="r">${esc(res)}</span>
-      <span class="s"><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)}</a> · ${esc(s.licence)}</span></div>`;
-  }).join('');
-  return `<div class="sec">
-    <div class="sec-h"><i style="background:${L.levels[c.level]?.[1] || 'var(--none)'}"></i>${L.name}<em>${esc(status)}</em></div>
-    ${rows || '<div class="empty">No data yet.</div>'}
-    ${c.note ? `<div class="note">${esc(c.note)}</div>` : ''}
-  </div>`;
+    <div class="list">${ids.map((id) => `<button data-id="${id}"><span>${esc(byId[id].name)}</span><span class="m">${esc(cov.countries[id].data[0][1])}</span></button>`).join('')}</div>
+    <p class="hint">Click a country to see its last 48 hours. Scroll or pinch to zoom.</p>`;
+  panel.querySelectorAll('.list button').forEach((b) => b.addEventListener('click', () => select(b.dataset.id)));
 }
 function detail(id) {
   const c = byId[id];
+  const info = cov.countries[id];
+  const rows = info ? info.data.map(([what, res, src]) => {
+    const s = cov.sources[src];
+    return `<div class="row"><span>${esc(what)}</span><span class="r">${esc(res)}</span>
+      <span class="s"><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)}</a> · ${esc(s.licence)}</span></div>`;
+  }).join('') : '';
   panel.innerHTML = `
     <button class="back" id="back">← All countries</button>
     <div class="ctry"><h1>${esc(c.name)}<span>${id.length === 2 ? id : ''}</span></h1></div>
-    ${LIVE.includes(id) ? '<div class="live" id="live"><div class="live-h">Generation and load<em>loading…</em></div><div class="live-wait"></div></div>' : ''}
-    ${section('power', id)}
-    ${section('gas', id)}
-    <p class="hint">Every series keeps its source and licence in the API.</p>`;
+    ${info ? '<div class="live" id="live"><div class="live-h">Generation and load<em>loading…</em></div><div class="live-wait"></div></div>' : ''}
+    <div class="sec">
+      <div class="sec-h"><i style="background:${info ? 'var(--p3)' : 'var(--none)'}"></i>Power<em>${info ? 'Live' : 'Not covered yet'}</em></div>
+      ${rows || '<div class="empty">No generation or load data for this country yet.</div>'}
+    </div>`;
   document.getElementById('back').onclick = () => select(null);
-  if (LIVE.includes(id)) livePower(id);
+  if (info) livePower(id);
 }
 function select(id) {
   if (selected) paths[selected]?.classList.remove('sel');
@@ -197,7 +136,7 @@ function select(id) {
 }
 
 /* ---------- live generation and load ---------- */
-const LIVE = ['DE', 'FR', 'GB', 'BE', 'DK', 'US'];
+const LIVE = Object.keys(cov.countries);
 const FUEL_COLORS = {
   nuclear: '#9d7fe0', lignite: '#8a6a4b', coal: '#5f5f69', gas: '#e8834f', oil: '#c4524f', thermal: '#d08b5b',
   biomass: '#6fae58', hydro: '#3d86c6', pumped_storage: '#78b4e0', wind_onshore: '#4fc1a4', wind_offshore: '#2b9784',
@@ -278,6 +217,5 @@ document.getElementById('src').innerHTML = Object.values(cov.sources).map((s) =>
   `<div><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)}</a><span class="lic">${esc(s.licence)}</span><span class="cr">Credit: ${esc(s.credit)}</span></div>`).join('');
 document.getElementById('upd').textContent = new Date(cov.updated + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
-paint();
 const h = location.hash.slice(1).toUpperCase();
 select(h && byId[h] ? h : null);

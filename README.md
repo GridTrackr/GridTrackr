@@ -2,58 +2,19 @@
 
 Live at https://gridtrackr.com
 
-A public website with a live, interactive map of European gas storage, in the spirit of Electricity Maps. A self-serve API comes later.
+A world map of live power generation by fuel and load, straight from grid operators, cleaned into one format with the source and licence on every series. Datasets and countries are added one at a time as we get access.
 
-- **Landing page** `public/index.html`: a world map of data coverage (power and gas layers, click a country for its datasets, sources and licences), then datasets, API and sources sections. Coverage lives in `public/data/coverage.json`; the map shapes in `public/data/world-geo.json` are built with `python -I scripts/build-world-geo.py countries-50m.json public/data/world-geo.json` (Natural Earth via world-atlas).
-- **Live map** `public/map/`: every European country coloured by how full its gas storage is. Hover for a quick read, click for details (fill level, TWh in storage, daily net flow, change vs. a year ago, 12-month chart). Links like `/map/#DE` open a country directly.
-- **Data** `public/data/storage.json`: written daily by a GitHub Action from [GIE AGSI+](https://agsi.gie.eu).
+- **Page** `public/index.html`, `public/js/home.js`, `public/css/home.css`: the map lights up countries in `public/data/coverage.json`; click one for its last 48 hours of generation and load.
+- **API** `src/worker.js` serves `GET /api/power?country=DE` (generation by fuel and load, last 48 h, finest resolution, cached 5 minutes). Fetchers for each source are in `src/sources.js`.
+- **Map shapes** `public/data/world-geo.json`, built with `python -I scripts/build-world-geo.py countries-50m.json public/data/world-geo.json` (Natural Earth via world-atlas).
 
-It is a plain static site: no framework, no build step, no runtime libraries.
+## Adding a country
 
-## Run locally
+1. Add a fetcher to `src/sources.js` and list it in `SOURCES`.
+2. Add the country and its source to `public/data/coverage.json`.
 
-```sh
-npm run dev           # serves public/ on http://localhost:8080
-```
+## Deploy
 
-Until the API key is set up, `public/data/storage.json` holds **made-up sample data** (the site shows a banner saying so). Regenerate it with `npm run sample-data`.
+Cloudflare Workers Builds deploys every push to `main` with `npx wrangler deploy` (config in `wrangler.jsonc`). Secrets such as `EIA_KEY` go under the Worker's *Settings → Variables and Secrets*.
 
-## Real data
-
-1. Register for a free API key at https://agsi.gie.eu/account.
-2. In GitHub: *Settings → Secrets and variables → Actions → New repository secret*, name `AGSI_API_KEY`.
-3. Run the **Update gas data** workflow once from the *Actions* tab. After that it runs every evening after AGSI+ publishes and commits the new file.
-
-Locally: `AGSI_API_KEY=... npm run fetch-data`.
-
-## Deploy to Cloudflare Pages
-
-*Workers & Pages → Create → Pages → Connect to Git*, pick this repo, then:
-
-| Setting | Value |
-| --- | --- |
-| Framework preset | None |
-| Build command | *(leave empty)* |
-| Build output directory | `public` |
-
-Every data commit from the workflow triggers a fresh deploy. Add a custom domain later under *Custom domains*; nothing in the code depends on the domain.
-
-## Map geometry
-
-`public/data/europe-geo.json` holds pre-projected SVG paths built from Natural Earth (via `world-atlas`). Rebuild only if you change the projection or country list in `scripts/`:
-
-```sh
-npm install && npm run build-geo
-```
-
-## Layout
-
-```
-public/            static site (deploy this folder)
-  index.html       landing page
-  map/index.html   interactive map
-  js/, css/        front-end code
-  data/            storage.json (daily) and europe-geo.json (static)
-scripts/           data fetch, sample data, map geometry builder
-.github/workflows/ daily data update
-```
+The earlier EU gas storage page and its daily AGSI+ workflow are in git history (before this commit) for when gas is added back.
