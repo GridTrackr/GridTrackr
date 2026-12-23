@@ -12,7 +12,7 @@ export const FUELS = {
 const HOUR = 3600e3;
 const iso = (ms) => new Date(ms).toISOString().replace('.000Z', 'Z');
 const getJson = async (url, init) => {
-  const r = await fetch(url, init);
+  const r = await fetch(url, { ...init, headers: { 'user-agent': 'GridTrackr/0.1 (+https://gridtrackr.com)', accept: 'application/json', ...(init?.headers || {}) } });
   if (!r.ok) throw new Error(`${new URL(url).host} answered ${r.status}`);
   return r.json();
 };
