@@ -1,0 +1,92 @@
+"""Local preview with auto-reload:  python scripts/dev.py [port]
+
+Serves public/, and src/ under /__src/ so the page can run the Worker's data code
+in the browser (home.js does this on localhost). Every HTML page gets a small script
+that reloads when a file changes; CSS-only changes are swapped in without a reload.
+"""
+import functools
+import http.server
+import json
+import os
+import sys
+
+root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+pub, src = os.path.join(root, 'public'), os.path.join(root, 'src')
+port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
+
+RELOAD = b"""<script>
+(() => {
+  let last = null;
+  async function tick() {
+    try {
+      const r = await (await fetch('/__mtime', { cache: 'no-store' })).json();
+      if (last && r.other !== last.other) { location.reload(); return; }
+      if (last && r.css !== last.css) {
+        document.querySelectorAll('link[rel=stylesheet]').forEach((l) => {
+          const u = new URL(l.href); u.searchParams.set('r', Date.now()); l.href = u.href;
+        });
+      }
+      last = r;
+    } catch (e) {}
+    setTimeout(tick, 400);
+  }
+  tick();
+})();
+</script>
+"""
+
+
+def stamps():
+    css = other = 0.0
+    for base in (pub, src):
+        for d, _, files in os.walk(base):
+            for f in files:
+                m = os.path.getmtime(os.path.join(d, f))
+                if f.endswith('.css'):
+                    css = max(css, m)
+                else:
+                    other = max(other, m)
+    return css, other
+
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def translate_path(self, path):
+        p = path.split('?', 1)[0].split('#', 1)[0]
+        if p.startswith('/__src/'):
+            return os.path.join(src, os.path.basename(p))
+        return super().translate_path(path)
+
+    def do_GET(self):
+        if self.path.split('?', 1)[0] == '/__mtime':
+            css, other = stamps()
+            return self._send(json.dumps({'css': css, 'other': other}).encode(), 'application/json')
+        fs = self.translate_path(self.path)
+        if os.path.isdir(fs):
+            fs = os.path.join(fs, 'index.html')
+        if fs.endswith('.html') and os.path.isfile(fs):
+            html = open(fs, 'rb').read()
+            html = html.replace(b'</body>', RELOAD + b'</body>') if b'</body>' in html else html + RELOAD
+            return self._send(html, 'text/html; charset=utf-8')
+        return super().do_GET()
+
+    def _send(self, body, ctype):
+        self.send_response(200)
+        self.send_header('Content-Type', ctype)
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def end_headers(self):
+        self.send_header('Cache-Control', 'no-store')
+        super().end_headers()
+
+    def guess_type(self, path):
+        return 'text/javascript' if path.endswith('.js') else super().guess_type(path)
+
+    def log_message(self, fmt, *args):
+        if '/__mtime' not in str(args[0] if args else ''):
+            super().log_message(fmt, *args)
+
+
+print(f'Preview on http://localhost:{port}  (auto-reloads on save)')
+http.server.ThreadingHTTPServer(('127.0.0.1', port), functools.partial(Handler, directory=pub)).serve_forever()

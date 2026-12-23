@@ -8,6 +8,10 @@ A world map of live power generation by fuel and load, straight from grid operat
 - **API** `src/worker.js` serves `GET /api/power?country=DE` (generation by fuel and load, last 48 h, finest resolution, cached 5 minutes). Fetchers for each source are in `src/sources.js`.
 - **Map shapes** `public/data/world-geo.json`, built with `python -I scripts/build-world-geo.py countries-50m.json public/data/world-geo.json` (Natural Earth via world-atlas).
 
+## Local preview
+
+`python scripts/dev.py` serves the site on http://localhost:8765 and reloads the page whenever a file is saved (CSS changes apply without a reload). On localhost the page runs the data code from `src/sources.js` directly, so the charts show real data.
+
 ## Adding a country
 
 1. Add a fetcher to `src/sources.js` and list it in `SOURCES`.
