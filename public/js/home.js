@@ -180,10 +180,12 @@ function detail(id) {
   panel.innerHTML = `
     <button class="back" id="back">← All countries</button>
     <div class="ctry"><h1>${esc(c.name)}<span>${id.length === 2 ? id : ''}</span></h1></div>
+    ${LIVE.includes(id) ? '<div class="live" id="live"><div class="live-h">Generation and load<em>loading…</em></div><div class="live-wait"></div></div>' : ''}
     ${section('power', id)}
     ${section('gas', id)}
     <p class="hint">Every series keeps its source and licence in the API.</p>`;
   document.getElementById('back').onclick = () => select(null);
+  if (LIVE.includes(id)) livePower(id);
 }
 function select(id) {
   if (selected) paths[selected]?.classList.remove('sel');
@@ -192,6 +194,83 @@ function select(id) {
   else overview();
   history.replaceState(null, '', selected && selected.length === 2 ? `#${selected}` : location.pathname);
   panel.scrollTop = 0;
+}
+
+/* ---------- live generation and load ---------- */
+const LIVE = ['DE', 'FR', 'GB', 'BE', 'DK', 'US'];
+const FUEL_COLORS = {
+  nuclear: '#9d7fe0', lignite: '#8a6a4b', coal: '#5f5f69', gas: '#e8834f', oil: '#c4524f', thermal: '#d08b5b',
+  biomass: '#6fae58', hydro: '#3d86c6', pumped_storage: '#78b4e0', wind_onshore: '#4fc1a4', wind_offshore: '#2b9784',
+  wind: '#43b49a', solar: '#f1c84b', geothermal: '#c9785a', storage: '#d59be6', other: '#8f8f99',
+};
+const powerCache = {};
+async function fetchPower(c) {
+  if (powerCache[c] && Date.now() - powerCache[c].at < 300e3) return powerCache[c].data;
+  let data;
+  if (['localhost', '127.0.0.1'].includes(location.hostname)) {
+    const m = await import('/__src/sources.js'); // local preview only: same code the Worker runs
+    data = await m.getGeneration(c, {});
+  } else {
+    const r = await fetch(`/api/power?country=${c}`);
+    data = await r.json();
+    if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+  }
+  powerCache[c] = { at: Date.now(), data };
+  return data;
+}
+const RES = { PT5M: '5 min', PT15M: '15 min', PT30M: '30 min', PT1H: 'hourly' };
+const gw = (mw) => (mw === null || mw === undefined ? '–' : mw >= 1000 ? `${(mw / 1000).toFixed(1)} GW` : `${Math.round(mw)} MW`);
+const fmtTime = (ms) => new Date(ms).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }) + ' UTC';
+async function livePower(id) {
+  const box = document.getElementById('live');
+  let d;
+  try { d = await fetchPower(id); } catch (e) {
+    if (selected !== id || !box.isConnected) return;
+    box.innerHTML = `<div class="live-h">Generation and load<em>coming soon</em></div><div class="note">${esc(/key/i.test(e.message) ? 'Live data for this market is being connected.' : 'The source did not answer just now. Try again in a minute.')}</div>`;
+    return;
+  }
+  if (selected !== id || !box.isConnected) return;
+  const T = d.t.map(Date.parse);
+  const fuels = Object.keys(d.series);
+  const n = T.length;
+  if (!n) { box.innerHTML = '<div class="note">No recent data.</div>'; return; }
+  const LT = d.load ? d.load.t.map(Date.parse) : [];
+  const W = 320, H = 170, P = { l: 34, r: 6, t: 8, b: 18 };
+  const t0 = Math.min(T[0], LT[0] ?? Infinity), t1 = Math.max(T[n - 1], LT[LT.length - 1] ?? -Infinity);
+  const x = (ms) => P.l + ((ms - t0) / (t1 - t0 || 1)) * (W - P.l - P.r);
+  const pos = (v) => (v > 0 ? v : 0);
+  const stack = T.map((_, i) => { let acc = 0; return fuels.map((f) => (acc += pos(d.series[f][i]))); });
+  const maxY = Math.max(...stack.map((s) => s[s.length - 1]), ...(d.load ? d.load.mw : [0])) * 1.05 || 1;
+  const y = (v) => P.t + (1 - v / maxY) * (H - P.t - P.b);
+  let svg = '';
+  const step = maxY > 40000 ? 20000 : maxY > 16000 ? 5000 : maxY > 6000 ? 2000 : maxY > 2500 ? 1000 : 500;
+  for (let v = 0; v <= maxY; v += step) svg += `<line x1="${P.l}" x2="${W - P.r}" y1="${y(v)}" y2="${y(v)}" class="gl"/><text x="${P.l - 4}" y="${y(v) + 3}" class="ax" text-anchor="end">${v >= 1000 ? v / 1000 : v / 1000}</text>`;
+  for (let ms = Math.ceil(t0 / 86400e3) * 86400e3; ms <= t1; ms += 86400e3) svg += `<line x1="${x(ms)}" x2="${x(ms)}" y1="${P.t}" y2="${H - P.b}" class="gl"/><text x="${x(ms)}" y="${H - 5}" class="ax" text-anchor="middle">${new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}</text>`;
+  fuels.forEach((f, k) => {
+    const top = T.map((ms, i) => `${x(ms).toFixed(1)},${y(stack[i][k]).toFixed(1)}`);
+    const bot = T.map((ms, i) => `${x(ms).toFixed(1)},${y(k ? stack[i][k - 1] : 0).toFixed(1)}`).reverse();
+    svg += `<polygon points="${top.concat(bot).join(' ')}" fill="${FUEL_COLORS[f] || '#888'}"/>`;
+  });
+  if (d.load) svg += `<polyline points="${LT.map((ms, i) => `${x(ms).toFixed(1)},${y(d.load.mw[i]).toFixed(1)}`).join(' ')}" class="loadline"/>`;
+  svg += `<line class="cursor" id="cur" y1="${P.t}" y2="${H - P.b}" x1="-10" x2="-10"/>`;
+  const last = n - 1;
+  const lastLoad = d.load && d.load.mw.length ? d.load.mw[d.load.mw.length - 1] : null;
+  const readout = (i) => {
+    const tot = stack[i][stack[i].length - 1];
+    const li = LT.length ? LT.reduce((b, ms, j) => (Math.abs(ms - T[i]) < Math.abs(LT[b] - T[i]) ? j : b), 0) : -1;
+    const lv = li >= 0 && Math.abs(LT[li] - T[i]) <= 30 * 60e3 ? d.load.mw[li] : null;
+    return `<div class="ro-h"><span>${fmtTime(T[i])}</span><span>Generation <b class="num">${gw(tot)}</b>${d.load ? ` · Load <b class="num">${gw(lv)}</b>` : ''}</span></div>
+      <div class="mix">${fuels.slice().reverse().filter((f) => d.series[f][i] !== null).map((f) => { const v = d.series[f][i]; return `<div><i style="background:${FUEL_COLORS[f]}"></i>${esc(d.fuels[f])}<span class="num">${gw(v)}</span><span class="num pc">${tot ? Math.round((pos(v) / tot) * 100) : 0}%</span></div>`; }).join('')}</div>`;
+  };
+  box.innerHTML = `
+    <div class="live-h">Generation and load, GW<em>${RES[d.resolution] || d.resolution} · last 48 h</em></div>
+    <div class="chartwrap"><svg viewBox="0 0 ${W} ${H}" id="pchart">${svg}</svg></div>
+    <div class="readout" id="ro">${readout(last)}</div>
+    <div class="note">${d.load ? '<span class="lk"></span>Load' + (d.load.resolution !== d.resolution ? ` (${RES[d.load.resolution] || d.load.resolution})` : '') + '. ' + esc(d.load.note) + ' ' : ''}${esc(d.note || '')}<br>Source: <a href="${esc(d.source.url)}" target="_blank" rel="noopener">${esc(d.source.name)}</a> · ${esc(d.source.licence)} · latest ${fmtTime(T[last])}</div>`;
+  const ch = document.getElementById('pchart'), cur = document.getElementById('cur'), ro = document.getElementById('ro');
+  const at = (e) => { const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(ch.getScreenCTM().inverse()); let i = 0; for (let j = 0; j < n; j++) if (Math.abs(x(T[j]) - pt.x) < Math.abs(x(T[i]) - pt.x)) i = j; return i; };
+  ch.addEventListener('pointermove', (e) => { const i = at(e); cur.setAttribute('x1', x(T[i])); cur.setAttribute('x2', x(T[i])); ro.innerHTML = readout(i); });
+  ch.addEventListener('pointerleave', () => { cur.setAttribute('x1', -10); cur.setAttribute('x2', -10); ro.innerHTML = readout(last); });
 }
 
 /* ---------- sources list ---------- */

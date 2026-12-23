@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-22",
+ "updated": "2026-12-23",
  "sources": {
   "smard": {
    "name": "SMARD (Bundesnetzagentur)",
@@ -245,8 +245,13 @@
     "level": 3,
     "data": [
      [
-      "Generation and consumption",
-      "Hourly or faster",
+      "Generation (wind, solar, thermal)",
+      "5 min",
+      "energinet"
+     ],
+     [
+      "Load (production + net imports)",
+      "5 min",
       "energinet"
      ],
      [
@@ -316,7 +321,7 @@
     "data": [
      [
       "Generation by fuel",
-      "30 min",
+      "5 min",
       "elexon"
      ],
      [
