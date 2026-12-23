@@ -211,7 +211,7 @@ async function fetchPower(c) {
     const m = await import('/__src/sources.js'); // local preview only: same code the Worker runs
     data = await m.getGeneration(c, {});
   } else {
-    const r = await fetch(`/api/power?country=${c}`);
+    const r = await fetch(`/api/power?country=${c}`, { cache: 'no-cache' });
     data = await r.json();
     if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
   }
