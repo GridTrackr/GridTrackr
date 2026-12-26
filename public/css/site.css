@@ -30,7 +30,6 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 /* landing: the globe sits behind the pitch and runs off the right edge */
 .hero { position: relative; height: calc(100dvh - 56px); min-height: 560px; max-height: 920px; overflow: hidden; border-bottom: 1px solid var(--line); }
 .gridlines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; mask-image: linear-gradient(#000 60%, transparent); }
-.gridlines canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .pitch { position: relative; z-index: 1; height: 100%; max-width: 1200px; margin: 0 auto; padding: 0 24px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; pointer-events: none; }
 .pitch > * { pointer-events: auto; }
 .pitch h1 { font-size: clamp(40px, 5.2vw, 72px); line-height: 1.02; letter-spacing: -0.04em; font-weight: 600; margin: 0 0 24px; max-width: 7em; text-wrap: balance; }
@@ -48,6 +47,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .ball.rim { background: radial-gradient(closest-side, transparent 68%, rgba(255, 255, 255, .6)); box-shadow: none; z-index: 1; }
 .nomap::after { content: "The map could not load. Try again in a moment."; position: absolute; inset: 0; display: grid; place-items: center; color: var(--dim); }
 .maplibregl-ctrl-attrib { font: 11px var(--sans); }
+.maplibregl-ctrl-attrib a { color: var(--dim); }
 
 /* map page */
 .stage { position: relative; height: calc(100dvh - 56px); overflow: hidden; }

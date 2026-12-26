@@ -2,7 +2,7 @@
 import { countries, zonesOf, esc } from '/js/coverage.js';
 import { makeMap, globeZoom } from '/js/map.js?v=5';
 import { power, dominant } from '/js/power.js?v=2';
-import { makeGrid } from '/js/grid.js?v=2';
+import { makeGrid } from '/js/grid.js?v=3';
 
 if (countries[location.hash.slice(1).split('-')[0].toUpperCase()] || /^#DK\d$/i.test(location.hash)) location.replace(`/map${location.hash}`); // links from before the map had its own page
 
@@ -14,7 +14,7 @@ const wrap = document.getElementById('globe');
 const radius = () => Math.min(wrap.clientWidth, wrap.clientHeight) * 0.45;
 const at = (lng, lat) => ({ center: [lng, lat], zoom: globeZoom(radius(), lat, wrap.clientHeight) }); // the same size on screen at every latitude
 makeMap(wrap, {
-  names: true, detail: false, ...at(8, 44), minZoom: -2, attributionControl: { compact: true }, scrollZoom: false, doubleClickZoom: false, touchZoomRotate: false, dragPan: false, // spin() turns it; the page itself must keep scrolling
+  names: true, detail: false, ...at(8, 44), minZoom: -2, attributionControl: { compact: false }, scrollZoom: false, doubleClickZoom: false, touchZoomRotate: false, dragPan: false, // spin() turns it; the page itself must keep scrolling
   target: ({ country }) => ({ country }), pick: ({ country }) => { location.href = `/map#${country}`; },
 }).then(({ map, paint }) => {
   wrap.classList.add('ready');
@@ -28,45 +28,47 @@ makeMap(wrap, {
   }
 }).catch(console.error);
 
-// Drag to turn the globe; let go while moving and it spins on, slowing down by itself.
-// On a phone a sideways swipe turns it, and up and down scrolls the page (touch-action in site.css).
+// Drag sideways to turn the globe, all the way round; it stays upright and comes to rest soon after letting go.
+// On a phone, up and down scrolls the page (touch-action in site.css).
 function spin(map) {
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let held = null, vx = 0, vy = 0, last = 0, frame = 0;
-  const turn = (dx, dy) => { const c = map.getCenter(); map.jumpTo(at(c.lng - dx, Math.max(-60, Math.min(70, c.lat + dy)))); };
+  let held = null, v = 0, last = 0, frame = 0, tap = true;
+  const turn = (d) => { const c = map.getCenter(); map.jumpTo({ center: [c.lng - d, c.lat] }); };
   const glide = (now) => {
-    const dt = Math.min(50, now - last), k = Math.exp(-dt / 1100);
+    const dt = Math.min(50, now - last);
     last = now;
-    turn(vx * dt, vy * dt);
-    vx *= k; vy *= k;
-    frame = Math.hypot(vx, vy) > 0.002 ? requestAnimationFrame(glide) : 0;
+    turn(v * dt);
+    v *= Math.exp(-dt / 250);
+    frame = Math.abs(v) > 0.004 ? requestAnimationFrame(glide) : 0;
   };
   wrap.addEventListener('pointerdown', (e) => {
     if (e.button || !e.isPrimary || e.target.closest('.maplibregl-ctrl')) return;
-    cancelAnimationFrame(frame); frame = 0; vx = vy = 0;
-    held = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, far: 0 };
+    tap = !frame; // a press that stops the globe does not open a country
+    cancelAnimationFrame(frame); frame = 0; v = 0;
+    held = { id: e.pointerId, x: e.clientX, t: e.timeStamp, far: 0 };
   });
   window.addEventListener('pointermove', (e) => {
     if (held?.id !== e.pointerId) return;
-    const px = e.clientX - held.x, py = e.clientY - held.y;
-    held.far += Math.hypot(px, py);
-    const k = (1.25 * 180) / (Math.PI * radius()), dt = Math.max(1, e.timeStamp - held.t); // a little livelier than the hand
-    Object.assign(held, { x: e.clientX, y: e.clientY, t: e.timeStamp });
+    const px = e.clientX - held.x, dt = Math.max(1, e.timeStamp - held.t);
+    held.far += Math.abs(px);
+    held.x = e.clientX; held.t = e.timeStamp;
     if (held.far < 4) return; // still a click
+    tap = false;
     wrap.classList.add('held');
-    const dx = px * k, dy = e.pointerType === 'touch' ? 0 : py * k;
-    turn(dx, dy);
-    vx = 0.6 * (dx / dt) + 0.4 * vx; vy = 0.6 * (dy / dt) + 0.4 * vy;
+    const d = (px * 2 * 180) / (Math.PI * radius()); // twice as far as the hand, so a swipe or two goes right round
+    turn(d);
+    v = 0.6 * (d / dt) + 0.4 * v;
   });
   const release = (e) => {
     if (held?.id !== e.pointerId) return;
     const idle = e.timeStamp - held.t > 90; // held still before letting go
     held = null;
     wrap.classList.remove('held');
-    if (still || idle || Math.hypot(vx, vy) < 0.002) return;
-    const cap = Math.min(1, 0.45 / Math.hypot(vx, vy)); vx *= cap; vy *= cap;
+    if (still || idle) return;
+    v = Math.max(-0.2, Math.min(0.2, v));
     last = performance.now(); frame = requestAnimationFrame(glide);
   };
   window.addEventListener('pointerup', release);
   window.addEventListener('pointercancel', release);
+  wrap.addEventListener('click', (e) => { if (!tap && !e.target.closest('.maplibregl-ctrl')) e.stopPropagation(); }, true);
 }

@@ -211,7 +211,7 @@ window.addEventListener('hashchange', fromHash);
 if (location.hash) fromHash();
 const wrap = document.getElementById('map');
 makeMap(wrap, {
-  names: true, ...home(), attributionControl: { compact: small() },
+  names: true, ...home(), attributionControl: { compact: false },
   // A click opens the country; with the zones switched on, each of them can be clicked.
   target: ({ country, zone: z }) => (split && selected === country && zonesOf(country).length > 1 && zonesOf(country).includes(z) ? { country, zone: z } : { country }),
   pick: (t) => { if (t.zone) openZone(t.zone); else select(t.country); },
