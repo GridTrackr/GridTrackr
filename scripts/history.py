@@ -614,6 +614,7 @@ def hu(a, b):
         y = min(b, x + 179 * DAY)
         rows = list(xlsx(text(f'https://rtdwweb.mavir.hu/rtdwweb/webuser/chart/20002/export?exportType=xlsx&fromTime={ms(x)}&toTime={ms(y + DAY)}&periodType=min&period=60')))
         col = {c: next((f for k, f in fuels.items() if h.startswith(k)), None) for c, h in rows[0].items()}
+        net = next(c for c, h in rows[0].items() if h.startswith('Nettó rendszerterhelés tény'))  # before 2025 MAVIR gives the load, like the production, without rooftop solar only
         for r in rows[1:]:
             t = re.match(r'(\d+)\.(\d+)\.(\d+) (\d+):(\d+)', r.get('A', ''))
             if not t:
@@ -623,6 +624,8 @@ def hu(a, b):
             for c, f in col.items():
                 if f and r.get(c):
                     by[f] += float(r[c])
+            if 'load' not in by and r.get(net):
+                by['load'] = float(r[net])
             if x <= d <= y:
                 for k, v in by.items():
                     m.add(d, k, v)

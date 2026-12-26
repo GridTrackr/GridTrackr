@@ -179,13 +179,13 @@ async function sheet(buf) {
 export async function hu({ since, until }) {
   const q = new URLSearchParams({ exportType: 'xlsx', fromTime: since, toTime: Math.min(until, Date.now()), periodType: 'min', period: 15 });
   const [head, ...body] = await sheet(await getRaw(`https://rtdwweb.mavir.hu/rtdwweb/webuser/chart/20002/export?${q}`));
-  const fuel = head.map((h) => Object.entries(MAVIR).find(([k]) => h?.startsWith(k))?.[1]), use = head.indexOf('Teljes terhelés');
+  const fuel = head.map((h) => Object.entries(MAVIR).find(([k]) => h?.startsWith(k))?.[1]), use = head.indexOf('Teljes terhelés'), net = head.findIndex((h) => h?.startsWith('Nettó rendszerterhelés tény')); // the total starts in 2025; the net load before it leaves out rooftop solar, as the production does
   const rows = [], lrows = [];
   for (const r of body) {
     const m = r[0]?.match(/(\d+)\.(\d+)\.(\d+) (\d+:\d+:\d+) ([+-]\d\d)(\d\d)/);
     if (!m) continue;
     const ms = Date.parse(`${m[1]}-${m[2]}-${m[3]}T${m[4]}${m[5]}:${m[6]}`) - Q; // stamped with the end of the quarter hour
-    lrows.push([ms, num(r[use])]);
+    lrows.push([ms, num(r[use]) ?? num(r[net])]);
     fuel.forEach((f, i) => { if (f) rows.push([ms, f, num(r[i])]); });
   }
   return build(rows, {
