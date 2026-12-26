@@ -2,7 +2,7 @@
 
 export const FUELS = {
   nuclear: 'Nuclear', lignite: 'Lignite', coal: 'Hard coal', gas: 'Gas', oil: 'Oil',
-  thermal: 'Thermal (all fuels)', biomass: 'Biomass', hydro: 'Hydro', pumped_storage: 'Pumped storage',
+  thermal: 'Thermal', biomass: 'Biomass', hydro: 'Hydro', pumped_storage: 'Pumped storage',
   wind_onshore: 'Wind onshore', wind_offshore: 'Wind offshore', wind: 'Wind', solar: 'Solar',
   geothermal: 'Geothermal', storage: 'Batteries', renewable: 'Renewables', other: 'Other', rest: 'All other sources', total: 'All sources together',
 };

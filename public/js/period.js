@@ -3,7 +3,7 @@ const KINDS = { live: 'Live', day: 'Day', week: 'Week', month: 'Month', year: 'Y
 // Time steps on offer: minutes as numbers, then day, week, month and year.
 const STEPS = { live: [5, 15, 30, 60], day: [5, 15, 30, 60], week: [15, 30, 60, 'd'], month: ['d', 'w'], year: ['d', 'w', 'm'], all: ['m', 'y'] };
 const FIRST = { live: 5, day: 5, week: 60, month: 'd', year: 'w', all: 'm' };
-const LABEL = { 5: 'Every 5 min', 15: 'Every 15 min', 30: 'Every 30 min', 60: 'Hourly', d: 'Daily', w: 'Weekly', m: 'Monthly', y: 'Yearly' };
+const LABEL = { 60: 'Hourly', d: 'Daily', w: 'Weekly', m: 'Monthly', y: 'Yearly' };
 const EARLIEST = new Date(2018, 0, 1);
 
 const start = (kind, d) => {
@@ -120,11 +120,13 @@ export function makePeriod(dock, change) {
   });
   show();
   // The time step has its own menu above the charts. It is kept for each kind of period.
-  // finest: the source's own step in minutes; steps shorter than that are not offered.
-  span.menu = (finest = 0) => {
-    const on = STEPS[kind].filter((k) => typeof k !== 'number' || k >= finest), now = on.includes(steps[kind]) ? steps[kind] : on[0];
-    return on.map((k) => `<option value="${k}"${k === now ? ' selected' : ''}>${LABEL[k]}</option>`).join('');
+  // own: the step of the data on the page, in minutes. Only that step and whole multiples of it are offered.
+  const offered = (own) => {
+    const on = STEPS[kind].filter((k) => typeof k !== 'number' || (k >= own && k % own === 0));
+    return typeof own === 'number' && ['live', 'day'].includes(kind) && !on.includes(own) ? [own, ...on] : on;
   };
+  span.step = (own) => { const on = offered(own); return on.includes(steps[kind]) ? steps[kind] : on[0]; };
+  span.menu = (own) => offered(own).map((k) => `<option value="${k}"${k === span.step(own) ? ' selected' : ''}>${LABEL[k] || `${k} min`}</option>`).join('');
   span.pick = (v) => { steps[kind] = +v || v; tell(); };
   return span;
 }
@@ -141,7 +143,7 @@ export function total(t, cols, res, idx = t.map((_, i) => i)) {
 
 // A series in the chosen step, never finer than the source: average MW for steps in minutes, total MWh for days and longer.
 // Returns bins with a start and an end.
-const MIN = { PT3M: 3, PT5M: 5, PT15M: 15, PT30M: 30, PT1H: 60 };
+const MIN = { PT3M: 3, PT5M: 5, PT10M: 10, PT15M: 15, PT30M: 30, PT1H: 60 };
 export const native = (res) => (res === 'P1D' ? 'd' : MIN[res]);
 export function bins(t, cols, res, step) {
   const own = native(res), fixed = typeof step === 'number';

@@ -1,8 +1,8 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
 import { makeMap, zoomFor } from '/js/map.js?v=18';
-import { power, dominant, colorOf, FUELS } from '/js/power.js?v=7';
-import { makePeriod, bins, total, native, nameOf } from '/js/period.js?v=7';
+import { power, dominant, colorOf, FUELS, INSIDE } from '/js/power.js?v=8';
+import { makePeriod, bins, total, native, nameOf } from '/js/period.js?v=8';
 import { icon } from '/js/icons.js?v=2';
 
 const panel = document.getElementById('panel');
@@ -15,8 +15,8 @@ const home = () => ({ center: [10, 50], zoom: zoomFor(small() ? 62 : 100, stage.
 const mark = () => { view?.mark(selected && { country: selected, ...(split && zone !== selected && { zone }) }); view?.split(split ? selected : null); };
 const frame = (ms) => view?.frame(selected, small() ? 32 : { top: 70, bottom: 130, right: 70, left: 490 }, ms); // clear of the panel
 
-// The shortest time step of what is open, in minutes, so that the menu offers no shorter one.
-const finest = () => Math.min(...(cov.zones[zone] ? [zone] : zonesOf(selected)).flatMap((k) => cov.zones[k].data.map((r) => (r[1] === 'hourly' ? 60 : parseInt(r[1], 10) || 0))));
+// The shortest time step of what is open, in minutes, until its data has arrived and says so itself.
+const finest = () => Math.min(...(cov.zones[zone] ? [zone] : zonesOf(selected)).flatMap((k) => cov.zones[k].data.filter((r) => r[1]).map((r) => (r[1] === 'hourly' ? 60 : parseInt(r[1], 10)))));
 
 /* ---------- panel ---------- */
 function openZone(k) { detail(selected, k); history.replaceState(null, '', `#${k}`); }
@@ -107,10 +107,11 @@ function trim(b) {
   return { ...b, t: cut(b.t), end: cut(b.end), sums: cut(b.sums), cols: b.cols.map(cut) };
 }
 async function draw(tries = 3) { // tries: how often it may ask again by itself
-  const box = document.getElementById('live'), id = zone, mine = span;
+  const box = document.getElementById('live'), id = zone, asked = span;
+  let mine = asked;
   if (!box || !id) return;
   box.classList.add('busy');
-  const old = () => zone !== id || span !== mine || !box.isConnected;
+  const old = () => zone !== id || span !== asked || !box.isConnected;
   let d;
   try { d = await power(id, id === selected && multi(id), mine); } catch (e) {
     if (old()) return;
@@ -126,6 +127,9 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   if (d.refreshing && tries > 0) setTimeout(() => { if (!old()) draw(tries - 1); }, 10e3);
   box.classList.remove('busy');
   box.dataset.shows = `${id} ${mine.kind}`;
+  const own = [d.resolution, d.load?.resolution].map(native).reduce((a, b) => (b < a ? b : a)); // the menu offers what this data has
+  mine = { ...asked, step: now.step(own) };
+  document.getElementById('step').innerHTML = now.menu(own);
   const fuels = Object.keys(d.series), G0 = trim(bins(d.t, fuels.map((f) => d.series[f]), d.resolution, mine.step));
   const n = G0.t.length;
   if (!n) { box.innerHTML = '<div class="wait">No data for this period.</div>'; return; }
@@ -190,7 +194,7 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     if (to > Date.now()) return days ? ` · ${s.n} days so far` : ' · so far';
     return days ? ` · ${s.n} of ${Math.round(full / 24)} days` : ` · ${Math.floor((s.hours / full) * 100)}% of readings`;
   };
-  const when = (b, i, res) => (long ? nameOf(KIND[b.step], new Date(b.t[i])) + cover(b.sums[i], b.t[i], b.end[i], res) : `${fmtTime(b.t[i])}${native(res) > Math.max(mine.step, finest()) ? ` · ${RES[res]} data` : ''}`); // name the source's step only when it is coarser than the one picked
+  const when = (b, i, res) => (long ? nameOf(KIND[b.step], new Date(b.t[i])) + cover(b.sums[i], b.t[i], b.end[i], res) : `${fmtTime(b.t[i])}${native(res) > Math.max(mine.step, own) ? ` · ${RES[res]} data` : ''}`); // name the source's step only when it is coarser than the one picked
   // At rest: the newest reading when live, otherwise the total of the whole period.
   const sumG = total(d.t, fuels.map((f) => d.series[f]), d.resolution), sumL = hasLoad ? total(d.load.t, [d.load.mw], d.load.resolution) : null;
   // Norway's newest hours are a total only: the table by fuel then stays at the last hour that has the fuels.
@@ -213,7 +217,7 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     const most = Math.max(...mix.map(pos)) || 1, all = stacked(mix).at(-1);
     box.querySelector('.mix tbody').innerHTML = order.filter((k) => mix[k] != null).map((k) => {
       const v = mix[k], share = all ? (pos(v) / all) * 100 : 0;
-      return `<tr><td style="--c:${colorOf(fuels[k])}">${icon(fuels[k])}${esc(FUELS[fuels[k]] || fuels[k])}</td><td class="len"><i style="width:${((pos(v) / most) * 100).toFixed(1)}%;background:${colorOf(fuels[k])}"></i></td><td>${u.num(v)}</td><td class="q">${share > 0 && share < 0.5 ? '&lt;1' : Math.round(share)}%</td></tr>`;
+      return `<tr><td style="--c:${colorOf(fuels[k])}">${icon(fuels[k])}${esc(FUELS[fuels[k]] || fuels[k])}</td><td class="len"><i style="width:${((pos(v) / most) * 100).toFixed(1)}%;background:${colorOf(fuels[k])}"></i></td><td>${u.num(v)}</td><td class="q">${share > 0 && share < 0.5 ? '&lt;1' : Math.round(share)}%</td></tr>${INSIDE[selected]?.[fuels[k]] ? `<tr class="made"><td colspan="4">${esc(INSIDE[selected][fuels[k]])}</td></tr>` : ''}`;
     }).join('');
   };
   // What the finger or mouse points at is also written above the charts, as the figures at the top may be off the screen.

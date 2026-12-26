@@ -2,7 +2,7 @@
 import { get, countries, zonesOf } from '/js/coverage.js';
 
 export const FUELS = {
-  nuclear: 'Nuclear', lignite: 'Lignite', coal: 'Hard coal', gas: 'Gas', oil: 'Oil', thermal: 'Thermal (all fuels)', biomass: 'Biomass', hydro: 'Hydro',
+  nuclear: 'Nuclear', lignite: 'Lignite', coal: 'Hard coal', gas: 'Gas', oil: 'Oil', thermal: 'Thermal', biomass: 'Biomass', hydro: 'Hydro',
   pumped_storage: 'Pumped storage', wind_onshore: 'Wind onshore', wind_offshore: 'Wind offshore', wind: 'Wind', solar: 'Solar', geothermal: 'Geothermal',
   storage: 'Batteries', renewable: 'Renewables', other: 'Other', rest: 'All other sources', total: 'All sources together',
 };
@@ -74,6 +74,22 @@ export function power(id, total, span) {
 
 // The largest source over the period. Onshore and offshore wind count as one, and so do hard coal and lignite.
 const GROUP = { wind_onshore: 'wind', wind_offshore: 'wind', lignite: 'coal' };
+// What is inside a figure that the operator does not split by fuel, shown under it in the table. Largest first.
+export const INSIDE = {
+  CZ: { thermal: 'Mostly lignite, then hard coal, biomass and waste' },
+  BG: { thermal: 'Mostly lignite, then gas' },
+  SI: { thermal: 'Mostly lignite, then gas' },
+  DK: { thermal: 'Biomass, waste, gas, coal and oil' },
+  FI: { thermal: 'Mostly wood and other biomass, then waste, gas and peat' },
+  SE: { thermal: 'Mostly biomass and waste, then gas and oil' },
+  NO: { thermal: 'Gas and waste' },
+  LT: { thermal: 'Mostly gas' },
+  BR: { thermal: 'Gas, biomass, nuclear, coal and oil' },
+  TW: { thermal: 'Combined heat and power: coal, gas and waste' },
+  PL: { rest: 'Mostly hard coal and lignite, then gas, biomass and hydro' },
+  EE: { rest: 'Mostly oil shale', renewable: 'Wind, biomass, solar and hydro' },
+  IE: { rest: 'Mostly gas' }, GB: { rest: 'Mostly gas' },
+};
 export function dominant(d) {
   const sums = {}, parts = {};
   let all = 0;
