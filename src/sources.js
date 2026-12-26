@@ -327,6 +327,90 @@ async function au({ since }, env, region) {
   });
 }
 
+/* ---------------- Brazil: ONS open data, hourly, per subsystem; about two days behind ---------------- */
+const BR = 'https://ons-aws-prod-opendata.s3.amazonaws.com/dataset/balanco_energia_subsistema_ho/BALANCO_ENERGIA_SUBSISTEMA_';
+const BR_COLS = { 3: 'hydro', 4: 'thermal', 5: 'wind', 6: 'solar' }; // id; name; local time; hydro; thermal; wind; solar; load; exchange
+const brTime = (s) => Date.parse(s.replace(' ', 'T') + '-03:00'); // Brasilia time, the start of the hour
+async function brPart(year, range) {
+  const r = await fetch(`${BR}${year}.csv`, { headers: { range: `bytes=${range}`, 'user-agent': 'GridTrackr/0.1 (+https://gridtrackr.com)' } });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`ONS answered ${r.status}`);
+  return { size: Number(r.headers.get('content-range')?.split('/')[1]), lines: (await r.text()).split('\n').slice(1).map((l) => l.trim().split(';')).filter((c) => c.length > 7 && /^\d{4}-\d\d-\d\d \d\d:/.test(c[2])) };
+}
+async function br({ since, until }, env, sub) {
+  // One file per year, in order of time: read its end to see how far it goes, then only the part that is needed.
+  const rows = [], lrows = [], live = until > Date.now(), Y = (ms) => new Date(ms - 3 * HOUR).getUTCFullYear();
+  if (live) since -= 4 * 24 * HOUR; // so that the live view has its two days too
+  for (let year = Y(since); year <= Y(Math.min(until, Date.now()) - 1); year++) {
+    const tail = await brPart(year, '-3000');
+    if (!tail?.lines.length) continue;
+    const a = Date.UTC(year, 0, 1, 3), z = brTime(tail.lines.at(-1)[2]) + HOUR, at = (ms) => (ms - a) / (z - a);
+    if (since >= z) continue;
+    const from = Math.max(0, Math.floor((at(since) - 0.03) * tail.size)), to = Math.min(tail.size - 1, Math.ceil((at(until) + 0.03) * tail.size));
+    for (const c of (await brPart(year, `${from}-${to}`)).lines) {
+      if (c[0].trim() !== sub) continue;
+      const ms = brTime(c[2]);
+      if (ms < since || ms >= until) continue;
+      for (const [k, f] of Object.entries(BR_COLS)) if (c[k] !== '') rows.push([ms, f, Number(c[k])]);
+      if (c[7] !== '') lrows.push([ms, Number(c[7])]);
+    }
+  }
+  if (live) { const last = Math.max(0, ...lrows.map((r) => r[0])), keep = (r) => r[0] > last - 48 * HOUR; return brOut(rows.filter(keep), lrows.filter(keep)); }
+  return brOut(rows, lrows);
+}
+const brOut = (rows, lrows) => build(rows, {
+  resolution: 'PT1H',
+  source: { name: 'ONS Dados Abertos', url: 'https://dados.ons.org.br', licence: 'CC BY', credit: 'Operador Nacional do Sistema Elétrico (ONS)' },
+  note: 'Published about two days later. Thermal includes nuclear. Small solar on roofs is not included.',
+  load: { rows: lrows, resolution: 'PT1H', note: 'Load of the interconnected system.' },
+});
+
+/* ---------------- Taiwan: Taipower open data, every 10 minutes ---------------- */
+// Taipower only publishes the current moment, so the Worker keeps it in the store: one entry per UTC day, tw:2026-12-26.
+const TW = 'https://service.taipower.com.tw/data/opendata/apply/file';
+const TW_FUELS = [['核能', 'nuclear'], ['燃氣', 'gas'], ['燃煤', 'coal'], ['汽電共生', 'thermal'], ['燃料油', 'oil'], ['輕油', 'oil'], ['太陽能', 'solar'], ['風力', 'wind'], ['水力', 'hydro']];
+function twFuel(type, name) {
+  if (type.includes('負載')) return null; // storage that is charging
+  if (type.includes('儲能')) return name.includes('電池') ? 'storage' : 'pumped_storage';
+  if (type.includes('其它再生')) return name.includes('地熱') ? 'geothermal' : name.includes('生質') ? 'biomass' : 'other';
+  return TW_FUELS.find(([w]) => type.includes(w))?.[1] || 'other';
+}
+export async function collectTW(env) {
+  const read = async (id) => JSON.parse((await getRaw(`${TW}/${id}/001.json`, 'text')).replace(/^\uFEFF/, ''));
+  const [d, l] = await Promise.all([read('d006001'), read('d006020').catch(() => null)]);
+  const ms = Math.floor(Date.parse(d.DateTime + '+08:00') / 600e3) * 600e3, key = `tw:${iso(ms).slice(0, 10)}`;
+  const day = (await env.GT.get(key, 'json')) || {};
+  if (day[ms]) return false;
+  const o = {};
+  for (const r of d.aaData) {
+    const [type, name, , mw] = Object.values(r), f = !name.includes('小計') && twFuel(type, name), v = Number(mw);
+    if (f && Number.isFinite(v)) o[f] = Math.round(((o[f] || 0) + v) * 10) / 10;
+  }
+  const load = Number(l?.records?.[0]?.curr_load) * 10; // given in units of 10 MW
+  if (load > 0) o.load = Math.round(load);
+  day[ms] = o;
+  await env.GT.put(key, JSON.stringify(day));
+  return true;
+}
+async function tw({ since, until }, env) {
+  if (!env?.GT) throw Object.assign(new Error('Taiwanese data store not set up yet'), { status: 503 });
+  const days = [];
+  for (let d = Math.floor(since / 864e5) * 864e5; d < Math.min(until, Date.now() + HOUR); d += 864e5) days.push(env.GT.get(`tw:${iso(d).slice(0, 10)}`, 'json'));
+  const rows = [], lrows = [];
+  for (const day of await Promise.all(days)) for (const [k, { load, ...o }] of Object.entries(day || {})) {
+    const ms = Number(k);
+    if (ms < since || ms >= until) continue;
+    for (const [f, v] of Object.entries(o)) rows.push([ms, f, v]);
+    if (load) lrows.push([ms, load]);
+  }
+  return build(rows, {
+    resolution: 'PT10M',
+    source: { name: 'Taiwan Power Company', url: 'https://data.gov.tw/en/datasets/8931', licence: 'Open Government Data License, version 1.0', credit: 'Taiwan Power Company' },
+    note: 'Collected by GridTrackr since 26 December 2026. Net generation of each unit, added up by fuel; thermal is combined heat and power.',
+    load: { rows: lrows, resolution: 'PT10M', note: 'System load.' },
+  });
+}
+
 /* ---------------- United States: EIA-930, hourly (needs a free EIA API key) ---------------- */
 const EIA = { COL: 'coal', NG: 'gas', NUC: 'nuclear', OIL: 'oil', WAT: 'hydro', PS: 'pumped_storage', SUN: 'solar', SNB: 'solar', WND: 'wind', GEO: 'geothermal', BAT: 'storage', OTH: 'other' };
 const US_REGIONS = { CAL: ['California', 'Pacific'], CAR: ['Carolinas', 'Eastern'], CENT: ['Central', 'Central'], FLA: ['Florida', 'Eastern'], MIDA: ['Mid-Atlantic', 'Eastern'], MIDW: ['Midwest', 'Central'], NE: ['New England', 'Eastern'], NY: ['New York', 'Eastern'], NW: ['Northwest', 'Pacific'], SE: ['Southeast', 'Central'], SW: ['Southwest', 'Arizona'], TEN: ['Tennessee', 'Central'], TEX: ['Texas', 'Central'] }; // name, and the time zone of its days
@@ -368,11 +452,16 @@ export const ZONES = {
   ...Object.fromEntries(Object.entries(AU_REGIONS).map(([id, name]) => [`AU-${id}`, { country: 'AU', name, fn: au, arg: id }])),
   // EIA's 13 regions, which together are the Lower 48; the single operators (balancing authorities) lie within them.
   ...Object.fromEntries(Object.entries(US_REGIONS).map(([id, [name, daily]]) => [`US-${id}`, { country: 'US', name, fn: us, arg: id, daily }])),
+  'BR-N': { country: 'BR', name: 'North', fn: br, arg: 'N' },
+  'BR-NE': { country: 'BR', name: 'Northeast', fn: br, arg: 'NE' },
+  'BR-SE': { country: 'BR', name: 'Southeast and Central-West', fn: br, arg: 'SE' },
+  'BR-S': { country: 'BR', name: 'South', fn: br, arg: 'S' },
+  TW: { country: 'TW', name: 'Taiwan', fn: tw },
   ...Object.fromEntries(Object.entries(US_BAS).map(([id, name]) => [`US-${id}`, { country: 'US', name, fn: us, arg: id, within: true }])),
 };
 // Countries whose operator publishes its own total; used instead of adding the zones up.
-const COUNTRY_TOTAL = { US: { fn: us, arg: 'US48' } };
-export const COUNTRY_NAMES = { DE: 'Germany', LU: 'Luxembourg', FR: 'France', GB: 'United Kingdom', BE: 'Belgium', DK: 'Denmark', IE: 'Ireland', FI: 'Finland', US: 'United States', AU: 'Australia' };
+const COUNTRY_TOTAL = { US: { fn: us, arg: 'US48' }, BR: { fn: br, arg: 'SIN' } };
+export const COUNTRY_NAMES = { DE: 'Germany', LU: 'Luxembourg', FR: 'France', GB: 'United Kingdom', BE: 'Belgium', DK: 'Denmark', IE: 'Ireland', FI: 'Finland', US: 'United States', AU: 'Australia', BR: 'Brazil', TW: 'Taiwan' };
 export const zonesOf = (country) => Object.keys(ZONES).filter((z) => ZONES[z].country === country && !ZONES[z].within);
 
 // The last 48 hours, or the given period: { from, to } in milliseconds.
@@ -415,7 +504,7 @@ export async function getPower(zone, env, period, span = spanOf(period)) {
 }
 
 /* ---------------- Country total: the sum of a country's own zones ---------------- */
-const STEP = { PT3M: 3 * 60e3, PT5M: 5 * 60e3, PT15M: 15 * 60e3, PT30M: 30 * 60e3, PT1H: HOUR };
+const STEP = { PT3M: 3 * 60e3, PT5M: 5 * 60e3, PT10M: 10 * 60e3, PT15M: 15 * 60e3, PT30M: 30 * 60e3, PT1H: HOUR };
 const coarsest = (rs) => rs.reduce((a, b) => (STEP[b] > STEP[a] ? b : a));
 // Average one series onto a coarser time step (unchanged when the step is the same).
 function onStep(t, vals, step) {

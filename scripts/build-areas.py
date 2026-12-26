@@ -11,7 +11,7 @@ eastern market. Coasts are generous on purpose, because the map draws its own wa
 import json
 import sys
 
-UNITS = {'France': ('FR', 'FR'), 'Belgium': ('BE', 'BE'), 'Ireland': ('IE', 'IE'), 'Germany': ('DE', 'DE'), 'Luxembourg': ('LU', 'LU'), 'Finland': ('FI', 'FI'),
+UNITS = {'France': ('FR', 'FR'), 'Belgium': ('BE', 'BE'), 'Ireland': ('IE', 'IE'), 'Germany': ('DE', 'DE'), 'Luxembourg': ('LU', 'LU'), 'Finland': ('FI', 'FI'), 'Taiwan': ('TW', 'TW'),
          'United States of America': ('US', 'US'), 'England': ('GB', 'GB-GBN'), 'Scotland': ('GB', 'GB-GBN'), 'Wales': ('GB', 'GB-GBN'),
          'Northern Ireland': ('GB', 'GB-NIR')}
 # Belgium's three regions are separate map units
@@ -19,7 +19,9 @@ UNITS |= {k: ('BE', 'BE') for k in ('Flemish Region', 'Walloon Region', 'Brussel
 STATES = {'New South Wales': 'AU-NSW1', 'Australian Capital Territory': 'AU-NSW1', 'Jervis Bay Territory': 'AU-NSW1', 'Queensland': 'AU-QLD1',
           'Victoria': 'AU-VIC1', 'South Australia': 'AU-SA1', 'Tasmania': 'AU-TAS1',
           'Nordjylland': 'DK1', 'Midtjylland': 'DK1', 'Syddanmark': 'DK1', 'Hovedstaden': 'DK2', 'Sjaælland': 'DK2', 'Sjælland': 'DK2'}
-KEEP = {'US': (-126, 24, -66, 50), 'FR': (-6, 41, 10, 52), 'AU': (128, -45, 155, -9)}  # lon/lat box; parts outside are left out
+# Brazil's subsystems follow the states, by their ISO code
+STATES |= {f'BR-{s}': z for z, v in {'BR-N': 'AM AP PA TO MA RR', 'BR-NE': 'PI CE RN PB PE AL SE BA', 'BR-S': 'PR SC RS', 'BR-SE': 'ES MG RJ SP GO DF MT MS AC RO'}.items() for s in v.split()}
+KEEP = {'US': (-126, 24, -66, 50), 'FR': (-6, 41, 10, 52), 'AU': (128, -45, 155, -9), 'BR': (-75, -34.5, -34, 6)}  # lon/lat box; parts outside are left out
 
 
 def simplify(p, tol):
@@ -53,7 +55,7 @@ def main(units, states, dst):
                 continue
             rings = []
             for r in poly:
-                s = [[round(x, 3), round(y, 3)] for x, y in simplify([q[:2] for q in r], 0.01 if country in ('US', 'AU') else 0.004)]
+                s = [[round(x, 3), round(y, 3)] for x, y in simplify([q[:2] for q in r], 0.01 if country in ('US', 'AU', 'BR') else 0.004)]
                 if len(s) >= 4:
                     rings.append(s)
             if rings:
@@ -67,8 +69,8 @@ def main(units, states, dst):
             add(*UNITS[name], f['geometry'])
     for f in json.load(open(states, encoding='utf-8'))['features']:
         p = f['properties']
-        if p['iso_a2'] in ('AU', 'DK'):
-            z = STATES.get(p['name'])
+        if p['iso_a2'] in ('AU', 'DK', 'BR'):
+            z = STATES.get(p['name']) or STATES.get(p['iso_3166_2'])
             print(p['iso_a2'], p['name'], '->', z)
             if z:
                 add(p['iso_a2'], z, f['geometry'])

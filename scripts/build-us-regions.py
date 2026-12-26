@@ -29,7 +29,7 @@ REGIONS = {
     'TEN': ['TENNESSEE VALLEY'], 'TEX': ['RELIABILITY COUNCIL OF TEXAS'],
 }
 AWAY = {'02', '15', '60', '66', '69', '72', '78'}  # Alaska, Hawaii and the territories are not in EIA-930
-SMALL = 9  # patches of fewer counties than this join their neighbour
+SMALL = 16  # patches of fewer counties than this join their neighbour
 
 
 def inside(x, y, ring):
@@ -112,6 +112,17 @@ def main(control, counties, dst):
                     votes[min(on)[1]] += 1
         region[cid] = votes.most_common(1)[0][0] if votes else None
 
+    # Where control.json is out of date or too fine: the Dakotas and Nebraska are in the Southwest Power Pool, the Texan border in ERCOT
+    # apart from the area around El Paso, New Mexico and Arizona in the Southwest, and Oklahoma is shown as one with its neighbours.
+    for cid, r in region.items():
+        state = cid[:2]
+        if (r == 'NW' and state in ('46', '38', '31')) or (r == 'MIDW' and state == '40'):
+            region[cid] = 'CENT'
+        elif r == 'SW' and state == '48' and cid not in ('48141', '48229', '48109'):
+            region[cid] = 'TEX'
+        elif r == 'NW' and state in ('35', '04'):
+            region[cid] = 'SW'
+
     # neighbours, by the length of the shared border
     owner, near = collections.defaultdict(list), collections.defaultdict(collections.Counter)
     for cid, polys in shape.items():
@@ -136,8 +147,8 @@ def main(control, counties, dst):
         if not fill:
             break
         region.update(fill)
-    for _ in range(4):  # small patches join the neighbour they share most border with
-        seen = set()
+    for _ in range(30):  # small patches join the neighbour they share most border with
+        seen, before = set(), dict(region)
         for c in list(region):
             if c in seen:
                 continue
@@ -148,7 +159,7 @@ def main(control, counties, dst):
                         patch.add(o)
                         todo.append(o)
             seen |= patch
-            if len(patch) < SMALL:
+            if len(patch) < min(SMALL, sum(r == region[c] for r in region.values())):
                 v = collections.Counter()
                 for q in patch:
                     for o, d in near[q].items():
@@ -156,6 +167,8 @@ def main(control, counties, dst):
                             v[region[o]] += d
                 if v:
                     region.update(dict.fromkeys(patch, v.most_common(1)[0][0]))
+        if region == before:
+            break
     print(collections.Counter(region.values()))
 
     thin = {}

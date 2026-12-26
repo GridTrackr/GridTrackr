@@ -252,12 +252,37 @@ def own(query, zone, tz, per_hour, step, pause):
     return read
 
 
+
+def br(a, b):
+    """One file per year with every hour of the four subsystems and of the whole country (SIN), in Brasilia time."""
+    names = {'SIN': 'BR', 'N': 'BR-N', 'NE': 'BR-NE', 'SE': 'BR-SE', 'S': 'BR-S'}
+    cols = {3: 'hydro', 4: 'thermal', 5: 'wind', 6: 'solar', 7: 'load'}
+
+    def one(y):
+        req = urllib.request.Request(f'https://ons-aws-prod-opendata.s3.amazonaws.com/dataset/balanco_energia_subsistema_ho/BALANCO_ENERGIA_SUBSISTEMA_{y}.csv', headers={'User-Agent': 'GridTrackr/0.1 (+https://gridtrackr.com)'})
+        with urllib.request.urlopen(req, timeout=180) as r:
+            return r.read().decode('utf-8-sig').splitlines()[1:]
+    sums = collections.defaultdict(Mean)
+    for lines in pool(one, [(y,) for y in range(a.year, b.year + 1)], 3):
+        for line in lines:
+            c = line.split(';')
+            d = dt.date.fromisoformat(c[2][:10])
+            if a <= d <= b:
+                for i, k in cols.items():
+                    sums[names[c[0].strip()]].add(d, k, float(c[i]) if c[i] else None)
+    return {z: m.days(1, 'Etc/GMT+3') for z, m in sums.items()}
+
+
 US = {'CAL': 'America/Los_Angeles', 'CAR': 'America/New_York', 'CENT': 'America/Chicago', 'FLA': 'America/New_York', 'MIDA': 'America/New_York', 'MIDW': 'America/Chicago', 'NE': 'America/New_York', 'NY': 'America/New_York', 'NW': 'America/Los_Angeles', 'SE': 'America/Chicago', 'SW': 'America/Phoenix', 'TEN': 'America/Chicago', 'TEX': 'America/Chicago'}
 
 
 def us_regions(a, b):
-    """EIA's own daily totals for its 13 regions, through our own API. The newest two days are often still incomplete."""
-    b = min(b, TODAY - 3 * DAY)
+    """EIA's 13 regions, through our own API. Its daily totals are quick to read but have gaps (November and December 2025, Tennessee in
+    May and June 2026), so up to 75 days are worked out from the hourly figures, which are complete."""
+    if (b - a).days <= 75:
+        parts = pool(lambda r: own(f'zone=US-{r}', f'US-{r}', US[r], 1, 8, 0)(a, b), [(r,) for r in US], 3)
+        return {zone: days for p in parts for zone, days in p.items()}
+    b = min(b, TODAY - 3 * DAY)  # the newest days are often still incomplete
 
     def one(r, u, v):
         d = get(f'https://gridtrackr.com/api/power?zone=US-{r}&daily=1', **{'from': f'{u}T00:00Z', 'to': f'{v + DAY}T00:00Z'})
@@ -280,8 +305,9 @@ def us_regions(a, b):
 SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), dt.date(2018, 1, 1)), 'FR': (fr, dt.date(2018, 1, 1)), 'BE': (be, dt.date(2020, 1, 1)),
            'GB': (gb, dt.date(2018, 1, 1)), 'DK': (dk, dt.date(2018, 1, 1)), 'IE': (ie, dt.date(2023, 1, 1)),
            'FI': (own('zone=FI', 'FI', 'Europe/Helsinki', 20, 5, 7), dt.date(2018, 1, 1)), 'US': (own('country=US', 'US', 'America/New_York', 1, 8, 0), dt.date(2019, 1, 1)),
-           'US-REGIONS': (us_regions, dt.date(2019, 1, 1))}
-FILES = {'DE': 'DE', 'LU': 'LU', 'FI': 'FI', 'US': 'US', 'US-REGIONS': 'US-TEX', 'FR': 'FR', 'BE': 'BE', 'GB': 'GB-GBN', 'DK': 'DK1', 'IE': 'IE'}
+           'US-REGIONS': (us_regions, dt.date(2019, 1, 1)), 'BR': (br, dt.date(2018, 1, 1)),
+           'TW': (own('zone=TW', 'TW', 'Asia/Taipei', 6, 8, 0), dt.date(2026, 12, 27))}  # Taiwan only from the day we began to store it
+FILES = {'DE': 'DE', 'LU': 'LU', 'FI': 'FI', 'US': 'US', 'US-REGIONS': 'US-TEX', 'BR': 'BR', 'TW': 'TW', 'FR': 'FR', 'BE': 'BE', 'GB': 'GB-GBN', 'DK': 'DK1', 'IE': 'IE'}
 
 
 def load(zone):
@@ -312,7 +338,7 @@ def main(args):
     failed = []
     for c in [x for x in args if x in SOURCES] or list(SOURCES):
         fn, first = SOURCES[c]
-        if not full and not (OUT / f'{FILES[c]}.json').exists():
+        if not full and (TODAY - first).days > 40 and not (OUT / f'{FILES[c]}.json').exists():
             continue  # needs its full history first; a few weeks alone would give misleading yearly averages
         try:
             for zone, days in fn(first if full else max(first, TODAY - 40 * DAY), TODAY - DAY).items():
