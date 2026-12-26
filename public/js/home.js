@@ -1,6 +1,6 @@
 // Landing page: the grid, the map (the same one as on the map page) and the list of places. Picking a place opens it on the map page.
 import { countries, zonesOf, esc } from '/js/coverage.js';
-import { makeMap, zoomFor } from '/js/map.js?v=14';
+import { makeMap, zoomFor } from '/js/map.js?v=15';
 import { power, dominant } from '/js/power.js?v=4';
 import { makeGrid } from '/js/grid.js?v=3';
 
@@ -13,17 +13,18 @@ document.getElementById('places').innerHTML = Object.keys(countries).sort((a, b)
 const wrap = document.getElementById('world');
 // Europe sits right of the text on a wide screen, and in the middle on a phone.
 const zoom = () => zoomFor(wrap.clientWidth < 860 ? 62 : 125, wrap.clientWidth);
+const world = () => zoomFor(340, wrap.clientWidth); // as far out as it goes
 const start = () => ({ center: wrap.clientWidth < 860 ? [9, 50] : [-13, 47], zoom: zoom() });
 let moved = false;
 makeMap(wrap, {
-  names: true, ...start(), minZoom: zoom(), doubleClickZoom: false, dragPan: false, // drag() moves it and wheel() shares the mouse wheel; the page itself must keep scrolling
+  names: true, ...start(), minZoom: world(), doubleClickZoom: false, dragPan: false, // drag() moves it and wheel() shares the mouse wheel; the page itself must keep scrolling
   target: ({ country }) => ({ country }), pick: (t) => { if (t) location.href = `/map#${t.country}`; },
 }).then(({ map, paint }) => {
   wrap.classList.add('ready');
   drag(map);
   wheel(map);
   map.on('zoomstart', (e) => { if (e.originalEvent) moved = true; });
-  new ResizeObserver(() => { map.resize(); map.setMinZoom(zoom()); if (!moved) map.jumpTo(start()); }).observe(wrap);
+  new ResizeObserver(() => { map.resize(); map.setMinZoom(world()); if (!moved) map.jumpTo(start()); }).observe(wrap);
   // Each country in the colour of its largest power source over the last 48 hours.
   for (const id of Object.keys(countries)) {
     if (countries[id].soon) continue;
@@ -32,7 +33,7 @@ makeMap(wrap, {
   }
 }).catch(console.error);
 
-// The mouse wheel zooms the map. At its starting size, scrolling down goes on to the page as usual; so does scrolling up while the page is not at its top.
+// The mouse wheel zooms the map. Once the whole world shows, scrolling down goes on to the page as usual; so does scrolling up while the page is not at its top.
 function wheel(map) {
   let last = 0; // when the map last used the wheel
   wrap.addEventListener('wheel', (e) => {

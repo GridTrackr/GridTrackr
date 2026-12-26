@@ -54,6 +54,20 @@
    "licence": "CC BY 4.0",
    "terms": "https://creativecommons.org/licenses/by/4.0/",
    "caveat": "Solar is not measured in real time."
+  },
+  "ons": {
+   "name": "ONS",
+   "url": "https://dados.ons.org.br",
+   "licence": "CC BY",
+   "terms": "https://creativecommons.org/licenses/by/4.0/",
+   "caveat": "Published about two days later. Thermal includes nuclear."
+  },
+  "taipower": {
+   "name": "Taiwan Power Company",
+   "url": "https://data.gov.tw/en/datasets/8931",
+   "licence": "Open Government Data License 1.0",
+   "terms": "https://data.gov.tw/en/license",
+   "caveat": "Collected since 26 December 2026."
   }
  },
  "zones": {
@@ -207,1041 +221,6 @@
     ]
    ]
   },
-  "US-AEC": {
-   "name": "PowerSouth Energy Cooperative",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-AECI": {
-   "name": "Associated Electric Cooperative, Inc.",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-AVA": {
-   "name": "Avista Corporation",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-AVRN": {
-   "name": "Avangrid Renewables, LLC",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-AZPS": {
-   "name": "Arizona Public Service Company",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-BANC": {
-   "name": "Balancing Authority of Northern California",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-BHBA": {
-   "name": "Black Hills Energy",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-BPAT": {
-   "name": "Bonneville Power Administration",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-CHPD": {
-   "name": "Public Utility District No. 1 of Chelan County",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-CISO": {
-   "name": "California Independent System Operator",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-CPLE": {
-   "name": "Duke Energy Progress East",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-CPLW": {
-   "name": "Duke Energy Progress West",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-DEAA": {
-   "name": "Arlington Valley, LLC",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-DOPD": {
-   "name": "PUD No. 1 of Douglas County",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-DUK": {
-   "name": "Duke Energy Carolinas",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-EEI": {
-   "name": "Electric Energy, Inc.",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-EPE": {
-   "name": "El Paso Electric Company",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-ERCO": {
-   "name": "Electric Reliability Council of Texas, Inc.",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-FMPP": {
-   "name": "Florida Municipal Power Pool",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-FPC": {
-   "name": "Duke Energy Florida, Inc.",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-FPL": {
-   "name": "Florida Power & Light Co.",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-GCPD": {
-   "name": "Public Utility District No. 2 of Grant County, Washington",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-GLHB": {
-   "name": "GridLiance",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-GRID": {
-   "name": "Gridforce Energy Management, LLC",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-GRIF": {
-   "name": "Griffith Energy, LLC",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-GVL": {
-   "name": "Gainesville Regional Utilities",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-GWA": {
-   "name": "NaturEner Power Watch, LLC",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-HGMA": {
-   "name": "New Harquahala Generating Company, LLC",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-HST": {
-   "name": "City of Homestead",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-IID": {
-   "name": "Imperial Irrigation District",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-IPCO": {
-   "name": "Idaho Power Company",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-ISNE": {
-   "name": "ISO New England",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-JEA": {
-   "name": "JEA",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-LDWP": {
-   "name": "Los Angeles Department of Water and Power",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-LGEE": {
-   "name": "LG&E and KU Services Company as agent for Louisville Gas and Electric Company and Kentucky Utilities Company",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-MISO": {
-   "name": "Midcontinent Independent System Operator, Inc.",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-NEVP": {
-   "name": "Nevada Power Company",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-NSB": {
-   "name": "Utilities Commission of New Smyrna Beach",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-NWMT": {
-   "name": "NorthWestern Corporation",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-NYIS": {
-   "name": "New York Independent System Operator",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-PACE": {
-   "name": "PacifiCorp East",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-PACW": {
-   "name": "PacifiCorp West",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-PGE": {
-   "name": "Portland General Electric Company",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-PJM": {
-   "name": "PJM Interconnection, LLC",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-PNM": {
-   "name": "Public Service Company of New Mexico",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-PSCO": {
-   "name": "Public Service Company of Colorado",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-PSEI": {
-   "name": "Puget Sound Energy, Inc.",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-SC": {
-   "name": "South Carolina Public Service Authority",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-SCEG": {
-   "name": "Dominion Energy South Carolina, Inc.",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-SCL": {
-   "name": "Seattle City Light",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-SEC": {
-   "name": "Seminole Electric Cooperative",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-SEPA": {
-   "name": "Southeastern Power Administration",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-SIKE": {
-   "name": "Sikeston Board of Municipal Utilities",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-SOCO": {
-   "name": "Southern Company Services, Inc. - Trans",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-SPA": {
-   "name": "Southwestern Power Administration",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-SRP": {
-   "name": "Salt River Project Agricultural Improvement and Power District",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-SWPP": {
-   "name": "Southwest Power Pool",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-SWPW": {
-   "name": "Southwest Power Pool West Balancing Authority Area",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-TAL": {
-   "name": "City of Tallahassee",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-TEC": {
-   "name": "Tampa Electric Company",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-TEPC": {
-   "name": "Tucson Electric Power",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-TIDC": {
-   "name": "Turlock Irrigation District",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-TPWR": {
-   "name": "City of Tacoma, Department of Public Utilities, Light Division",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-TVA": {
-   "name": "Tennessee Valley Authority",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-WACM": {
-   "name": "Western Area Power Administration - Rocky Mountain Region",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-WALC": {
-   "name": "Western Area Power Administration - Desert Southwest Region",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-WAUW": {
-   "name": "Western Area Power Administration - Upper Great Plains West",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-WWA": {
-   "name": "NaturEner Wind Watch, LLC",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
-  "US-YAD": {
-   "name": "Alcoa Power Generating, Inc. - Yadkin Division",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "eia"
-    ],
-    [
-     "Load",
-     "hourly",
-     "eia"
-    ]
-   ]
-  },
   "AU-NSW1": {
    "name": "New South Wales",
    "data": [
@@ -1316,6 +295,281 @@
      "aemo"
     ]
    ]
+  },
+  "US-CAL": {
+   "name": "California",
+   "data": [
+    [
+     "Generation by fuel",
+     "hourly",
+     "eia"
+    ],
+    [
+     "Load",
+     "hourly",
+     "eia"
+    ]
+   ]
+  },
+  "US-CAR": {
+   "name": "Carolinas",
+   "data": [
+    [
+     "Generation by fuel",
+     "hourly",
+     "eia"
+    ],
+    [
+     "Load",
+     "hourly",
+     "eia"
+    ]
+   ]
+  },
+  "US-CENT": {
+   "name": "Central",
+   "data": [
+    [
+     "Generation by fuel",
+     "hourly",
+     "eia"
+    ],
+    [
+     "Load",
+     "hourly",
+     "eia"
+    ]
+   ]
+  },
+  "US-FLA": {
+   "name": "Florida",
+   "data": [
+    [
+     "Generation by fuel",
+     "hourly",
+     "eia"
+    ],
+    [
+     "Load",
+     "hourly",
+     "eia"
+    ]
+   ]
+  },
+  "US-MIDA": {
+   "name": "Mid-Atlantic",
+   "op": "PJM",
+   "data": [
+    [
+     "Generation by fuel",
+     "hourly",
+     "eia"
+    ],
+    [
+     "Load",
+     "hourly",
+     "eia"
+    ]
+   ]
+  },
+  "US-MIDW": {
+   "name": "Midwest",
+   "data": [
+    [
+     "Generation by fuel",
+     "hourly",
+     "eia"
+    ],
+    [
+     "Load",
+     "hourly",
+     "eia"
+    ]
+   ]
+  },
+  "US-NE": {
+   "name": "New England",
+   "op": "ISO-NE",
+   "data": [
+    [
+     "Generation by fuel",
+     "hourly",
+     "eia"
+    ],
+    [
+     "Load",
+     "hourly",
+     "eia"
+    ]
+   ]
+  },
+  "US-NY": {
+   "name": "New York",
+   "op": "NYISO",
+   "data": [
+    [
+     "Generation by fuel",
+     "hourly",
+     "eia"
+    ],
+    [
+     "Load",
+     "hourly",
+     "eia"
+    ]
+   ]
+  },
+  "US-NW": {
+   "name": "Northwest",
+   "data": [
+    [
+     "Generation by fuel",
+     "hourly",
+     "eia"
+    ],
+    [
+     "Load",
+     "hourly",
+     "eia"
+    ]
+   ]
+  },
+  "US-SE": {
+   "name": "Southeast",
+   "data": [
+    [
+     "Generation by fuel",
+     "hourly",
+     "eia"
+    ],
+    [
+     "Load",
+     "hourly",
+     "eia"
+    ]
+   ]
+  },
+  "US-SW": {
+   "name": "Southwest",
+   "data": [
+    [
+     "Generation by fuel",
+     "hourly",
+     "eia"
+    ],
+    [
+     "Load",
+     "hourly",
+     "eia"
+    ]
+   ]
+  },
+  "US-TEN": {
+   "name": "Tennessee",
+   "op": "TVA",
+   "data": [
+    [
+     "Generation by fuel",
+     "hourly",
+     "eia"
+    ],
+    [
+     "Load",
+     "hourly",
+     "eia"
+    ]
+   ]
+  },
+  "US-TEX": {
+   "name": "Texas",
+   "op": "ERCOT",
+   "data": [
+    [
+     "Generation by fuel",
+     "hourly",
+     "eia"
+    ],
+    [
+     "Load",
+     "hourly",
+     "eia"
+    ]
+   ]
+  },
+  "BR-N": {
+   "name": "North",
+   "data": [
+    [
+     "Generation by fuel",
+     "hourly",
+     "ons"
+    ],
+    [
+     "Load",
+     "hourly",
+     "ons"
+    ]
+   ]
+  },
+  "BR-NE": {
+   "name": "Northeast",
+   "data": [
+    [
+     "Generation by fuel",
+     "hourly",
+     "ons"
+    ],
+    [
+     "Load",
+     "hourly",
+     "ons"
+    ]
+   ]
+  },
+  "BR-SE": {
+   "name": "Southeast",
+   "data": [
+    [
+     "Generation by fuel",
+     "hourly",
+     "ons"
+    ],
+    [
+     "Load",
+     "hourly",
+     "ons"
+    ]
+   ]
+  },
+  "BR-S": {
+   "name": "South",
+   "data": [
+    [
+     "Generation by fuel",
+     "hourly",
+     "ons"
+    ],
+    [
+     "Load",
+     "hourly",
+     "ons"
+    ]
+   ]
+  },
+  "TW": {
+   "name": "Taiwan",
+   "data": [
+    [
+     "Generation by fuel",
+     "10 min",
+     "taipower"
+    ],
+    [
+     "Load",
+     "10 min",
+     "taipower"
+    ]
+   ]
   }
  },
  "countries": {
@@ -1372,87 +626,46 @@
   "US": {
    "name": "United States",
    "zones": [
-    "US-AEC",
-    "US-AECI",
-    "US-AVA",
-    "US-AVRN",
-    "US-AZPS",
-    "US-BANC",
-    "US-BHBA",
-    "US-BPAT",
-    "US-CHPD",
-    "US-CISO",
-    "US-CPLE",
-    "US-CPLW",
-    "US-DEAA",
-    "US-DOPD",
-    "US-DUK",
-    "US-EEI",
-    "US-EPE",
-    "US-ERCO",
-    "US-FMPP",
-    "US-FPC",
-    "US-FPL",
-    "US-GCPD",
-    "US-GLHB",
-    "US-GRID",
-    "US-GRIF",
-    "US-GVL",
-    "US-GWA",
-    "US-HGMA",
-    "US-HST",
-    "US-IID",
-    "US-IPCO",
-    "US-ISNE",
-    "US-JEA",
-    "US-LDWP",
-    "US-LGEE",
-    "US-MISO",
-    "US-NEVP",
-    "US-NSB",
-    "US-NWMT",
-    "US-NYIS",
-    "US-PACE",
-    "US-PACW",
-    "US-PGE",
-    "US-PJM",
-    "US-PNM",
-    "US-PSCO",
-    "US-PSEI",
-    "US-SC",
-    "US-SCEG",
-    "US-SCL",
-    "US-SEC",
-    "US-SEPA",
-    "US-SIKE",
-    "US-SOCO",
-    "US-SPA",
-    "US-SRP",
-    "US-SWPP",
-    "US-SWPW",
-    "US-TAL",
-    "US-TEC",
-    "US-TEPC",
-    "US-TIDC",
-    "US-TPWR",
-    "US-TVA",
-    "US-WACM",
-    "US-WALC",
-    "US-WAUW",
-    "US-WWA",
-    "US-YAD"
+    "US-CAL",
+    "US-CAR",
+    "US-CENT",
+    "US-FLA",
+    "US-MIDA",
+    "US-MIDW",
+    "US-NE",
+    "US-NY",
+    "US-NW",
+    "US-SE",
+    "US-SW",
+    "US-TEN",
+    "US-TEX"
    ],
    "whole": true
   },
   "AU": {
    "name": "Australia",
-   "soon": true,
    "zones": [
     "AU-NSW1",
     "AU-QLD1",
     "AU-VIC1",
     "AU-SA1",
     "AU-TAS1"
+   ]
+  },
+  "BR": {
+   "name": "Brazil",
+   "whole": true,
+   "zones": [
+    "BR-N",
+    "BR-NE",
+    "BR-SE",
+    "BR-S"
+   ]
+  },
+  "TW": {
+   "name": "Taiwan",
+   "zones": [
+    "TW"
    ]
   }
  }

@@ -1,6 +1,6 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
-import { cov, countries, zonesOf, esc, small } from '/js/coverage.js';
-import { makeMap, zoomFor } from '/js/map.js?v=14';
+import { cov, countries, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
+import { makeMap, zoomFor } from '/js/map.js?v=15';
 import { power, dominant, colorOf, FUELS } from '/js/power.js?v=4';
 import { makePeriod, bins, total, native, nameOf } from '/js/period.js?v=7';
 import { icon } from '/js/icons.js?v=1';
@@ -12,7 +12,7 @@ let split = false; // the open country is shown as its zones, each on its own
 let view = null; // the map, once it has loaded
 const stage = document.getElementById('map');
 const home = () => ({ center: [10, 50], zoom: zoomFor(small() ? 62 : 100, stage.clientWidth) });
-const mark = () => { view?.mark(selected && { country: selected, ...(split && zone !== selected && { zone }) }); view?.split(split && !countries[selected]?.whole ? selected : null); };
+const mark = () => { view?.mark(selected && { country: selected, ...(split && zone !== selected && { zone }) }); view?.split(split ? selected : null); };
 const frame = (ms) => view?.frame(selected, small() ? 32 : { top: 70, bottom: 130, right: 70, left: 490 }, ms); // clear of the panel
 
 // The shortest time step of what is open, in minutes, so that the menu offers no shorter one.
@@ -27,11 +27,10 @@ function detail(id, z) {
   zone = multi ? (byZone ? z : id) : zs[0];
   const total = multi && !byZone;
   const srcs = [...new Set((total ? zs : [zone]).flatMap((k) => cov.zones[k].data.map((r) => r[2])))].map((k) => cov.sources[k]);
-  const label = (k) => ({ 'GB-GBN': 'GB', 'GB-NIR': 'NI' }[k] || k.replace(/^(US|AU)-/, '')); // the names the market uses: DK1, DK2
   if (byZone) split = true; else if (!multi) split = false;
   const toggle = multi ? `<button class="switch" id="split" role="switch" aria-checked="${split}">Show zones<i></i></button>` : '';
   const tabs = !split ? '' : zs.length > 5
-    ? `<select class="zsel" id="zsel" aria-label="Zone"><option value="${id}">All zones</option>${[...zs].sort((a, b) => cov.zones[a].name.localeCompare(cov.zones[b].name)).map((k) => `<option value="${k}"${k === zone ? ' selected' : ''}>${esc(cov.zones[k].name)} (${esc(label(k))})</option>`).join('')}</select>`
+    ? `<select class="zsel" id="zsel" aria-label="Zone"><option value="${id}">All zones</option>${[...zs].sort((a, b) => cov.zones[a].name.localeCompare(cov.zones[b].name)).map((k) => `<option value="${k}"${k === zone ? ' selected' : ''}>${esc(cov.zones[k].name)}${cov.zones[k].op ? ` (${esc(cov.zones[k].op)})` : ''}</option>`).join('')}</select>`
     : `<div class="seg" role="group" aria-label="Zone"><button data-zone="${id}" aria-pressed="${total}">All</button>${zs.map((k) => `<button data-zone="${k}" aria-pressed="${k === zone}" title="${esc(cov.zones[k].name)}">${esc(label(k))}</button>`).join('')}</div>`;
   panel.innerHTML = `
     <div class="tools"><h1>${esc(byZone ? label(z) : countries[id].name)}</h1><select id="step" aria-label="Time step">${now.menu(finest())}</select></div>
@@ -75,13 +74,13 @@ function colour() {
   });
   for (const id of Object.keys(countries)) {
     if (countries[id].soon) continue;
-    if (id === selected && split && !countries[id].whole) for (const z of zonesOf(id)) paint({ country: id, zone: z }, z, false);
+    if (id === selected && split) for (const z of zonesOf(id)) paint({ country: id, zone: z }, z, false);
     else paint({ country: id }, multi(id) ? id : zonesOf(id)[0], multi(id));
   }
 }
 
 /* ---------- generation and load ---------- */
-const RES = { PT3M: '3 min', PT5M: '5 min', PT15M: '15 min', PT30M: '30 min', PT1H: 'Hourly' };
+const RES = { PT3M: '3 min', PT5M: '5 min', PT10M: '10 min', PT15M: '15 min', PT30M: '30 min', PT1H: 'Hourly' };
 // Every time on the page is in the visitor's own time zone.
 const fmtTime = (ms) => new Date(ms).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' });
 const KIND = { d: 'day', w: 'week', m: 'month', y: 'year' };

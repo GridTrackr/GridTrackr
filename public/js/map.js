@@ -2,7 +2,7 @@
 // From afar the land is dotted; zooming in turns that into a detailed map.
 import * as maplibregl from '/vendor/maplibre-gl-6.23.1/maplibre-gl.mjs';
 
-import { get, cov, countries } from '/js/coverage.js';
+import { get, cov, countries, zoneName } from '/js/coverage.js';
 
 const LAND = /^(background|water|landcover_glacier|landcover_ice_shelf|boundary_2|boundary_disputed)$/;
 const NAMES = /^label_country_/;
@@ -16,12 +16,27 @@ const landDots = ({ cols, rows }) => rows.flatMap(([y, ...runs]) => {
 // The zoom at which so many degrees fit across a width in pixels.
 export const zoomFor = (degrees, width) => Math.log2((width * 360) / degrees / 512);
 
+// Where a zone's name goes: the middle of its widest part, near half its height.
+function middle(polys) {
+  const box = (r) => r.reduce(([a, b, c, d], [x, y]) => [Math.min(a, x), Math.min(b, y), Math.max(c, x), Math.max(d, y)], [999, 999, -999, -999]);
+  const size = (r) => { const [a, b, c, d] = box(r); return (c - a) * (d - b); };
+  const ring = polys.map((p) => p[0]).reduce((a, b) => (size(b) > size(a) ? b : a)), [, y0, , y1] = box(ring);
+  let best = [0, ring[0]];
+  for (let k = 1; k < 16; k++) {
+    const y = y0 + ((y1 - y0) * k) / 16, xs = [];
+    for (let i = 1; i < ring.length; i++) { const [p, q] = [ring[i - 1], ring[i]]; if ((p[1] > y) !== (q[1] > y)) xs.push(p[0] + ((q[0] - p[0]) * (y - p[1])) / (q[1] - p[1])); }
+    xs.sort((a, b) => a - b);
+    for (let i = 1; i < xs.length; i += 2) { const s = (xs[i] - xs[i - 1]) * (1.2 - Math.abs(k - 8) / 8); if (s > best[0]) best = [s, [(xs[i] + xs[i - 1]) / 2, y]]; }
+  }
+  return best[1];
+}
+
 // target(feature) says what the pointer is on: { country } or { country, zone }. pick(target) is called on a click, with null beside every country.
 export async function makeMap(wrap, { names, target, pick, detail = true, info = 'bottom-right', ...options }) {
   // It opens dotted; the detailed map comes in when zooming closer than that.
   const whole = detail ? options.zoom + 0.3 : 20, close = whole + 0.7;
   const fade = (far, near) => ['interpolate', ['linear'], ['zoom'], whole, far, close, near];
-  const [style, geo, dots] = await Promise.all([get('https://tiles.openfreemap.org/styles/positron'), get('/data/areas.json?v=2'), get('/data/dots.json')]);
+  const [style, geo, dots] = await Promise.all([get('https://tiles.openfreemap.org/styles/positron'), get('/data/areas.json?v=3'), get('/data/dots.json')]);
   const areas = geo.features;
   // Keep only what helps: land, water, borders and names. Calmer to look at, and far less to draw.
   style.layers = style.layers.filter((l) => LAND.test(l.id) || (names && NAMES.test(l.id)));
@@ -46,6 +61,9 @@ export async function makeMap(wrap, { names, target, pick, detail = true, info =
   // White borders around the zones of a country that is split up, filled in by split().
   style.sources.splits = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
   style.layers.splice(style.layers.findIndex((l) => l.id === 'water'), 0, { id: 'splits', type: 'line', source: 'splits', paint: { 'line-color': '#ffffff', 'line-width': 2.5 } });
+  style.sources.zonenames = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
+  style.layers.push({ id: 'zonenames', type: 'symbol', source: 'zonenames', layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 13, 'text-max-width': 7 },
+    paint: { 'text-color': '#ffffff', 'text-halo-color': 'rgba(10,10,10,0.55)', 'text-halo-width': 1 } });
   const map = new maplibregl.Map({ container: wrap.querySelector('.canvas'), style, dragRotate: false, pitchWithRotate: false, minZoom: 1, maxZoom: 7, attributionControl: false, ...options });
   map.addControl(new maplibregl.AttributionControl({ compact: true }), info); // who made the map, behind a small button
   wrap.querySelector('.maplibregl-ctrl-attrib').classList.add('maplibregl-compact'); // closed from the start: MapLibre only opens it while adding this class itself
@@ -71,8 +89,9 @@ export async function makeMap(wrap, { names, target, pick, detail = true, info =
     split(id) {
       if (id === shown) return;
       shown = id;
-      const lines = [];
+      const lines = [], names = [];
       for (const a of areas) if (a.properties.country === id) {
+        names.push({ type: 'Feature', properties: { name: zoneName(a.properties.zone) }, geometry: { type: 'Point', coordinates: middle(a.geometry.coordinates) } });
         const edges = new Map();
         for (const poly of a.geometry.coordinates) for (const ring of poly) for (let i = 1; i < ring.length; i++) {
           const [p, q] = [ring[i - 1], ring[i]], key = [p, q].map(String).sort().join(' ');
@@ -81,6 +100,7 @@ export async function makeMap(wrap, { names, target, pick, detail = true, info =
         let last = null; // join edges that follow each other into one line
         for (const e of edges.values()) if (e) { if (last && String(last.at(-1)) === String(e[0])) last.push(e[1]); else lines.push((last = [...e])); }
       }
+      map.getSource('zonenames').setData({ type: 'FeatureCollection', features: names });
       map.getSource('splits').setData({ type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: lines } });
     },
     // Let one country or zone stand out from the rest; null clears it.
