@@ -1,0 +1,280 @@
+"""Daily averages per zone, for the month, year and all-years views: public/data/history/<zone>.json
+
+    python scripts/history.py                 bring every zone up to date (re-reads the last 40 days)
+    python scripts/history.py --full DE FR    build those countries from their first day
+
+A day is the zone's own calendar day. Values are average MW over that day; today and half-published days are left out.
+Format: { "first": "2018-01-01", "series": { fuel: [MW or null, ...] }, "load": [...] }, one value per day.
+Standard library only. Fuel names and definitions match src/sources.js.
+"""
+import collections
+import concurrent.futures
+import datetime as dt
+import json
+import pathlib
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import zoneinfo
+
+OUT = pathlib.Path(__file__).resolve().parent.parent / 'public/data/history'
+DAY = dt.timedelta(days=1)
+UTC = dt.timezone.utc
+TODAY = dt.date.today()
+
+
+def get(url, tries=6, **params):
+    if params:
+        url += '?' + urllib.parse.urlencode(params)
+    for k in range(tries):
+        try:
+            req = urllib.request.Request(url, headers={'User-Agent': 'GridTrackr/0.1 (+https://gridtrackr.com)', 'Accept': 'application/json'})
+            with urllib.request.urlopen(req, timeout=180) as r:
+                return json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            if e.code not in (429, 500, 502, 503, 504) or k == tries - 1:
+                raise
+        except (urllib.error.URLError, TimeoutError, ConnectionError, json.JSONDecodeError):
+            if k == tries - 1:
+                raise
+        time.sleep(8 * (k + 1))
+
+
+def hours(day, tz):
+    """Length of a calendar day: 23, 24 or 25 hours."""
+    a = dt.datetime.combine(day, dt.time(), zoneinfo.ZoneInfo(tz))
+    b = dt.datetime.combine(day + DAY, dt.time(), zoneinfo.ZoneInfo(tz))
+    return (b.astimezone(UTC) - a.astimezone(UTC)).total_seconds() / 3600
+
+
+class Mean:
+    """Averages readings into days. A day needs 90% of its readings."""
+    def __init__(self):
+        self.s = collections.defaultdict(lambda: [0.0, 0])
+
+    def add(self, day, key, v):
+        if v is not None:
+            x = self.s[day, key]
+            x[0] += v
+            x[1] += 1
+
+    def days(self, per_hour, tz):
+        out = collections.defaultdict(dict)
+        for (day, key), (total, n) in self.s.items():
+            if n >= 0.9 * per_hour * hours(day, tz):
+                out[day][key] = total / n
+        return out
+
+
+def months(a, b):
+    while a <= b:
+        nxt = (a.replace(day=1) + dt.timedelta(days=32)).replace(day=1)
+        yield a, min(b, nxt - DAY)
+        a = nxt
+
+
+def pool(fn, jobs, n):
+    with concurrent.futures.ThreadPoolExecutor(n) as ex:
+        return list(ex.map(lambda j: fn(*j), jobs))
+
+
+# Each reader returns { zone: { day: { fuel: MW, 'load': MW } } } from day a to day b.
+
+def de(a, b):
+    ids = {1223: 'lignite', 1224: 'nuclear', 1225: 'wind_offshore', 1226: 'hydro', 1227: 'other', 1228: 'other', 4066: 'biomass',
+           4067: 'wind_onshore', 4068: 'solar', 4069: 'coal', 4070: 'pumped_storage', 4071: 'gas', 410: 'load'}
+    base, tz = 'https://www.smard.de/app/chart_data', zoneinfo.ZoneInfo('Europe/Berlin')
+    stamps = get(f'{base}/4071/DE-LU/index_day.json')['timestamps']
+    date = lambda ms: dt.datetime.fromtimestamp(ms / 1000, tz).date()
+    stamps = [s for s in stamps if a.year <= (date(s) + dt.timedelta(days=5)).year <= b.year]
+
+    def one(i, s):
+        try:
+            return i, get(f'{base}/{i}/DE-LU/{i}_DE-LU_day_{s}.json')['series']
+        except urllib.error.HTTPError as e:
+            if e.code == 404:  # nuclear, after it ended
+                return i, []
+            raise
+    out = collections.defaultdict(lambda: collections.defaultdict(float))
+    for i, series in pool(one, [(i, s) for i in ids for s in stamps], 8):
+        for ms, mwh in series:
+            d = date(ms)
+            if mwh is not None and a <= d <= b:
+                out[d][ids[i]] += mwh / hours(d, 'Europe/Berlin')
+    return {'DE-LU': {d: v for d, v in out.items() if 'load' in v and 'solar' in v}}
+
+
+def fr(a, b):
+    base = 'https://odre.opendatasoft.com/api/explore/v2.1/catalog/datasets'
+    cols = {'nucleaire': 'nuclear', 'gaz': 'gas', 'charbon': 'coal', 'fioul': 'oil', 'solaire': 'solar', 'bioenergies': 'biomass',
+            'hydraulique': 'hydro', 'hydraulique_step_turbinage': 'pumped_storage', 'eolien': 'wind', 'consommation': 'load'}
+    # Batteries, and wind split into on and offshore, exist only in the real-time dataset, so they are left out here.
+    out = {}
+    for ds in ('eco2mix-national-tr', 'eco2mix-national-cons-def'):  # the consolidated figures replace the real-time ones
+        rows = get(f'{base}/{ds}/exports/json', timezone='Europe/Paris',
+                   select=','.join(f'avg({c}) as {c}' for c in cols) + ',count(nucleaire) as n',
+                   where=f"date_heure >= date'{a - DAY}' and date_heure <= date'{b + 2 * DAY}'", group_by="date_format(date_heure, 'yyyy-MM-dd') as d")
+        for r in rows:
+            d = dt.date.fromisoformat(r['d'])
+            if not a <= d <= b or (r['n'] or 0) < 44:
+                continue
+            v = {f: r[c] for c, f in cols.items() if r[c] is not None}
+            ps = v.get('pumped_storage') or 0
+            if 'hydro' in v:
+                v['hydro'] -= ps
+            out[d] = v
+    return {'FR': out}
+
+
+def be(a, b):
+    fuels = {'Nuclear': 'nuclear', 'Fossil Gas': 'gas', 'Fossil Hard coal': 'coal', 'Fossil Oil': 'oil', 'Wind Onshore': 'wind_onshore',
+             'Wind Offshore': 'wind_offshore', 'Solar': 'solar', 'Biomass': 'biomass', 'Hydro Run-of-river and poundage': 'hydro',
+             'Hydro Pumped Storage': 'pumped_storage', 'Energy Storage': 'storage'}
+    base = 'https://opendata.elia.be/api/explore/v2.1/catalog/datasets'
+    q = dict(timezone='Europe/Brussels', where=f"datetime >= date'{a - DAY}' and datetime <= date'{b + 2 * DAY}'")
+    out = collections.defaultdict(lambda: collections.defaultdict(float))
+    for r in get(f'{base}/ods201/exports/json', select='sum(generatedpower) as p,count(*) as n', group_by="date_format(datetime, 'yyyy-MM-dd') as d,fueltypeentsoe", **q):
+        d = dt.date.fromisoformat(r['d'])
+        if a <= d <= b and r['n'] >= 84:  # Elia leaves the value empty while a plant type is not producing: that counts as zero
+            out[d][fuels.get(r['fueltypeentsoe'], 'other')] += (r['p'] or 0) / (hours(d, 'Europe/Brussels') * 4)
+    for r in get(f'{base}/ods003/exports/json', select='avg(eliagridload) as p,count(eliagridload) as n', group_by="date_format(datetime, 'yyyy-MM-dd') as d", **q):
+        d = dt.date.fromisoformat(r['d'])
+        if d in out and r['p'] is not None and r['n'] >= 84:
+            out[d]['load'] = r['p']
+    return {'BE': out}
+
+
+def gb_load(a, b):
+    m = Mean()
+    for y in range(a.year, b.year + 1):
+        for r in get('https://data.elexon.co.uk/bmrs/api/v1/demand/outturn/stream', settlementDateFrom=max(a, dt.date(y, 1, 1)), settlementDateTo=min(b, dt.date(y, 12, 31))):
+            m.add(dt.date.fromisoformat(r['settlementDate']), 'load', r['initialDemandOutturn'])
+    return {d: v['load'] for d, v in m.days(2, 'Europe/London').items()}
+
+
+def gb(a, b):
+    fuels = {'CCGT': 'gas', 'OCGT': 'gas', 'COAL': 'coal', 'OIL': 'oil', 'NUCLEAR': 'nuclear', 'WIND': 'wind', 'NPSHYD': 'hydro',
+             'PS': 'pumped_storage', 'BIOMASS': 'biomass', 'OTHER': 'other'}
+    base = 'https://data.elexon.co.uk/bmrs/api/v1'
+
+    def one(x, y):
+        by = {}
+        for r in get(f'{base}/datasets/FUELHH/stream', settlementDateFrom=x, settlementDateTo=y):
+            if r['fuelType'] in fuels and r['generation'] is not None:
+                by[r['settlementDate'], r['settlementPeriod'], r['fuelType']] = r['generation']
+        return by
+    m = Mean()
+    half = collections.defaultdict(float)
+    for by in pool(one, list(months(a, b)), 5):
+        for (d, p, f), v in by.items():
+            half[d, p, fuels[f]] += v
+    for (d, p, f), v in half.items():
+        m.add(dt.date.fromisoformat(d), f, v)
+    out = m.days(2, 'Europe/London')
+    for d, v in gb_load(a, b).items():
+        if d in out:
+            out[d]['load'] = v
+    return {'GB-GBN': out}
+
+
+def dk(a, b):
+    ex = ['ExchangeGreatBelt', 'ExchangeGermany', 'ExchangeNetherlands', 'ExchangeGreatBritain', 'ExchangeNorway', 'ExchangeSweden', 'BornholmSE4']
+    gen = ['ProductionGe100MW', 'ProductionLt100MW', 'OffshoreWindPower', 'OnshoreWindPower', 'SolarPower']
+    ms = {'DK1': Mean(), 'DK2': Mean()}
+    x = a
+    while x <= b:  # one request at a time: Energinet limits how often it answers
+        y = min(b, x + dt.timedelta(days=120))
+        d = get('https://api.energidataservice.dk/dataset/ElectricityProdex5MinRealtime', tries=10, start=x, end=y + DAY, limit=0,
+                columns='Minutes5DK,PriceArea,' + ','.join(gen + ex))
+        for r in d['records']:
+            m, day = ms.get(r['PriceArea']), dt.date.fromisoformat(r['Minutes5DK'][:10])
+            if not m or any(r[k] is None for k in gen):
+                continue
+            m.add(day, 'thermal', r['ProductionGe100MW'] + r['ProductionLt100MW'])
+            m.add(day, 'wind_offshore', r['OffshoreWindPower'])
+            m.add(day, 'wind_onshore', r['OnshoreWindPower'])
+            m.add(day, 'solar', r['SolarPower'])
+            m.add(day, 'load', sum(r[k] or 0 for k in gen + ex))
+        print('DK', x, y, len(d['records']), flush=True)
+        x = y + DAY
+        time.sleep(3)
+    return {z: m.days(12, 'Europe/Copenhagen') for z, m in ms.items()}
+
+
+def ie(a, b):
+    """The dashboard is slow and drops measurements it cannot fetch in time, so each is asked for on its own, one request at a time."""
+    f = lambda d: d.strftime('%d-%b-%Y')
+    out = {}
+    for zone, region in (('IE', 'ROI'), ('GB-NIR', 'NI')):
+        m, y = Mean(), b
+        while y >= a:  # every answer covers the 30 days up to dateTo
+            by = collections.defaultdict(dict)
+            for area in ('windactual', 'solaractual', 'generationactual', 'demandactual'):
+                d = get('https://www.smartgriddashboard.com/api/chart/', tries=8, region=region, chartType='default', dateRange='month',
+                        dateFrom=f(y - 29 * DAY), dateTo=f(y), areas=area)
+                for r in d.get('Rows') or []:
+                    if r['Value'] is not None:
+                        by[r['EffectiveTime']][r['FieldName']] = r['Value']
+            for t, o in by.items():
+                day = dt.datetime.strptime(t[:11], '%d-%b-%Y').date()
+                if not max(a, y - 29 * DAY) <= day <= y:
+                    continue
+                m.add(day, 'load', o.get('SYSTEM_DEMAND'))
+                if 'GEN_EXP' in o and 'WIND_ACTUAL' in o:
+                    solar = o.get('SOLAR_ACTUAL')  # not published for earlier years: then part of "all other sources"
+                    m.add(day, 'wind', o['WIND_ACTUAL'])
+                    m.add(day, 'solar', solar)
+                    m.add(day, 'rest', max(0, o['GEN_EXP'] - o['WIND_ACTUAL'] - (solar or 0)))
+            y -= 30 * DAY
+        out[zone] = {d: v for d, v in m.days(4, 'Europe/Dublin').items() if 'rest' in v}
+    return out
+
+
+# reader, first day: Germany and Luxembourg became one zone in October 2018
+SOURCES = {'DE': (de, dt.date(2018, 10, 1)), 'FR': (fr, dt.date(2018, 1, 1)), 'BE': (be, dt.date(2020, 1, 1)),
+           'GB': (gb, dt.date(2018, 1, 1)), 'DK': (dk, dt.date(2018, 1, 1)), 'IE': (ie, dt.date(2023, 1, 1))}
+
+
+def load(zone):
+    p = OUT / f'{zone}.json'
+    if not p.exists():
+        return {}
+    j = json.loads(p.read_text())
+    first = dt.date.fromisoformat(j['first'])
+    cols = {**j['series'], 'load': j['load']}
+    return {first + i * DAY: {k: v[i] for k, v in cols.items() if v[i] is not None} for i in range(len(j['load']))}
+
+
+def save(zone, days):
+    days = {d: v for d, v in days.items() if any(k != 'load' for k in v)}
+    if not days:
+        return
+    first, last = min(days), max(days)
+    span = [first + i * DAY for i in range((last - first).days + 1)]
+    keys = sorted({k for v in days.values() for k in v} - {'load'})
+    col = lambda k: [None if days.get(d, {}).get(k) is None else round(days[d][k]) for d in span]
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / f'{zone}.json').write_text(json.dumps({'first': str(first), 'series': {k: col(k) for k in keys}, 'load': col('load')}, separators=(',', ':')))
+    print(zone, first, last, len(days), 'days,', len(span) - len(days), 'missing', keys, flush=True)
+
+
+def main(args):
+    full = '--full' in args
+    failed = []
+    for c in [x for x in args if x in SOURCES] or list(SOURCES):
+        fn, first = SOURCES[c]
+        try:
+            for zone, days in fn(first if full else max(first, TODAY - 40 * DAY), TODAY - DAY).items():
+                if not full and not (OUT / f'{zone}.json').exists():
+                    continue  # needs its full history first; a few weeks alone would give misleading yearly averages
+                save(zone, {**({} if full else load(zone)), **days})
+        except Exception as e:  # one source being down must not stop the others
+            failed.append(c)
+            print(c, 'failed:', repr(e), file=sys.stderr, flush=True)
+    return bool(failed)
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

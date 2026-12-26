@@ -1,0 +1,28 @@
+# Brings the daily history (public/data/history) up to date every morning. The push makes Cloudflare publish it.
+name: Update daily history
+on:
+  schedule:
+    - cron: '20 5 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: history
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the last 40 days from every source
+        id: read
+        run: python3 scripts/history.py
+        continue-on-error: true # a source that is down is picked up the next day; the others are still saved
+      - name: Save
+        run: |
+          git add public/data/history
+          git diff --cached --quiet && exit 0
+          git -c user.name="GridTrackr history" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Daily history"
+          git push
+      - name: Report a source that failed
+        if: steps.read.outcome == 'failure'
+        run: exit 1

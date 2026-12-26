@@ -29,6 +29,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 
 /* landing: the globe sits behind the pitch and runs off the right edge */
 .hero { position: relative; height: calc(100dvh - 56px); min-height: 560px; max-height: 920px; overflow: hidden; border-bottom: 1px solid var(--line); }
+.gridlines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; mask-image: linear-gradient(#000 55%, transparent); }
 .pitch { position: relative; z-index: 1; height: 100%; max-width: 1200px; margin: 0 auto; padding: 0 24px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; pointer-events: none; }
 .pitch > * { pointer-events: auto; }
 .pitch h1 { font-size: clamp(40px, 5.2vw, 72px); line-height: 1.02; letter-spacing: -0.04em; font-weight: 600; margin: 0 0 24px; max-width: 7em; text-wrap: balance; }
@@ -36,7 +37,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .go { background: var(--text); color: var(--bg); font-weight: 500; font-size: 16px; text-decoration: none; padding: 12px 22px; border-radius: 6px; }
 .go:hover { background: #333; }
 .globe { position: absolute; top: 0; bottom: 0; right: 0; width: 62%; opacity: 0; transition: opacity .6s; }
-.globe.ready, .globe.nomap { opacity: 1; }
+.globe.ready { opacity: 1; }
+.globe canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; }
 
 /* map, on both pages */
 .canvas { position: absolute !important; inset: 0; font: inherit; }
@@ -47,6 +49,22 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 /* map page */
 .stage { position: relative; height: calc(100dvh - 56px); overflow: hidden; }
 .stage .map { position: absolute; inset: 0; }
+
+/* the bar at the bottom: period, date, time step */
+.dock { position: absolute; bottom: 40px; left: 12px; right: 12px; width: fit-content; margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 8px; background: var(--bg); border: 1px solid var(--line-2); border-radius: 10px; box-shadow: 0 4px 20px rgba(0, 0, 0, .08); z-index: 4; }
+.open .dock { left: 432px; }
+.dock .seg button { padding: 6px 11px; white-space: nowrap; }
+.date { display: flex; border: 1px solid var(--line-2); border-radius: 6px; font-size: 13px; font-weight: 500; }
+.date button { width: 32px; font-size: 18px; line-height: 1; color: var(--muted); padding: 0 0 2px; }
+.date button:hover:not(:disabled) { color: var(--text); background: var(--hover); }
+.date button:disabled { color: var(--line-2); cursor: default; }
+.date label { position: relative; display: grid; place-items: center; min-width: 138px; padding: 0 8px; cursor: pointer; white-space: nowrap; }
+.date label:hover { background: var(--hover); }
+.date label:focus-within { outline: 2px solid var(--text); outline-offset: -2px; border-radius: 4px; }
+.date input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.key { position: absolute; top: 16px; right: 16px; margin: 0; padding: 8px 12px; list-style: none; display: grid; gap: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; font-size: 12px; z-index: 2; pointer-events: none; }
+.key:empty { display: none; }
+.key i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; margin-right: 8px; }
 
 /* panel */
 .panel { position: absolute; inset: 0 auto 0 0; width: 420px; background: var(--bg); border-right: 1px solid var(--line); overflow-y: auto; padding: 24px; flex-direction: column; gap: 24px; scrollbar-width: thin; display: none; }
@@ -69,17 +87,17 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 
 /* switches */
 .seg { display: flex; border: 1px solid var(--line-2); border-radius: 6px; overflow: hidden; }
-.seg button { flex: 1; min-width: 0; padding: 6px 8px; font-size: 13px; font-weight: 500; color: var(--muted); }
+.seg button { flex: 1 1 auto; padding: 6px 8px; font-size: 13px; font-weight: 500; color: var(--muted); }
 .seg button + button { border-left: 1px solid var(--line-2); }
 .seg button:hover { color: var(--text); background: var(--hover); }
 .seg button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
 .seg button:focus-visible { outline-offset: -3px; }
-.seg.step button { min-width: 44px; padding: 4px 8px; }
 .seg.view + .seg, .seg.view + .zsel { margin-top: -12px; }
 .zsel { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line-2); border-radius: 6px; padding: 8px 10px; font: inherit; }
 
 /* live charts */
-.live { display: flex; flex-direction: column; gap: 28px; min-height: 420px; }
+.live { display: flex; flex-direction: column; gap: 28px; min-height: 420px; transition: opacity .15s; }
+.live.busy { opacity: .45; }
 .now { display: flex; justify-content: space-between; align-items: end; margin-bottom: 8px; }
 .now span { display: block; font-weight: 500; }
 .now b { font-size: 28px; line-height: 1.2; font-weight: 600; letter-spacing: -0.03em; }
@@ -89,7 +107,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .chart { width: 100%; display: block; touch-action: pan-y; cursor: crosshair; }
 .chart .gl { stroke: var(--line); }
 .chart .ax { fill: var(--dim); font: 11px var(--sans); }
-.chart polygon { stroke: var(--bg); stroke-width: .6; }
+.chart polygon, .chart rect { stroke: var(--bg); stroke-width: .6; }
 .chart .loadline { fill: none; stroke: var(--text); stroke-width: 2; stroke-linejoin: round; }
 .chart .cursor { stroke: var(--text); }
 .stale { font-size: 13px; border: 1px solid var(--line-2); border-radius: 6px; padding: 10px 12px; }
@@ -126,7 +144,17 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
   .globe { position: relative; width: 100%; height: 400px; }
   .open .stage { height: auto; overflow: visible; }
   .open .stage .map { position: relative; height: 38dvh; }
-  .panel { position: static; width: 100%; border: 0; border-top: 1px solid var(--line); padding: 20px 16px; }
+
+  .dock { left: 8px; right: 8px; bottom: 44px; width: auto; }
+  .dock .kind { flex: 1 0 100%; }
+  .dock .step, .dock .date { flex: 1 1 0; min-width: 0; }
+  .dock .seg button { padding: 6px 4px; }
+  .date label { flex: 1; min-width: 0; padding: 0 4px; font-size: 12px; }
+  .open .stage { display: flex; flex-direction: column; }
+  .open .dock { position: sticky; top: 56px; left: 0; right: 0; bottom: auto; order: 1; border-width: 1px 0; border-color: var(--line); border-radius: 0; box-shadow: none; padding: 8px 16px; }
+  .open .panel { order: 2; }
+  .key { top: 8px; right: 8px; }
+  .panel { position: static; width: 100%; border: 0; padding: 20px 16px; }
   main { padding: 0 16px; }
   .block { padding: 56px 0; }
   .block h2 { font-size: 28px; }

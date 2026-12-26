@@ -2,6 +2,7 @@
 //   GET /api/zones               every live zone with its country and name
 //   GET /api/power?zone=DK1      generation by fuel type and load for one zone, last 48 hours, finest resolution
 //   GET /api/power?country=DK    the country total: the sum of that country's own zones (same as the zone if it has one)
+//   &from=2026-12-01T00:00Z&to=2026-12-08T00:00Z   that period instead of the last 48 hours; whole hours, up to 8 days
 // Every 5 minutes (cron trigger) the Worker also collects AEMO's newest Australian files into KV (binding GT).
 import { getPower, getCountry, collectAU, ZONES, zonesOf } from './sources.js';
 
@@ -11,6 +12,17 @@ const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(bod
   headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', ...extra },
 });
 const zoneList = () => Object.entries(ZONES).map(([zone, z]) => ({ zone, country: z.country, name: z.name }));
+
+const EARLIEST = Date.UTC(2015, 0, 1), HOUR = 3600e3;
+// Reads from/to. Returns undefined when neither is given, or an error text.
+function periodOf(params) {
+  if (!params.has('from') && !params.has('to')) return undefined;
+  const from = Date.parse(params.get('from')), to = Date.parse(params.get('to'));
+  if (!(from >= EARLIEST && to > from && from < Date.now())) return 'from and to must be times such as 2026-12-01T00:00Z, since 2015';
+  if (from % HOUR || to % HOUR) return 'from and to must be whole hours';
+  if (to - from > 8 * 24 * HOUR) return 'At most 8 days per request';
+  return { from, to };
+}
 
 export default {
   async scheduled(event, env, ctx) {
@@ -23,16 +35,19 @@ export default {
       const zone = url.searchParams.get('zone')?.toUpperCase();
       const country = !zone && url.searchParams.get('country')?.toUpperCase();
       if (zone ? !ZONES[zone] : !(country && zonesOf(country).length)) return json({ error: 'No live power data for this zone or country yet', zones: zoneList() }, 404);
-      const q = zone ? `zone=${zone}` : `country=${country}`;
+      const period = periodOf(url.searchParams);
+      if (typeof period === 'string') return json({ error: period }, 400);
+      const q = (zone ? `zone=${zone}` : `country=${country}`) + (period ? `&from=${period.from}&to=${period.to}` : '');
+      const keep = period && period.to < Date.now() - 3 * 24 * HOUR ? 86400 : CACHE_SECONDS; // older data hardly changes
       const key = new Request(`${url.origin}/api/power?${q}`);
       const staleKey = new Request(`${url.origin}/api/power?${q}&last-good=1`);
       const cache = caches.default;
       const hit = await cache.match(key);
       if (hit) return hit;
       try {
-        const data = zone ? await getPower(zone, env) : await getCountry(country, env);
+        const data = zone ? await getPower(zone, env, period) : await getCountry(country, env, period);
         const body = JSON.stringify(data);
-        const res = json(data, 200, { 'cache-control': `public, max-age=${CACHE_SECONDS}` });
+        const res = json(data, 200, { 'cache-control': `public, max-age=${keep}` });
         ctx.waitUntil(Promise.all([
           cache.put(key, res.clone()),
           cache.put(staleKey, new Response(body, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=86400' } })),

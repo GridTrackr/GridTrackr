@@ -1,0 +1,83 @@
+// Generation and load for a zone or country, over any period. Shared by the map page and the front page globe.
+import { get, countries, zonesOf } from '/js/coverage.js';
+
+export const FUELS = {
+  nuclear: 'Nuclear', lignite: 'Lignite', coal: 'Hard coal', gas: 'Gas', oil: 'Oil', thermal: 'Thermal (all fuels)', biomass: 'Biomass', hydro: 'Hydro',
+  pumped_storage: 'Pumped storage', wind_onshore: 'Wind onshore', wind_offshore: 'Wind offshore', wind: 'Wind', solar: 'Solar', geothermal: 'Geothermal',
+  storage: 'Batteries', other: 'Other', rest: 'All other sources',
+};
+const HOUR = 3600e3, DAY = 24 * HOUR;
+const css = getComputedStyle(document.documentElement);
+export const colorOf = (fuel) => css.getPropertyValue(`--f-${fuel}`).trim() || css.getPropertyValue('--f-other').trim();
+
+const cache = new Map(); // key -> { at, p }
+const keep = (key, ms, load) => {
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < ms) return hit.p;
+  const p = load();
+  cache.set(key, { at: Date.now(), p });
+  p.catch(() => { if (cache.get(key)?.p === p) cache.delete(key); });
+  return p;
+};
+const local = ['localhost', '127.0.0.1'].includes(location.hostname);
+
+// Minutes: straight from the grid operator, by way of our Worker. period is { from, to } in ms, or null for the last 48 hours.
+function minutes(id, total, period) {
+  const recent = !period || period.to > Date.now() - DAY;
+  return keep(`${total ? 'country' : 'zone'}=${id}${period ? `&from=${period.from}&to=${period.to}` : ''}`, recent ? 280e3 : Infinity, async () => {
+    let d;
+    if (local) {
+      globalThis.GT_DEV_PROXY = true;
+      const m = await import('/__src/sources.js'); // local preview only: the same code the Worker runs
+      d = await (total ? m.getCountry : m.getPower)(id, {}, period || undefined);
+    } else {
+      const q = new URLSearchParams({ [total ? 'country' : 'zone']: id, ...(period && { from: new Date(period.from).toISOString(), to: new Date(period.to).toISOString() }) });
+      const r = await fetch(`/api/power?${q}`, { cache: 'no-cache' });
+      d = await r.json();
+      if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+    }
+    return { ...d, t: d.t.map(Date.parse), load: d.load && { ...d.load, t: d.load.t.map(Date.parse) } };
+  });
+}
+
+// Days: averages prepared once a day (scripts/history.py), one file per zone. period is { from, to } as local midnights.
+const utcDay = (ms) => { const d = new Date(ms); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY; };
+const midnight = (day) => { const d = new Date(day * DAY); return +new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()); };
+async function days(id, total, period) {
+  const zs = total ? zonesOf(id) : [id];
+  if (!zs.length || countries[zs[0].split('-')[0]]?.soon) throw new Error('not set up');
+  const files = await Promise.all(zs.map((z) => keep(`day:${z}`, 6 * HOUR, async () => { const f = await get(`/data/history/${z}.json`); return { ...f, first: Date.parse(f.first) / DAY }; })));
+  const from = Math.max(period ? utcDay(period.from) : -Infinity, ...files.map((f) => f.first));
+  const to = Math.min(period ? utcDay(period.to) : Infinity, ...files.map((f) => f.first + f.load.length));
+  const list = Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i);
+  // A country is the sum of its own zones; a day one of them is missing is left out rather than shown too low.
+  const has = (f, d) => Object.values(f.series).some((v) => v[d - f.first] != null);
+  const ok = list.filter((d) => files.every((f) => has(f, d)));
+  const sum = (d, pick) => { let s = null; for (const f of files) { const v = pick(f)?.[d - f.first]; if (v != null) s = (s ?? 0) + v; } return s; };
+  const names = Object.keys(FUELS).filter((k) => files.some((f) => f.series[k]));
+  const series = Object.fromEntries(names.map((k) => [k, ok.map((d) => sum(d, (f) => f.series[k]))]).filter(([, v]) => v.some((x) => x != null)));
+  const l = ok.filter((d) => files.every((f) => f.load[d - f.first] != null));
+  return { t: ok.map(midnight), series, resolution: 'P1D', load: { t: l.map(midnight), mw: l.map((d) => sum(d, (f) => f.load)), resolution: 'P1D' } };
+}
+
+// span: { kind: 'live' | 'day' | 'week' | 'month' | 'year' | 'all', from, to }
+export function power(id, total, span) {
+  if (span.kind === 'live') return minutes(id, total, null);
+  if (span.kind === 'day' || span.kind === 'week') return minutes(id, total, { from: span.from, to: span.to });
+  return days(id, total, span.kind === 'all' ? null : span);
+}
+
+// The largest source over the period. Onshore and offshore wind count as one, and so do hard coal and lignite.
+const GROUP = { wind_onshore: 'wind', wind_offshore: 'wind', lignite: 'coal' };
+export function dominant(d) {
+  const sums = {}, parts = {};
+  let all = 0;
+  for (const [f, v] of Object.entries(d.series)) {
+    const s = v.reduce((a, x) => a + Math.max(0, x || 0), 0), k = GROUP[f] || f;
+    sums[k] = (sums[k] || 0) + s; parts[f] = s; all += s;
+  }
+  const [k, v] = Object.entries(sums).reduce((a, b) => (b[1] > a[1] ? b : a), ['other', 0]);
+  if (!v) return null;
+  const fuel = k === 'coal' && (parts.lignite || 0) > (parts.coal || 0) ? 'lignite' : k;
+  return { fuel, name: { coal: 'Coal', thermal: 'Thermal', rest: 'Other' }[k] || FUELS[k], share: Math.round((v / all) * 100), color: colorOf(fuel) };
+}
