@@ -329,6 +329,7 @@ async function au({ since }, env, region) {
 
 /* ---------------- United States: EIA-930, hourly (needs a free EIA API key) ---------------- */
 const EIA = { COL: 'coal', NG: 'gas', NUC: 'nuclear', OIL: 'oil', WAT: 'hydro', PS: 'pumped_storage', SUN: 'solar', SNB: 'solar', WND: 'wind', GEO: 'geothermal', BAT: 'storage', OTH: 'other' };
+const US_REGIONS = { CAL: ['California', 'Pacific'], CAR: ['Carolinas', 'Eastern'], CENT: ['Central', 'Central'], FLA: ['Florida', 'Eastern'], MIDA: ['Mid-Atlantic', 'Eastern'], MIDW: ['Midwest', 'Central'], NE: ['New England', 'Eastern'], NY: ['New York', 'Eastern'], NW: ['Northwest', 'Pacific'], SE: ['Southeast', 'Central'], SW: ['Southwest', 'Arizona'], TEN: ['Tennessee', 'Central'], TEX: ['Texas', 'Central'] }; // name, and the time zone of its days
 async function us({ since, until }, env, respondent) {
   // Local preview only: EIA's shared DEMO_KEY (low rate limit). The live site needs the EIA_KEY secret.
   const key = env?.EIA_KEY || (globalThis.GT_DEV_PROXY ? 'DEMO_KEY' : null);
@@ -343,7 +344,7 @@ async function us({ since, until }, env, respondent) {
   return build(rows, {
     resolution: 'PT1H',
     source: { name: 'U.S. EIA Hourly Electric Grid Monitor (EIA-930)', url: 'https://www.eia.gov/electricity/gridmonitor/', licence: 'Public domain', credit: 'U.S. Energy Information Administration' },
-    note: `${respondent === 'US48' ? 'EIA total for the Lower 48 states (Alaska and Hawaii are not in EIA-930).' : `EIA-930 balancing authority ${respondent}.`} Generation by fuel is published about a day after demand, so this chart covers four days.`,
+    note: `${respondent === 'US48' ? 'EIA total for the Lower 48 states (Alaska and Hawaii are not in EIA-930).' : US_REGIONS[respondent] ? `EIA region ${US_REGIONS[respondent][0]}.` : `EIA-930 balancing authority ${respondent}.`} Generation by fuel is published about a day after demand, so this chart covers four days.`,
     load: { rows: lrows, resolution: 'PT1H', note: 'Demand.' },
   });
 }
@@ -365,12 +366,14 @@ export const ZONES = {
   'GB-NIR': { country: 'GB', name: 'Northern Ireland', fn: ie, arg: 'NI' },
   FI: { country: 'FI', name: 'Finland', fn: fi },
   ...Object.fromEntries(Object.entries(AU_REGIONS).map(([id, name]) => [`AU-${id}`, { country: 'AU', name, fn: au, arg: id }])),
-  ...Object.fromEntries(Object.entries(US_BAS).map(([id, name]) => [`US-${id}`, { country: 'US', name, fn: us, arg: id }])),
+  // EIA's 13 regions, which together are the Lower 48; the single operators (balancing authorities) lie within them.
+  ...Object.fromEntries(Object.entries(US_REGIONS).map(([id, [name, daily]]) => [`US-${id}`, { country: 'US', name, fn: us, arg: id, daily }])),
+  ...Object.fromEntries(Object.entries(US_BAS).map(([id, name]) => [`US-${id}`, { country: 'US', name, fn: us, arg: id, within: true }])),
 };
 // Countries whose operator publishes its own total; used instead of adding the zones up.
 const COUNTRY_TOTAL = { US: { fn: us, arg: 'US48' } };
 export const COUNTRY_NAMES = { DE: 'Germany', LU: 'Luxembourg', FR: 'France', GB: 'United Kingdom', BE: 'Belgium', DK: 'Denmark', IE: 'Ireland', FI: 'Finland', US: 'United States', AU: 'Australia' };
-export const zonesOf = (country) => Object.keys(ZONES).filter((z) => ZONES[z].country === country);
+export const zonesOf = (country) => Object.keys(ZONES).filter((z) => ZONES[z].country === country && !ZONES[z].within);
 
 // The last 48 hours, or the given period: { from, to } in milliseconds.
 const spanOf = (period) => {
@@ -385,6 +388,24 @@ function trim(out, { since, until }, period) {
   const g = cut(out.t), l = out.load && cut(out.load.t);
   return { ...out, t: g.map((i) => out.t[i]), series: Object.fromEntries(Object.entries(out.series).map(([f, v]) => [f, g.map((i) => v[i])])),
     load: out.load && { ...out.load, t: l.map((i) => out.load.t[i]), mw: l.map((i) => out.load.mw[i]) } };
+}
+// Totals per day in MWh, straight from EIA, for longer periods. Only the US has them.
+export async function getDaily(zone, env, { from, to }) {
+  const z = ZONES[zone];
+  if (!z?.daily) throw Object.assign(new Error('Daily totals are only there for the US regions'), { status: 404 });
+  if (!env?.EIA_KEY) throw Object.assign(new Error('EIA API key not set yet'), { status: 503 });
+  const ask = async (path, more) => {
+    const q = new URLSearchParams({ api_key: env.EIA_KEY, frequency: 'daily', 'data[0]': 'value', 'facets[respondent][]': z.arg, 'facets[timezone][]': z.daily,
+      start: iso(from).slice(0, 10), end: iso(to - HOUR).slice(0, 10), 'sort[0][column]': 'period', 'sort[0][direction]': 'asc', length: '5000', ...more });
+    return (await getJson(`https://api.eia.gov/v2/electricity/rto/${path}/data/?${q}`)).response.data;
+  };
+  const [gen, load] = await Promise.all([ask('daily-fuel-type-data'), ask('daily-region-data', { 'facets[type][]': 'D' })]);
+  const out = build(gen.map((r) => [Date.parse(r.period), EIA[r.fueltype] || 'other', Number(r.value)]), {
+    unit: 'MWh', resolution: 'P1D', source: { name: 'U.S. EIA Hourly Electric Grid Monitor (EIA-930)', url: 'https://www.eia.gov/electricity/gridmonitor/', licence: 'Public domain', credit: 'U.S. Energy Information Administration' },
+    note: `Totals per calendar day, ${z.daily} time.`, load: { rows: load.map((r) => [Date.parse(r.period), Number(r.value)]), resolution: 'P1D', note: 'Demand.' },
+  });
+  const day = (t) => t.map((x) => x.slice(0, 10)), { mw, ...rest } = out.load;
+  return { zone, country: z.country, name: z.name, ...out, t: day(out.t), load: { ...rest, t: day(out.load.t), mwh: mw } };
 }
 export async function getPower(zone, env, period, span = spanOf(period)) {
   const z = ZONES[zone];

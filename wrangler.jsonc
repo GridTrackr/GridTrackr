@@ -7,5 +7,7 @@
     "binding": "ASSETS",
     "run_worker_first": ["/api/*"]
   },
+  "kv_namespaces": [{ "binding": "GT", "id": "1d4e6bac5abe4537ab4038a4e46a3bea" }], // gridtrackr-data: readings of sources that keep no history themselves
+  "triggers": { "crons": ["*/5 * * * *"] },
   "observability": { "enabled": true }
 }

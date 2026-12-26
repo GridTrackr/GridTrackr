@@ -3,8 +3,9 @@
 //   GET /api/power?zone=DK1      generation by fuel type and load for one zone, last 48 hours, finest resolution
 //   GET /api/power?country=DK    the country total: the sum of that country's own zones (same as the zone if it has one)
 //   &from=2026-12-01T00:00Z&to=2026-12-08T00:00Z   that period instead of the last 48 hours; whole hours, up to 8 days
+//   &daily=1                     totals per day in MWh, up to 400 days, for the US regions (US-TEX and so on)
 // Every 5 minutes (cron trigger) the Worker also collects AEMO's newest Australian files into KV (binding GT).
-import { getPower, getCountry, collectAU, ZONES, zonesOf } from './sources.js';
+import { getPower, getCountry, getDaily, collectAU, ZONES, zonesOf } from './sources.js';
 
 const CACHE_SECONDS = 300;
 const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), {
@@ -15,12 +16,12 @@ const zoneList = () => Object.entries(ZONES).map(([zone, z]) => ({ zone, country
 
 const EARLIEST = Date.UTC(2015, 0, 1), HOUR = 3600e3;
 // Reads from/to. Returns undefined when neither is given, or an error text.
-function periodOf(params) {
+function periodOf(params, days) {
   if (!params.has('from') && !params.has('to')) return undefined;
   const from = Date.parse(params.get('from')), to = Date.parse(params.get('to'));
   if (!(from >= EARLIEST && to > from && from < Date.now())) return 'from and to must be times such as 2026-12-01T00:00Z, since 2015';
   if (from % HOUR || to % HOUR) return 'from and to must be whole hours';
-  if (to - from > 8 * 24 * HOUR) return 'At most 8 days per request';
+  if (to - from > days * 24 * HOUR) return `At most ${days} days per request`;
   return { from, to };
 }
 
@@ -35,9 +36,11 @@ export default {
       const zone = url.searchParams.get('zone')?.toUpperCase();
       const country = !zone && url.searchParams.get('country')?.toUpperCase();
       if (zone ? !ZONES[zone] : !(country && zonesOf(country).length)) return json({ error: 'No live power data for this zone or country yet', zones: zoneList() }, 404);
-      const period = periodOf(url.searchParams);
+      const daily = url.searchParams.get('daily') === '1';
+      const period = periodOf(url.searchParams, daily ? 400 : 8);
+      if (daily && !(zone && period)) return json({ error: 'daily=1 needs a zone, from and to' }, 400);
       if (typeof period === 'string') return json({ error: period }, 400);
-      const q = (zone ? `zone=${zone}` : `country=${country}`) + (period ? `&from=${period.from}&to=${period.to}` : '');
+      const q = (zone ? `zone=${zone}` : `country=${country}`) + (period ? `&from=${period.from}&to=${period.to}` : '') + (daily ? '&daily=1' : '');
       const keep = period && period.to < Date.now() - 3 * 24 * HOUR ? 86400 : CACHE_SECONDS; // older data hardly changes
       const key = new Request(`${url.origin}/api/power?${q}`);
       const staleKey = new Request(`${url.origin}/api/power?${q}&last-good=1`);
@@ -45,7 +48,7 @@ export default {
       const hit = await cache.match(key);
       if (hit) return hit;
       const fresh = (async () => {
-        const data = zone ? await getPower(zone, env, period) : await getCountry(country, env, period);
+        const data = daily ? await getDaily(zone, env, period) : zone ? await getPower(zone, env, period) : await getCountry(country, env, period);
         const res = json(data, 200, { 'cache-control': `public, max-age=${keep}` });
         await Promise.all([
           cache.put(key, res.clone()),

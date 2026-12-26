@@ -252,11 +252,36 @@ def own(query, zone, tz, per_hour, step, pause):
     return read
 
 
+US = {'CAL': 'America/Los_Angeles', 'CAR': 'America/New_York', 'CENT': 'America/Chicago', 'FLA': 'America/New_York', 'MIDA': 'America/New_York', 'MIDW': 'America/Chicago', 'NE': 'America/New_York', 'NY': 'America/New_York', 'NW': 'America/Los_Angeles', 'SE': 'America/Chicago', 'SW': 'America/Phoenix', 'TEN': 'America/Chicago', 'TEX': 'America/Chicago'}
+
+
+def us_regions(a, b):
+    """EIA's own daily totals for its 13 regions, through our own API. The newest two days are often still incomplete."""
+    b = min(b, TODAY - 3 * DAY)
+
+    def one(r, u, v):
+        d = get(f'https://gridtrackr.com/api/power?zone=US-{r}&daily=1', **{'from': f'{u}T00:00Z', 'to': f'{v + DAY}T00:00Z'})
+        days = collections.defaultdict(dict)
+        for t, cols in ((d['t'], d['series']), (d['load']['t'], {'load': d['load']['mwh']})):
+            for k, vals in cols.items():
+                for x, mwh in zip(t, vals):
+                    if mwh is not None:
+                        x_ = dt.date.fromisoformat(x)
+                        days[x_][k] = mwh / hours(x_, US[r])
+        return f'US-{r}', days
+    jobs = [(r, u, min(b, u + 389 * DAY)) for r in US for u in (a + i * 390 * DAY for i in range((b - a).days // 390 + 1))]
+    out = collections.defaultdict(dict)
+    for zone, days in pool(one, jobs, 3):
+        out[zone].update(days)
+    return out
+
+
 # reader, first day. Fingrid allows 10 requests a minute, hence the pause of 7 seconds.
 SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), dt.date(2018, 1, 1)), 'FR': (fr, dt.date(2018, 1, 1)), 'BE': (be, dt.date(2020, 1, 1)),
            'GB': (gb, dt.date(2018, 1, 1)), 'DK': (dk, dt.date(2018, 1, 1)), 'IE': (ie, dt.date(2023, 1, 1)),
-           'FI': (own('zone=FI', 'FI', 'Europe/Helsinki', 20, 5, 7), dt.date(2018, 1, 1)), 'US': (own('country=US', 'US', 'America/New_York', 1, 8, 0), dt.date(2019, 1, 1))}
-FILES = {'DE': 'DE', 'LU': 'LU', 'FI': 'FI', 'US': 'US', 'FR': 'FR', 'BE': 'BE', 'GB': 'GB-GBN', 'DK': 'DK1', 'IE': 'IE'}
+           'FI': (own('zone=FI', 'FI', 'Europe/Helsinki', 20, 5, 7), dt.date(2018, 1, 1)), 'US': (own('country=US', 'US', 'America/New_York', 1, 8, 0), dt.date(2019, 1, 1)),
+           'US-REGIONS': (us_regions, dt.date(2019, 1, 1))}
+FILES = {'DE': 'DE', 'LU': 'LU', 'FI': 'FI', 'US': 'US', 'US-REGIONS': 'US-TEX', 'FR': 'FR', 'BE': 'BE', 'GB': 'GB-GBN', 'DK': 'DK1', 'IE': 'IE'}
 
 
 def load(zone):
