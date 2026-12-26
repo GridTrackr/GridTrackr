@@ -5,8 +5,8 @@
 //   &from=2026-12-01T00:00Z&to=2026-12-08T00:00Z   that period instead of the last 48 hours; whole hours, up to 8 days
 //   &daily=1                     totals per day in MWh, up to 400 days, for the US regions (US-TEX and so on)
 // Every 5 minutes (cron trigger) the Worker also collects AEMO's newest Australian files and Taipower's current figures into KV (binding GT),
-// and every 10 minutes those of Romania, Moldova, Lithuania and Bosnia.
-import { getPower, getCountry, getDaily, collectAU, collectTW, collectEU, ZONES, zonesOf } from './sources.js';
+// every 10 minutes those of Romania, Moldova, Lithuania and Bosnia, and every half hour Italy's (from Terna, once its key is set).
+import { getPower, getCountry, getDaily, collectAU, collectTW, collectEU, collectIT, ZONES, zonesOf } from './sources.js';
 import { OFF } from '../public/js/off.js';
 
 const CACHE_SECONDS = 300;
@@ -31,7 +31,7 @@ export default {
   async scheduled(event, env, ctx) {
     if (!env.GT) return;
     // One source being down must not stop the others.
-    ctx.waitUntil(Promise.all([collectAU, collectTW, collectEU].map((f) => f(env, OFF).catch((e) => console.error(f.name, e.message)))));
+    ctx.waitUntil(Promise.all([collectAU, collectTW, collectEU, collectIT].map((f) => f(env, OFF).catch((e) => console.error(f.name, e.message)))));
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);

@@ -9,7 +9,7 @@ import { REGIONS as AU_REGIONS, collect as auCollect, regionRows as auRows } fro
 import { FUELS, HOUR, iso, getJson, getRaw, build, localMs } from './common.js';
 import { nordic, statnett, SETTLED, ee, pl, cz, hu, si, bg, it, stored } from './europe.js';
 import { OFF } from '../public/js/off.js';
-export { collectEU } from './europe.js';
+export { collectEU, collectIT } from './europe.js';
 
 /* ---------------- Germany: SMARD (Bundesnetzagentur), 15 min ---------------- */
 const SMARD = { 1223: 'lignite', 1224: 'nuclear', 1225: 'wind_offshore', 1226: 'hydro', 1227: 'other', 1228: 'other',

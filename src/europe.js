@@ -238,33 +238,68 @@ export async function bg({ since, until }) {
 }
 
 /* ---------------- Italy: Terna, generation by fuel for the whole country, load ---------------- */
+// A key may ask once a second and 300 times a day, so visitors never reach Terna: a timer reads it every half hour (5 calls, 240 a day)
+// into one KV entry per month, `it:YYYY-MM` = { g: { ms: { fuel: MW } }, l: { ms: MW }, step }. Each run also fetches one older month,
+// until Terna has nothing older. An entry's metadata says whether its month was read from the start (full) and how many readings it has (n).
 const TERNA = { Thermal: 'thermal', Hydro: 'hydro', Wind: 'wind', Photovoltaic: 'solar', Geothermal: 'geothermal', 'Self-consumption': 'other' };
-let ternaToken = null; // { value, until }: a token works for five minutes
-async function terna(path, name, days, env) {
-  const base = 'https://api.terna.it', [first, last] = [days[0], days.at(-1)].map(([y, m, d]) => `${p2(d)}/${p2(m)}/${y}`);
-  if (!ternaToken || ternaToken.until < Date.now()) {
-    const t = await (await fetchOk(`${base}/public-api/access-token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ grant_type: 'client_credentials', client_id: env.TERNA_KEY, client_secret: env.TERNA_SECRET }).toString() })).json();
-    ternaToken = { value: t.access_token, until: Date.now() + (t.expires_in - 60) * 1000 };
+const monthOf = (y, m) => `it:${y}-${p2(m)}`, pause = () => new Promise((r) => setTimeout(r, 1100));
+const stepOf = (times) => { const t = [...new Set(times)].sort((a, b) => a - b); return t.length < 2 ? HOUR : t.slice(1).reduce((least, x, i) => Math.min(least, x - t[i]), HOUR); };
+// Everything from one Italian day to another, both as [y, m, d], sorted into months.
+async function ternaRead(token, first, last) {
+  const day = ([y, m, d]) => `${p2(d)}/${p2(m)}/${y}`, val = (x) => num(typeof x === 'string' ? x.trim().replace(',', '.') : x);
+  const ask = async (path, name) => {
+    await pause();
+    const q = new URLSearchParams({ dateFrom: day(first), dateTo: day(last) });
+    const text = await (await fetchOk(`https://api.terna.it${path}${q}`, { headers: { authorization: `Bearer ${token}`, accept: 'application/json' } })).text();
+    return (text.trim() && JSON.parse(text)[name]) || []; // empty when nothing is out yet
+  };
+  const at = (r) => Date.parse(`${r.date.replace(' ', 'T')}${r.date_offset}`), months = {};
+  const put = (r) => (months[`it:${r.date.slice(0, 7)}`] ||= { g: {}, l: {}, step: HOUR });
+  const gen = await ask('/generation/v2.0/actual-generation?', 'actual_generation'), step = stepOf(gen.map(at));
+  for (const r of gen) {
+    const v = val(r.actual_generation_GWh), f = TERNA[r.primary_source] || 'other';
+    if (v === null) continue;
+    const o = put(r), x = (o.g[at(r)] ||= {});
+    o.step = step; x[f] = Math.round(((x[f] || 0) + v * 1000 * (HOUR / step)) * 10) / 10; // energy per step to power
   }
-  const text = await (await fetchOk(`${base}${path}&${new URLSearchParams({ dateFrom: first, dateTo: last })}`, { headers: { authorization: `Bearer ${ternaToken.value}`, accept: 'application/json' } })).text();
-  const val = (x) => num(typeof x === 'string' ? x.replace(',', '.') : x);
-  return ((text.trim() && JSON.parse(text)[name]) || []).map((r) => [Date.parse(`${r.date.replace(' ', 'T')}${r.date_offset}`), r, val]);
+  for (const r of await ask('/load/v2.0/total-load?biddingZone=Italy&', 'total_load')) { const v = val(r.total_load_MW); if (v) put(r).l[at(r)] = Math.round(v * 10) / 10; }
+  return months;
 }
-const stepOf = (times) => { const t = [...new Set(times)].sort((a, b) => a - b); return t.length < 2 ? HOUR : Math.min(...t.slice(1).map((x, i) => x - t[i])); };
+export async function collectIT(env) {
+  if (!env.TERNA_KEY || !env.TERNA_SECRET || new Date().getUTCMinutes() % 30 >= 5) return;
+  const { access_token: token } = await (await fetchOk('https://api.terna.it/public-api/access-token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'client_credentials', client_id: env.TERNA_KEY, client_secret: env.TERNA_SECRET }).toString() })).json();
+  const save = async (key, got, full) => {
+    const { value: old, metadata } = await env.GT.getWithMetadata(key, 'json'), now = { g: { ...old?.g, ...got.g }, l: { ...old?.l, ...got.l }, step: got.step }, text = JSON.stringify(now);
+    if (full && !metadata?.full || text !== JSON.stringify(old)) await env.GT.put(key, text, { metadata: { full: full || !!metadata?.full, n: Object.keys(now.g).length } });
+  };
+  const today = localDay(Date.now(), 'Europe/Rome'), [y, m] = today, have = Object.fromEntries((await env.GT.list({ prefix: 'it:' })).keys.map((k) => [k.name, k.metadata || {}]));
+  // The newest days, or the month from its start when it is new. Two days back, as the last hours of a day come out after midnight.
+  const month = monthOf(y, m), whole = !have[month]?.full, back = localDay(Date.now() - 2 * DAY, 'Europe/Rome');
+  for (const [key, got] of Object.entries(await ternaRead(token, whole && back[1] === m ? [y, m, 1] : back, today))) await save(key, got, key === month && whole);
+  // One older month.
+  for (let k = 1; k <= 240; k++) {
+    const d = new Date(Date.UTC(y, m - 1 - k, 1)), Y = d.getUTCFullYear(), M = d.getUTCMonth() + 1, key = monthOf(Y, M);
+    if (have[key]?.full) { if (have[key].n) continue; return; }
+    const got = await ternaRead(token, [Y, M, 1], [Y, M, new Date(Date.UTC(Y, M, 0)).getUTCDate()]);
+    await save(key, got[key] || { g: {}, l: {}, step: HOUR }, true);
+    return;
+  }
+}
 export async function it({ since, until }, env) {
-  if (!env?.TERNA_KEY || !env?.TERNA_SECRET) throw Object.assign(new Error('Terna API key not set yet'), { status: 503 });
-  const days = daysOf(since, until, 'Europe/Rome'), inside = (ms) => ms >= since && ms < until;
-  // One after the other: Terna limits how fast a key may ask. An empty answer means that nothing is out yet.
-  const gen = await terna('/generation/v2.0/actual-generation?', 'actual_generation', days, env);
-  await new Promise((r) => setTimeout(r, 1100));
-  const use = await terna('/load/v2.0/total-load?biddingZone=Italy', 'total_load', days, env);
-  const step = stepOf(gen.map((r) => r[0])), PT = { [Q]: 'PT15M', [HOUR]: 'PT1H' }, lstep = stepOf(use.map((r) => r[0]));
-  const rows = gen.filter((r) => inside(r[0])).map(([ms, r, val]) => { const v = val(r.actual_generation_GWh); return [ms, TERNA[r.primary_source] || 'other', v === null ? null : v * 1000 * (HOUR / step)]; }); // energy per step to power
+  if (!env?.GT) throw Object.assign(new Error('European data store not set up yet'), { status: 503 });
+  const keys = [...new Set(daysOf(since, until, 'Europe/Rome').map(([y, m]) => monthOf(y, m)))], rows = [], lrows = [], inside = (ms) => ms >= since && ms < until;
+  let step = Q;
+  for (const month of await Promise.all(keys.map((k) => env.GT.get(k, 'json')))) if (month) {
+    step = Math.max(step, month.step);
+    for (const [k, o] of Object.entries(month.g)) if (inside(Number(k))) for (const [f, v] of Object.entries(o)) rows.push([Number(k), f, v]);
+    for (const [k, v] of Object.entries(month.l)) if (inside(Number(k))) lrows.push([Number(k), v]);
+  }
+  const name = (ms) => (ms === Q ? 'PT15M' : 'PT1H');
   return build(rows, {
-    resolution: PT[step] || 'PT1H', source: { name: 'Terna', url: 'https://developer.terna.it/', licence: NONE, credit: 'Terna' },
+    resolution: name(step), source: { name: 'Terna', url: 'https://developer.terna.it/', licence: NONE, credit: 'Terna' },
     note: 'Net generation. Other is power used on site by its producers.',
-    load: { rows: use.filter((r) => inside(r[0])).map(([ms, r, val]) => [ms, val(r.total_load_MW)]), resolution: PT[lstep] || 'PT1H', note: 'Total load.' },
+    load: { rows: lrows, resolution: name(stepOf(lrows.map((r) => r[0]))), note: 'Total load.' },
   });
 }
 
