@@ -10,6 +10,7 @@ A world map of live power generation by fuel and load, straight from grid operat
 - **API** `src/worker.js` serves `GET /api/power?zone=DK1` (one zone) and `?country=DK` (all its zones added together): generation by fuel and load, last 48 h, finest resolution, cached 5 minutes. Add `&from=…&to=…` for up to 8 days in the past; `&daily=1` gives daily totals for the US regions, up to 400 days at a time. Fetchers for each source are in `src/sources.js`.
 - **History** `public/data/history/<zone>.json`: daily averages for the month, year and all-years views, built with `scripts/history.py` and brought up to date every morning by `.github/workflows/history.yml`.
 - **Store** the KV namespace `gridtrackr-data` (binding `GT`). A timer in the Worker runs every 5 minutes and keeps what the sources themselves do not: Australia's newest files (AEMO) and Taiwan's current figures (Taipower, one entry per day).
+- **New Zealand** the source files are too large to read on request, so `scripts/nz.py` turns them into one small file per month (`public/data/nz`) in the daily job.
 - **Map** MapLibre GL JS (in `public/vendor`, BSD-3) with OpenFreeMap's Positron basemap. The coloured areas are `public/data/areas.json`, built with `scripts/build-areas.py` from Natural Earth, and after it `scripts/build-us-regions.py` for EIA's 13 regions (whole counties, so their borders are approximate).
 
 ## Local preview

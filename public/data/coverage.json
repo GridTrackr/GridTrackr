@@ -68,6 +68,13 @@
    "licence": "Open Government Data License 1.0",
    "terms": "https://data.gov.tw/en/license",
    "caveat": "Collected since 26 December 2026."
+  },
+  "emi": {
+   "name": "Electricity Authority (EMI)",
+   "url": "https://www.emi.ea.govt.nz",
+   "licence": "CC BY 4.0",
+   "terms": "https://creativecommons.org/licenses/by/4.0/",
+   "caveat": "Published about a day later. Load from November 2026."
   }
  },
  "zones": {
@@ -570,6 +577,36 @@
      "taipower"
     ]
    ]
+  },
+  "NZ-N": {
+   "name": "North Island",
+   "data": [
+    [
+     "Generation by fuel",
+     "30 min",
+     "emi"
+    ],
+    [
+     "Load",
+     "30 min",
+     "emi"
+    ]
+   ]
+  },
+  "NZ-S": {
+   "name": "South Island",
+   "data": [
+    [
+     "Generation by fuel",
+     "30 min",
+     "emi"
+    ],
+    [
+     "Load",
+     "30 min",
+     "emi"
+    ]
+   ]
   }
  },
  "countries": {
@@ -666,6 +703,13 @@
    "name": "Taiwan",
    "zones": [
     "TW"
+   ]
+  },
+  "NZ": {
+   "name": "New Zealand",
+   "zones": [
+    "NZ-N",
+    "NZ-S"
    ]
   }
  }

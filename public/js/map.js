@@ -36,7 +36,7 @@ export async function makeMap(wrap, { names, target, pick, detail = true, info =
   // It opens dotted; the detailed map comes in when zooming closer than that.
   const whole = detail ? options.zoom + 0.3 : 20, close = whole + 0.7;
   const fade = (far, near) => ['interpolate', ['linear'], ['zoom'], whole, far, close, near];
-  const [style, geo, dots] = await Promise.all([get('https://tiles.openfreemap.org/styles/positron'), get('/data/areas.json?v=3'), get('/data/dots.json')]);
+  const [style, geo, dots] = await Promise.all([get('https://tiles.openfreemap.org/styles/positron'), get('/data/areas.json?v=4'), get('/data/dots.json')]);
   const areas = geo.features;
   // Keep only what helps: land, water, borders and names. Calmer to look at, and far less to draw.
   style.layers = style.layers.filter((l) => LAND.test(l.id) || (names && NAMES.test(l.id)));

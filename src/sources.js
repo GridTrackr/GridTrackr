@@ -411,6 +411,31 @@ async function tw({ since, until }, env) {
   });
 }
 
+/* ---------------- New Zealand: Electricity Authority (EMI), half-hourly, per island; about a day behind ---------------- */
+// The source files are too large to read on request. scripts/nz.py turns them into one small file per month (NZ time) every morning.
+async function nz({ since, until }, env, island) {
+  const live = until > Date.now(), rows = [], lrows = [];
+  if (live) since -= 5 * 24 * HOUR; // so that the live view has its two days too
+  const months = [], end = Math.min(until, Date.now()) + 13 * HOUR;
+  for (let d = new Date(since); d <= end; d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))) months.push(iso(d.getTime()).slice(0, 7));
+  await Promise.all(months.map(async (m) => {
+    const path = `/data/nz/${m}.json`, r = await (env?.ASSETS ? env.ASSETS.fetch(`https://gridtrackr.com${path}`) : fetch(path));
+    if (!r.ok) return;
+    const { t0, zones } = await r.json(), a = Date.parse(t0);
+    for (const [f, v] of Object.entries(zones[island])) v.forEach((mw, i) => {
+      const ms = a + i * 30 * 60e3;
+      if (mw !== null && ms >= since && ms < until) (f === 'load' ? lrows.push([ms, mw]) : rows.push([ms, f, mw]));
+    });
+  }));
+  const last = live ? rows.reduce((m, r) => Math.max(m, r[0]), 0) - 48 * HOUR : -Infinity, keep = (r) => r[0] > last;
+  return build(rows.filter(keep), {
+    resolution: 'PT30M',
+    source: { name: 'Electricity Authority (EMI)', url: 'https://www.emi.ea.govt.nz', licence: 'CC BY 4.0', credit: 'Electricity Authority Te Mana Hiko' },
+    note: 'Published about a day later. Dispatched output at first, replaced by metered output after about a month.',
+    load: { rows: lrows.filter(keep), resolution: 'PT30M', note: 'Load on the national grid, from November 2026.' },
+  });
+}
+
 /* ---------------- United States: EIA-930, hourly (needs a free EIA API key) ---------------- */
 const EIA = { COL: 'coal', NG: 'gas', NUC: 'nuclear', OIL: 'oil', WAT: 'hydro', PS: 'pumped_storage', SUN: 'solar', SNB: 'solar', WND: 'wind', GEO: 'geothermal', BAT: 'storage', OTH: 'other' };
 const US_REGIONS = { CAL: ['California', 'Pacific'], CAR: ['Carolinas', 'Eastern'], CENT: ['Central', 'Central'], FLA: ['Florida', 'Eastern'], MIDA: ['Mid-Atlantic', 'Eastern'], MIDW: ['Midwest', 'Central'], NE: ['New England', 'Eastern'], NY: ['New York', 'Eastern'], NW: ['Northwest', 'Pacific'], SE: ['Southeast', 'Central'], SW: ['Southwest', 'Arizona'], TEN: ['Tennessee', 'Central'], TEX: ['Texas', 'Central'] }; // name, and the time zone of its days
@@ -457,11 +482,13 @@ export const ZONES = {
   'BR-SE': { country: 'BR', name: 'Southeast and Central-West', fn: br, arg: 'SE' },
   'BR-S': { country: 'BR', name: 'South', fn: br, arg: 'S' },
   TW: { country: 'TW', name: 'Taiwan', fn: tw },
+  'NZ-N': { country: 'NZ', name: 'North Island', fn: nz, arg: 'N' },
+  'NZ-S': { country: 'NZ', name: 'South Island', fn: nz, arg: 'S' },
   ...Object.fromEntries(Object.entries(US_BAS).map(([id, name]) => [`US-${id}`, { country: 'US', name, fn: us, arg: id, within: true }])),
 };
 // Countries whose operator publishes its own total; used instead of adding the zones up.
 const COUNTRY_TOTAL = { US: { fn: us, arg: 'US48' }, BR: { fn: br, arg: 'SIN' } };
-export const COUNTRY_NAMES = { DE: 'Germany', LU: 'Luxembourg', FR: 'France', GB: 'United Kingdom', BE: 'Belgium', DK: 'Denmark', IE: 'Ireland', FI: 'Finland', US: 'United States', AU: 'Australia', BR: 'Brazil', TW: 'Taiwan' };
+export const COUNTRY_NAMES = { DE: 'Germany', LU: 'Luxembourg', FR: 'France', GB: 'United Kingdom', BE: 'Belgium', DK: 'Denmark', IE: 'Ireland', FI: 'Finland', US: 'United States', AU: 'Australia', BR: 'Brazil', TW: 'Taiwan', NZ: 'New Zealand' };
 export const zonesOf = (country) => Object.keys(ZONES).filter((z) => ZONES[z].country === country && !ZONES[z].within);
 
 // The last 48 hours, or the given period: { from, to } in milliseconds.

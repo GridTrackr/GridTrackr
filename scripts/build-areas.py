@@ -21,7 +21,8 @@ STATES = {'New South Wales': 'AU-NSW1', 'Australian Capital Territory': 'AU-NSW1
           'Nordjylland': 'DK1', 'Midtjylland': 'DK1', 'Syddanmark': 'DK1', 'Hovedstaden': 'DK2', 'Sjaælland': 'DK2', 'Sjælland': 'DK2'}
 # Brazil's subsystems follow the states, by their ISO code
 STATES |= {f'BR-{s}': z for z, v in {'BR-N': 'AM AP PA TO MA RR', 'BR-NE': 'PI CE RN PB PE AL SE BA', 'BR-S': 'PR SC RS', 'BR-SE': 'ES MG RJ SP GO DF MT MS AC RO'}.items() for s in v.split()}
-KEEP = {'US': (-126, 24, -66, 50), 'FR': (-6, 41, 10, 52), 'AU': (128, -45, 155, -9), 'BR': (-75, -34.5, -34, 6)}  # lon/lat box; parts outside are left out
+STATES |= {f'NZ-{s}': 'NZ-N' if s in 'AUK WKO WGN MWT TKI NTL BOP GIS HKB' else 'NZ-S' for s in 'AUK WKO WGN MWT TKI NTL BOP GIS HKB STL MBH NSN TAS WTC OTA CAN'.split()}
+KEEP = {'US': (-126, 24, -66, 50), 'FR': (-6, 41, 10, 52), 'AU': (128, -45, 155, -9), 'BR': (-75, -34.5, -34, 6), 'NZ': (166, -47.5, 179, -34)}  # lon/lat box; parts outside are left out
 
 
 def simplify(p, tol):
@@ -69,7 +70,7 @@ def main(units, states, dst):
             add(*UNITS[name], f['geometry'])
     for f in json.load(open(states, encoding='utf-8'))['features']:
         p = f['properties']
-        if p['iso_a2'] in ('AU', 'DK', 'BR'):
+        if p['iso_a2'] in ('AU', 'DK', 'BR', 'NZ'):
             z = STATES.get(p['name']) or STATES.get(p['iso_3166_2'])
             print(p['iso_a2'], p['name'], '->', z)
             if z:
