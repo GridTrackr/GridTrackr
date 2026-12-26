@@ -1,8 +1,8 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, esc, small } from '/js/coverage.js';
-import { makeMap, zoomFor } from '/js/map.js?v=12';
+import { makeMap, zoomFor } from '/js/map.js?v=13';
 import { power, dominant, colorOf, FUELS } from '/js/power.js?v=2';
-import { makePeriod, bins, total, native, nameOf } from '/js/period.js?v=5';
+import { makePeriod, bins, total, native, nameOf } from '/js/period.js?v=6';
 
 const panel = document.getElementById('panel');
 let selected = null; // country id

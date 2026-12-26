@@ -81,6 +81,7 @@ export function makePeriod(dock, change) {
   function glide(n) {
     const el = strip, w = WIDTH[kind], now = () => Math.max(0, Math.min(n - 1, Math.round(el.scrollLeft / w)));
     el.addEventListener('scroll', () => {
+      if (strip !== el) return; // another period was picked while it was still gliding
       mark(now());
       clearTimeout(timer);
       timer = setTimeout(() => { // it has come to rest

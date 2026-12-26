@@ -49,6 +49,7 @@ export async function makeMap(wrap, { names, target, pick, detail = true, info =
   style.sources.splits = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
   style.layers.splice(style.layers.findIndex((l) => l.id === 'water'), 0, { id: 'splits', type: 'line', source: 'splits', paint: { 'line-color': '#ffffff', 'line-width': 2.5 } });
   // The basemap's borders do not always say whose they are, so the one between Germany and Luxembourg is painted over.
+  const NONE = '#cfd5d8', mix = (hex, part) => `rgb(${[1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * part + 243 * (1 - part))).join(',')})`;
   const both = areas.find((a) => a.properties.zone === 'DE-LU'), once = new Set(), seam = [];
   for (const poly of both.geometry.coordinates) for (const ring of poly) for (let i = 1; i < ring.length; i++) {
     const line = [ring[i - 1], ring[i]], key = line.map(String).sort().join(' ');
@@ -56,14 +57,15 @@ export async function makeMap(wrap, { names, target, pick, detail = true, info =
   }
   style.sources.seam = { type: 'geojson', promoteId: 'zone', data: { type: 'Feature', properties: { zone: 'DE-LU' }, geometry: { type: 'MultiLineString', coordinates: seam } } };
   const cover = (id, paint) => ({ id, type: 'line', source: 'seam', layout: { 'line-join': 'round' }, paint: { 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 9, 5.1, 14, 7, 26], ...paint } });
-  style.layers.splice(style.layers.findIndex((l) => l.id === 'boundary_2') + 1, 0, cover('seam-under', { 'line-color': '#f3f3f3', 'line-opacity': fade(0, 1) }),
-    cover('seam', { 'line-color': ['to-color', ['feature-state', 'color'], '#cfd5d8'], 'line-opacity': when('hover', 0.78, when('dim', 0.3, 1)) }));
+  style.layers.splice(style.layers.findIndex((l) => l.id === 'boundary_2') + 1, 0, 
+    // Solid colours, already mixed with the background: see-through lines would show darker where they cross.
+    cover('seam', { 'line-color': when('hover', ['to-color', ['feature-state', 'hovered'], mix(NONE, 0.78)], when('dim', ['to-color', ['feature-state', 'dimmed'], mix(NONE, 0.3)], ['to-color', ['feature-state', 'color'], NONE])) }));
   const map = new maplibregl.Map({ container: wrap.querySelector('.canvas'), style, dragRotate: false, pitchWithRotate: false, minZoom: 1, maxZoom: 7, attributionControl: false, ...options });
   map.addControl(new maplibregl.AttributionControl({ compact: true }), info); // who made the map, behind a small button
   wrap.querySelector('.maplibregl-ctrl-attrib').classList.add('maplibregl-compact'); // closed from the start: MapLibre only opens it while adding this class itself
   map.touchZoomRotate.disableRotation();
   let hovered = [], shown = null;
-  const setState = (ids, state) => ids.forEach((id) => { map.setFeatureState({ source: 'areas', id }, state); if (id === 'DE-LU') map.setFeatureState({ source: 'seam', id }, state); });
+  const setState = (ids, state) => ids.forEach((id) => { map.setFeatureState({ source: 'areas', id }, state); if (id === 'DE-LU') map.setFeatureState({ source: 'seam', id }, state.color ? { ...state, hovered: mix(state.color, 0.78), dimmed: mix(state.color, 0.3) } : state); });
   const shapes = (t) => areas.filter((a) => (t.zone ? a.properties.zone === t.zone : a.properties.country === t.country)).map((a) => a.properties.zone);
   const hover = (e) => {
     const t = e && target(e.features[0].properties), ids = t ? shapes(t) : [];
