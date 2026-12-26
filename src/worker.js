@@ -44,22 +44,27 @@ export default {
       const cache = caches.default;
       const hit = await cache.match(key);
       if (hit) return hit;
-      try {
+      const fresh = (async () => {
         const data = zone ? await getPower(zone, env, period) : await getCountry(country, env, period);
-        const body = JSON.stringify(data);
         const res = json(data, 200, { 'cache-control': `public, max-age=${keep}` });
-        ctx.waitUntil(Promise.all([
+        await Promise.all([
           cache.put(key, res.clone()),
-          cache.put(staleKey, new Response(body, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=86400' } })),
-        ]));
+          cache.put(staleKey, json(data, 200, { 'cache-control': 'public, max-age=86400' })),
+        ]);
         return res;
-      } catch (e) {
-        // The source failed or throttled us: serve the last good copy (up to a day old), marked as stale.
-        const old = await cache.match(staleKey);
-        if (old) {
-          const data = await old.json();
-          return json({ ...data, stale: true, stale_reason: e.message }, 200, { 'cache-control': 'public, max-age=60' });
-        }
+      })();
+      ctx.waitUntil(fresh.catch(() => {})); // finishes in the background when the last good copy is served first
+      // A source that is slow or limits us: after 5 seconds serve the last good copy (up to a day old), marked as stale.
+      let reason = 'the source is slow to answer';
+      const slow = new Promise((ok) => setTimeout(ok, 5000));
+      const first = await Promise.race([fresh.catch((e) => { reason = e.message; }), slow]);
+      if (first) return first;
+      const old = await cache.match(staleKey);
+      if (old) {
+        const data = await old.json();
+        return json({ ...data, stale: true, stale_reason: reason }, 200, { 'cache-control': 'public, max-age=60' });
+      }
+      try { return await fresh; } catch (e) {
         return json({ error: e.message }, e.status || 502, { 'cache-control': 'no-store' });
       }
     }
