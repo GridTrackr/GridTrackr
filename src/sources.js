@@ -170,9 +170,18 @@ function dkFetch(span) {
   const q = new URLSearchParams({ start: iso(span.since).slice(0, 16), end: iso(span.until).slice(0, 16), timezone: 'UTC', limit: '0', sort: 'Minutes5UTC asc',
     columns: 'Minutes5UTC,PriceArea,ProductionLt100MW,ProductionGe100MW,OffshoreWindPower,OnshoreWindPower,SolarPower,ExchangeGreatBelt,ExchangeGermany,ExchangeNetherlands,ExchangeGreatBritain,ExchangeNorway,ExchangeSweden,BornholmSE4' });
   // Energinet limits requests per address, and Cloudflare's addresses are shared: when refused, wait as long as it asks (up to 30 s).
-  const ask = (tries) => getJson(`https://api.energidataservice.dk/dataset/ElectricityProdex5MinRealtime?${q}`)
+  const url = `https://api.energidataservice.dk/dataset/ElectricityProdex5MinRealtime?${q}`;
+  const ask = (tries) => getJson(url)
     .catch(async (e) => { if (!tries || !/429/.test(e.message)) throw e; await new Promise((ok) => setTimeout(ok, Math.min(30, e.wait + 1 || 3) * 1000)); return ask(tries - 1); });
-  const p = ask(2).then((d) => { Object.assign(dkDone, { at: Date.now(), key, d }); return d; });
+  // On Cloudflare the answer is also kept for a few minutes, so Denmark, DK1 and DK2 together cost one request.
+  const store = globalThis.caches?.default;
+  const p = (async () => {
+    const kept = await store?.match(url);
+    if (kept) return kept.json();
+    const d = await ask(2);
+    await store?.put(url, new Response(JSON.stringify(d), { headers: { 'cache-control': `public, max-age=${span.until < Date.now() - 3 * 86400e3 ? 86400 : 240}` } }));
+    return d;
+  })().then((d) => { Object.assign(dkDone, { at: Date.now(), key, d }); return d; });
   running.set(span, p);
   return p;
 }
