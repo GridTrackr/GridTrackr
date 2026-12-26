@@ -1,7 +1,7 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
 import { makeMap, zoomFor } from '/js/map.js?v=19';
-import { power, dominant, colorOf, FUELS, OTHER, inside } from '/js/power.js?v=11';
+import { power, dominant, colorOf, FUELS, OTHER, inside } from '/js/power.js?v=12';
 import { makePeriod, bins, total, native, nameOf } from '/js/period.js?v=8';
 import { icon } from '/js/icons.js?v=3';
 
@@ -70,7 +70,7 @@ let round = 0;
 function colour() {
   if (!view) return;
   const mine = ++round;
-  const paint = (target, id, total) => power(id, total, span).then(dominant, () => null).then((top) => {
+  const paint = (target, id, total) => power(id, total, span).then((d) => dominant(d, span.kind === 'live'), () => null).then((top) => {
     if (mine !== round) return;
     if (!top && total) { for (const z of zonesOf(id)) paint({ country: id, zone: z }, z, false); return; } // no total without every zone: show the ones there are
     view.paint(target, top?.color || NEUTRAL);

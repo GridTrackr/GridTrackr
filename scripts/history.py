@@ -553,6 +553,57 @@ def xlsx(data):
         yield out
 
 
+def ro(a, b):
+    """Transelectrica's chart as an Excel file: a reading about every ten minutes, on Romania's clock, half a year at a time."""
+    P = '_SENGrafic_WAR_SENGraficportlet_'
+    fuels = {'Consum': 'load', 'Carbune': 'coal', 'Hidrocarburi': 'gas', 'Ape': 'hydro', 'Nuclear': 'nuclear', 'Eolian': 'wind', 'Foto': 'solar', 'Biomasa': 'biomass'}
+    m, x = Mean(), a
+    while x <= b:
+        y = min(b + DAY, x + 180 * DAY)
+        q = {'p_p_id': 'SENGrafic_WAR_SENGraficportlet', 'p_p_lifecycle': 2, 'p_p_state': 'maximized', 'p_p_mode': 'view', 'p_p_cacheability': 'cacheLevelPage', f'{P}random': 'random', f'{P}excel': 'true'}
+        for side, d in (('start', x), ('end', y)):
+            q.update({f'{P}{side}_day': d.day, f'{P}{side}_month': d.month, f'{P}{side}_year': d.year, f'{P}{side}_Hour': 0, f'{P}{side}_Minute': 0})
+        rows = list(xlsx(text('https://www.transelectrica.ro/widget/web/tel/sen-grafic?' + urllib.parse.urlencode(q))))
+        col = {c: fuels.get(h.split('[')[0]) for c, h in rows[0].items()}
+        for r in rows[1:]:
+            t = re.match(r'(\d+)-(\d+)-(\d+) ', r.get('A', ''))
+            if not t:
+                continue
+            d = dt.date(int(t[3]), int(t[2]), int(t[1]))
+            if x <= d < y:
+                for c, f in col.items():
+                    if f and r.get(c):
+                        m.add(d, f, max(0, float(r[c].rstrip('*'))))  # a star marks Transelectrica's own estimates
+        x = y
+        time.sleep(1)
+    return {'RO': {d: v for d, v in m.days(6, 'Europe/Bucharest').items() if 'hydro' in v}}
+
+
+def ba(a, b):
+    """NOSBiH answers one day at a time and leaves the connection open afterwards, so reading stops where the answer ends."""
+    m = Mean()
+    def day(d):
+        q = urllib.parse.urlencode({'action': 'production', 'production': f'date={d:%d.%m.%Y}.'}).encode()
+        for k in range(4):
+            try:
+                req = urllib.request.Request('https://www.nosbih.ba/en/wp-admin/admin-ajax.php', data=q, headers={'User-Agent': 'GridTrackr/0.1 (+https://gridtrackr.com)'})
+                buf = b''
+                with urllib.request.urlopen(req, timeout=20) as r:
+                    while not buf.rstrip().endswith(b'}') and (part := r.read1(65536)):
+                        buf += part
+                return d, re.findall(r'production-actual">([\d.]*)<.*?consumption-actual">([\d.]*)<', json.loads(buf)['data'], re.S)
+            except (urllib.error.URLError, TimeoutError, ConnectionError, ValueError):
+                if k == 3:
+                    raise
+                time.sleep(5 * (k + 1))
+    for d, rows in pool(day, each_day(a, b), 2):
+        for made, used in rows:
+            if made and float(made):
+                m.add(d, 'total', float(made))
+                m.add(d, 'load', float(used) if used and float(used) else None)
+    return {'BA': m.days(1, 'Europe/Sarajevo')}
+
+
 def hu(a, b):
     """MAVIR allows 60 files an hour, so half a year of hours at a time."""
     fuels = {'Nukleáris': 'nuclear', 'Barnakőszén': 'lignite', 'Feketekőszén': 'coal', 'Gáz': 'gas', 'Olaj': 'oil', 'Szárazföldi szél': 'wind', 'Biomassza': 'biomass', 'Szemétégető': 'other',
@@ -644,12 +695,16 @@ SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), 
            'TW': (own('zone=TW', 'TW', 'Asia/Taipei', 6, 8, 0), dt.date(2026, 12, 27)),  # Taiwan only from the day we began to store it
            'NO': (no, dt.date(2018, 1, 1)),
            'SE': (esett({'SE1': '10Y1001A1001A44P', 'SE2': '10Y1001A1001A45N', 'SE3': '10Y1001A1001A46L', 'SE4': '10Y1001A1001A47J'}), dt.date(2018, 1, 1)),
+           'IT': (own('zone=IT', 'IT', 'Europe/Rome', 1, 8, 0), dt.date(2020, 1, 1)),
            'EE': (ee, dt.date(2018, 1, 1)), 'PL': (pl, dt.date(2024, 6, 14)), 'CZ': (cz, dt.date(2018, 1, 1)), 'HU': (hu, dt.date(2018, 1, 1)), 'SI': (si, dt.date(2018, 1, 1)), 'BG': (bg, dt.date(2023, 1, 1)), 'LT': (lt, dt.date(2023, 1, 1)),
            # these show only the current figures, so their history starts when we began to store them
-           'RO': (own('zone=RO', 'RO', 'Europe/Bucharest', 6, 8, 0), dt.date(2026, 12, 27)), 'MD': (own('zone=MD', 'MD', 'Europe/Chisinau', 6, 8, 0), dt.date(2026, 12, 27)),
-           'BA': (own('zone=BA', 'BA', 'Europe/Sarajevo', 1, 8, 0), dt.date(2026, 12, 27))}
+           'RO': (ro, dt.date(2018, 1, 1)), 'MD': (own('zone=MD', 'MD', 'Europe/Chisinau', 6, 8, 0), dt.date(2026, 12, 27)),
+           'BA': (ba, dt.date(2020, 1, 1))}
 FILES = {'DE': 'DE', 'LU': 'LU', 'FI': 'FI', 'US': 'US', 'US-REGIONS': 'US-TEX', 'BR': 'BR', 'AU': 'AU-NSW1', 'TW': 'TW', 'FR': 'FR', 'BE': 'BE', 'GB': 'GB-GBN', 'DK': 'DK1', 'IE': 'IE', 'NO': 'NO1', 'SE': 'SE1',
-         **{c: c for c in ('EE', 'PL', 'CZ', 'HU', 'SI', 'BG', 'LT', 'RO', 'MD', 'BA')}}
+         **{c: c for c in ('EE', 'PL', 'CZ', 'HU', 'SI', 'BG', 'LT', 'RO', 'MD', 'BA', 'IT')}}
+
+# Read in full every day: our own store of Italy still fills with older months. Saved once two years are in.
+WHOLE = {'IT'}
 
 
 def load(zone):
@@ -676,16 +731,18 @@ def save(zone, days):
 
 
 def main(args):
-    full = '--full' in args
     failed = []
     for c in [x for x in args if x in SOURCES] or list(SOURCES):
         if c in off():
             continue
         fn, first = SOURCES[c]
+        full = '--full' in args or c in WHOLE
         if not full and (TODAY - first).days > 40 and not (OUT / f'{FILES[c]}.json').exists():
             continue  # needs its full history first; a few weeks alone would give misleading yearly averages
         try:
             for zone, days in fn(first if full else max(first, TODAY - 40 * DAY), TODAY - DAY).items():
+                if c in WHOLE and len(days) < 730:
+                    continue
                 save(zone, {**({} if full else load(zone)), **days})
         except Exception as e:  # one source being down must not stop the others
             failed.append(c)

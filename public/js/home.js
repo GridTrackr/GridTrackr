@@ -1,7 +1,7 @@
 // Landing page: the grid, the map (the same one as on the map page) and the list of places. Picking a place opens it on the map page.
 import { countries, zonesOf, esc } from '/js/coverage.js';
 import { makeMap, zoomFor } from '/js/map.js?v=19';
-import { power, dominant } from '/js/power.js?v=11';
+import { power, dominant } from '/js/power.js?v=12';
 import { makeGrid } from '/js/grid.js?v=3';
 
 if (countries[location.hash.slice(1).split('-')[0].toUpperCase()] || /^#DK\d$/i.test(location.hash)) location.replace(`/map${location.hash}`); // links from before the map had its own page
@@ -25,11 +25,11 @@ makeMap(wrap, {
   wheel(map);
   map.on('zoomstart', (e) => { if (e.originalEvent) moved = true; });
   new ResizeObserver(() => { map.resize(); map.setMinZoom(world()); if (!moved) map.jumpTo(start()); }).observe(wrap);
-  // Each country in the colour of its largest power source over the last 48 hours.
+  // Each country in the colour of its largest power source right now.
   for (const id of Object.keys(countries)) {
     if (countries[id].soon) continue;
     const zs = zonesOf(id), live = { kind: 'live' };
-    power(zs.length > 1 ? id : zs[0], zs.length > 1, live).catch((e) => { if (countries[id].whole) throw e; return power(zs[0], false, live); }).then(dominant).then((top) => top && paint({ country: id }, top.color)).catch(() => {});
+    power(zs.length > 1 ? id : zs[0], zs.length > 1, live).catch((e) => { if (countries[id].whole) throw e; return power(zs[0], false, live); }).then((d) => dominant(d, true)).then((top) => top && paint({ country: id }, top.color)).catch(() => {});
   }
 }).catch(console.error);
 

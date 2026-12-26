@@ -72,8 +72,6 @@ export function power(id, total, span) {
   return days(id, total, span.kind === 'all' ? null : span);
 }
 
-// The largest source over the period. Onshore and offshore wind count as one, and so do hard coal and lignite.
-const GROUP = { wind_onshore: 'wind', wind_offshore: 'wind', lignite: 'coal' };
 // What is inside a figure that the operator does not split by fuel. The shares come from public/data/fuels.json (scripts/fuels.py):
 // monthly, or yearly for Norway and Estonia. Czech gas has its own row already.
 const BURNT = ['coal', 'gas', 'oil', 'biomass', 'waste'], REST = [...BURNT, 'hydro'];
@@ -101,16 +99,12 @@ export async function inside(country, fuel, span) {
   return { shares: sums.map(([p, v]) => [p, v / total]).filter((x) => x[1] >= 0.01).sort((x, y) => y[1] - x[1]), source: country === 'BR' ? 'ONS' : 'Eurostat',
     when: of.length === 1 ? name(of[0]) : `${name(of[0])} to ${name(of.at(-1))}` };
 }
-export function dominant(d) {
-  const sums = {}, parts = {};
-  let all = 0;
-  for (const [f, v] of Object.entries(d.series)) {
-    const s = v.reduce((a, x) => a + Math.max(0, x || 0), 0), k = GROUP[f] || f;
-    sums[k] = (sums[k] || 0) + s; parts[f] = s; all += s;
-  }
-  if (Object.keys(sums).some((k) => k !== 'total' && sums[k])) delete sums.total; // hours not split by source say nothing about the largest one
-  const [k, v] = Object.entries(sums).reduce((a, b) => (b[1] > a[1] ? b : a), ['other', 0]);
-  if (!v) return null;
-  const fuel = k === 'coal' && (parts.lignite || 0) > (parts.coal || 0) ? 'lignite' : k;
-  return { fuel, name: { coal: 'Coal', thermal: 'Thermal', rest: 'Other', total: 'Not split' }[k] || FUELS[k], share: Math.round((v / all) * 100), color: colorOf(fuel) };
+// The largest source, by the same rule as the list on the map page: every row for itself, the newest reading when live, otherwise the whole period.
+export function dominant(d, live) {
+  const rows = Object.entries(d.series), split = rows.filter(([f]) => f !== 'total'), size = (v) => v.reduce((a, x) => a + Math.max(0, x || 0), 0);
+  let i = live ? d.t.length - 1 : -1;
+  while (i > 0 && !split.some(([, v]) => v[i] != null)) i--; // the newest hours may be a total only
+  const sums = (split.some(([, v]) => size(v)) ? split : rows).map(([f, v]) => [f, i >= 0 ? Math.max(0, v[i] || 0) : size(v)]);
+  const [fuel, v] = sums.reduce((a, b) => (b[1] > a[1] ? b : a), ['other', 0]);
+  return v ? { fuel, color: colorOf(fuel) } : null;
 }

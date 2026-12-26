@@ -156,7 +156,7 @@ async function sheet(buf) {
   const v = new DataView(buf), b = new Uint8Array(buf), text = async (name) => {
     let end = b.length - 22;
     while (end >= 0 && v.getUint32(end, true) !== 0x06054b50) end--;
-    if (end < 0) throw new Error('MAVIR sent no spreadsheet');
+    if (end < 0) throw new Error('The source sent no spreadsheet');
     for (let p = v.getUint32(end + 16, true), n = v.getUint16(end + 10, true); n--;) {
       const len = v.getUint16(p + 28, true), at = v.getUint32(p + 42, true), size = v.getUint32(p + 20, true);
       if (new TextDecoder().decode(b.subarray(p + 46, p + 46 + len)) === name) {
@@ -266,14 +266,18 @@ async function ternaRead(token, first, last) {
   return months;
 }
 export async function collectIT(env) {
-  if (!env.TERNA_KEY || !env.TERNA_SECRET || new Date().getUTCMinutes() % 30 >= 5) return;
-  const { access_token: token } = await (await fetchOk('https://api.terna.it/public-api/access-token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ grant_type: 'client_credentials', client_id: env.TERNA_KEY, client_secret: env.TERNA_SECRET }).toString() })).json();
+  if (!env.TERNA_KEY || !env.TERNA_SECRET) return;
+  const have = Object.fromEntries((await env.GT.list({ prefix: 'it:' })).keys.map((k) => [k.name, k.metadata || {}]));
+  if (new Date().getUTCMinutes() % (Object.keys(have).length ? 30 : 10) >= 5) return; // more often until the first success
+  const r = await fetch('https://api.terna.it/public-api/access-token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': 'GridTrackr/0.1 (+https://gridtrackr.com)' },
+    body: new URLSearchParams({ grant_type: 'client_credentials', client_id: env.TERNA_KEY.trim(), client_secret: env.TERNA_SECRET.trim() }).toString() });
+  if (!r.ok) throw new Error(`Terna gave no token: ${r.status} ${r.headers.get('x-mashery-error-code') || ''} ${(await r.text()).replace(/<[^>]+>|\s+/g, ' ').slice(0, 200)}`);
+  const token = (await r.json()).access_token;
   const save = async (key, got, full) => {
     const { value: old, metadata } = await env.GT.getWithMetadata(key, 'json'), now = { g: { ...old?.g, ...got.g }, l: { ...old?.l, ...got.l }, step: got.step }, text = JSON.stringify(now);
     if (full && !metadata?.full || text !== JSON.stringify(old)) await env.GT.put(key, text, { metadata: { full: full || !!metadata?.full, n: Object.keys(now.g).length } });
   };
-  const today = localDay(Date.now(), 'Europe/Rome'), [y, m] = today, have = Object.fromEntries((await env.GT.list({ prefix: 'it:' })).keys.map((k) => [k.name, k.metadata || {}]));
+  const today = localDay(Date.now(), 'Europe/Rome'), [y, m] = today;
   // The newest days, or the month from its start when it is new. Two days back, as the last hours of a day come out after midnight.
   const month = monthOf(y, m), whole = !have[month]?.full, back = localDay(Date.now() - 2 * DAY, 'Europe/Rome');
   for (const [key, got] of Object.entries(await ternaRead(token, whole && back[1] === m ? [y, m, 1] : back, today))) await save(key, got, key === month && whole);
@@ -334,13 +338,8 @@ const COLLECT = {
     out[ms] = { ...out[ms], ...Object.fromEntries(fuel.sources.map((s) => [F[s.title] || 'other', Math.max(0, s.value)])) };
     return out;
   },
-  async BA() { // today's hours, stamped with the end of the hour
-    const s = await getRaw('https://www.nosbih.ba/en/ees/graf-potrosnje/', 'text'), out = {}, [y, m, d] = localDay(Date.now(), 'Europe/Sarajevo'), start = localMs('Europe/Sarajevo', y, m, d);
-    if (new Date(Date.now() - start).getTime() < 2 * HOUR) return {}; // just after midnight the page may still show yesterday
-    for (const r of s.matchAll(/production-time">(\d+):00<.*?production-actual">([\d.]*)<.*?consumption-actual">([\d.]*)</gs)) {
-      if (Number(r[2])) out[start + (Number(r[1]) - 1) * HOUR] = { total: Number(r[2]), ...(Number(r[3]) && { load: Number(r[3]) }) };
-    }
-    return out;
+  async BA() { // yesterday's and today's hours
+    return Object.fromEntries(await ARCHIVE.BA(Date.now() - DAY, Date.now()));
   },
 };
 export async function collectEU(env, off = []) {
@@ -363,19 +362,54 @@ const STORED = {
   LT: ['PT15M', 'Litgrid', 'https://www.litgrid.eu/sistemos-duomenys', 'Plants on and below the transmission grid.', 'National consumption.', 'CC BY 4.0'],
   BA: ['PT1H', 'NOSBiH', 'https://www.nosbih.ba/en/ees/graf-potrosnje/', 'NOSBiH does not split production by source.', 'Consumption.'],
 };
+// Days from before our own collection began, from the operator's archive: [ms, { fuel: MW, load: MW }] each.
+const ARCHIVE = {
+  async RO(since, until) { // Transelectrica's chart as a spreadsheet, a reading about every ten minutes, newest first, on Romania's clock
+    const P = '_SENGrafic_WAR_SENGraficportlet_', tz = 'Europe/Bucharest';
+    const q = new URLSearchParams({ p_p_id: 'SENGrafic_WAR_SENGraficportlet', p_p_lifecycle: 2, p_p_state: 'maximized', p_p_mode: 'view', p_p_cacheability: 'cacheLevelPage', [`${P}random`]: 'random', [`${P}excel`]: 'true' });
+    for (const [side, [y, m, d]] of [['start', localDay(since, tz)], ['end', localDay(until + DAY, tz)]]) for (const [k, v] of Object.entries({ day: d, month: m, year: y, Hour: 0, Minute: 0 })) q.set(`${P}${side}_${k}`, v);
+    const [head, ...body] = await sheet(await getRaw(`https://www.transelectrica.ro/widget/web/tel/sen-grafic?${q}`));
+    const F = { Consum: 'load', Carbune: 'coal', Hidrocarburi: 'gas', Ape: 'hydro', Nuclear: 'nuclear', Eolian: 'wind', Foto: 'solar', Biomasa: 'biomass' }, col = head.map((h) => F[h?.split('[')[0]]);
+    const out = new Map();
+    let before = Infinity;
+    for (const r of body) {
+      const t = r[0]?.match(/(\d+)-(\d+)-(\d+) (\d+):(\d+)/)?.slice(1).map(Number);
+      if (!t) continue;
+      let ms = localMs(tz, t[2], t[1], t[0], t[3], t[4]);
+      if (ms > before) ms -= HOUR; // the hour the clock shows twice in autumn
+      before = ms;
+      out.set(Math.round(ms / 600e3) * 600e3, Object.fromEntries(col.flatMap((f, i) => (f && r[i] ? [[f, Math.max(0, parseFloat(r[i]))]] : [])))); // a star after a figure marks the operator's own estimate
+    }
+    return [...out];
+  },
+  async BA(since, until) {
+    return (await Promise.all(daysOf(since, until, 'Europe/Sarajevo').map(async ([y, m, d]) => {
+      const r = await fetchOk('https://www.nosbih.ba/en/wp-admin/admin-ajax.php', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ action: 'production', production: `date=${p2(d)}.${p2(m)}.${y}.` }).toString() });
+      const read = r.body.getReader(), dec = new TextDecoder();
+      let s = '';
+      while (!s.trimEnd().endsWith('}')) { const { done, value } = await read.read(); if (done) break; s += dec.decode(value, { stream: true }); } // the server leaves the connection open after its answer
+      read.cancel().catch(() => {});
+      return bosnia(JSON.parse(s).data, [y, m, d]);
+    }))).flat();
+  },
+};
+// Each hour is named by its end on Bosnia's clock.
+const bosnia = (s, [y, m, d]) => [...s.matchAll(/production-time">(\d+):00<.*?production-actual">([\d.]*)<.*?consumption-actual">([\d.]*)</gs)].filter((r) => Number(r[2]))
+  .map((r) => [localMs('Europe/Sarajevo', y, m, d, Number(r[1]) || 24) - HOUR, { total: Number(r[2]), ...(Number(r[3]) && { load: Number(r[3]) }) }]);
 export async function stored({ since, until }, env, id) {
   if (!env?.GT) throw Object.assign(new Error('European data store not set up yet'), { status: 503 });
   const keys = [];
   for (let d = Math.floor(since / DAY) * DAY; d < Math.min(until, Date.now() + HOUR); d += DAY) keys.push(env.GT.get(`eu:${iso(d).slice(0, 10)}`, 'json'));
   const rows = [], lrows = [], [resolution, name, url, note, use, licence] = STORED[id];
-  for (const day of await Promise.all(keys)) for (const [k, { load, ...o }] of Object.entries(day?.[id] || {})) {
-    const ms = Number(k);
+  const own = (await Promise.all(keys)).flatMap((day) => Object.entries(day?.[id] || {})).map(([k, o]) => [Number(k), o]), begin = Math.min(until, ...own.map(([ms]) => ms));
+  const older = ARCHIVE[id] && begin - since > HOUR ? (await ARCHIVE[id](since, begin)).filter(([ms]) => ms < begin) : [];
+  for (const [ms, { load, ...o }] of [...older, ...own]) {
     if (ms < since || ms >= until) continue;
     for (const [f, v] of Object.entries(o)) rows.push([ms, f, v]);
     if (load) lrows.push([ms, load]);
   }
   return build(rows, {
     resolution, source: { name, url, licence: licence || NONE, credit: name },
-    note: `Collected by GridTrackr since 26 December 2026. ${note}`, load: { rows: lrows, resolution, note: use },
+    note: ARCHIVE[id] ? note : `Collected by GridTrackr since 26 December 2026. ${note}`, load: { rows: lrows, resolution, note: use },
   });
 }
