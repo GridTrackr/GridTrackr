@@ -1,6 +1,6 @@
 // Landing page: the grid, the globe (the same one as on the map page) and the list of places. Picking a place opens it on the map page.
 import { countries, zonesOf, esc } from '/js/coverage.js';
-import { makeMap, globeZoom } from '/js/map.js?v=3';
+import { makeMap, globeZoom } from '/js/map.js?v=4';
 import { power, dominant } from '/js/power.js?v=2';
 import { makeGrid } from '/js/grid.js?v=1';
 

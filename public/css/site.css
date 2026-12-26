@@ -95,7 +95,12 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .seg button:hover { color: var(--text); background: var(--hover); }
 .seg button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
 .seg button:focus-visible { outline-offset: -3px; }
-.seg.view + .seg, .seg.view + .zsel { margin-top: -12px; }
+.switch { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 4px 0; font-size: 14px; font-weight: 500; }
+.switch i { position: relative; width: 40px; height: 24px; border-radius: 12px; background: var(--line-2); transition: background .15s; }
+.switch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--bg); transition: transform .15s; }
+.switch[aria-checked="true"] i { background: var(--text); }
+.switch[aria-checked="true"] i::after { transform: translateX(16px); }
+.switch + .seg, .switch + .zsel { margin-top: -12px; }
 .zsel { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line-2); border-radius: 6px; padding: 8px 10px; font: inherit; }
 
 /* live charts */

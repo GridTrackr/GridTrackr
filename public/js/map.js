@@ -31,11 +31,14 @@ export async function makeMap(wrap, { names, target, pick, ...options }) {
   // Under the water, so the coastline is always the basemap's own.
   style.layers.splice(style.layers.findIndex((l) => l.id === 'water'), 0, { id: 'areas', type: 'fill', source: 'areas',
     paint: { 'fill-color': ['to-color', ['feature-state', 'color'], '#cfd5d8'], 'fill-opacity': when('hover', 0.78, when('dim', 0.3, 1)) } }); // coloured by paint()
+  // White borders around the zones of a country that is split up, filled in by split().
+  style.sources.splits = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
+  style.layers.splice(style.layers.findIndex((l) => l.id === 'water'), 0, { id: 'splits', type: 'line', source: 'splits', paint: { 'line-color': '#ffffff', 'line-width': 2.5 } });
   style.projection = { type: 'globe' };
   const map = new maplibregl.Map({ container: wrap.querySelector('.canvas'), style, dragRotate: false, pitchWithRotate: false, minZoom: 1, maxZoom: 7, ...options });
   map.touchZoomRotate.disableRotation();
 
-  let hovered = [];
+  let hovered = [], shown = null;
   const setState = (ids, state) => ids.forEach((id) => map.setFeatureState({ source: 'areas', id }, state));
   const shapes = (t) => areas.filter((a) => (t.zone ? a.properties.zone === t.zone : a.properties.country === t.country)).map((a) => a.properties.zone);
   const hover = (e) => {
@@ -51,6 +54,23 @@ export async function makeMap(wrap, { names, target, pick, ...options }) {
     map,
     // Colour a country, or one zone of it.
     paint(t, color) { setState(shapes(t), { color }); },
+    // Draw the borders between the zones of one country; null for none.
+    // A zone can be made of several regions: an edge found twice within one zone lies inside it and is left out.
+    split(id) {
+      if (id === shown) return;
+      shown = id;
+      const lines = [];
+      for (const a of areas) if (a.properties.country === id) {
+        const edges = new Map();
+        for (const poly of a.geometry.coordinates) for (const ring of poly) for (let i = 1; i < ring.length; i++) {
+          const [p, q] = [ring[i - 1], ring[i]], key = [p, q].map(String).sort().join(' ');
+          edges.set(key, edges.has(key) ? null : [p, q]);
+        }
+        let last = null; // join edges that follow each other into one line
+        for (const e of edges.values()) if (e) { if (last && String(last.at(-1)) === String(e[0])) last.push(e[1]); else lines.push((last = [...e])); }
+      }
+      map.getSource('splits').setData({ type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: lines } });
+    },
     // Let one country or zone stand out from the rest; null clears it.
     mark(t) {
       setState(areas.map((a) => a.properties.zone), { dim: Boolean(t) });

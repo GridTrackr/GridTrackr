@@ -1,15 +1,16 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, esc, small } from '/js/coverage.js';
-import { makeMap } from '/js/map.js?v=3';
+import { makeMap } from '/js/map.js?v=4';
 import { power, dominant, colorOf, FUELS } from '/js/power.js?v=2';
 import { makePeriod, bins, native, nameOf } from '/js/period.js?v=2';
 
 const panel = document.getElementById('panel');
 let selected = null; // country id
 let zone = null; // what the charts show: a zone id, or the country id for a country total
+let split = false; // the open country is shown as its zones, each on its own
 let view = null; // the map, once it has loaded
 const HOME = { center: [6, 49], zoom: small() ? 2.2 : 3.1 };
-const mark = () => view?.mark(selected && { country: selected, ...(zone !== selected && { zone }) });
+const mark = () => { view?.mark(selected && { country: selected, ...(split && zone !== selected && { zone }) }); view?.split(split ? selected : null); };
 const frame = (ms) => view?.frame(selected, small() ? 32 : { top: 70, bottom: 130, right: 70, left: 490 }, ms); // clear of the panel
 
 /* ---------- panel ---------- */
@@ -22,28 +23,27 @@ function detail(id, z) {
   const total = multi && !byZone;
   const srcs = [...new Set((total ? zs : [zone]).flatMap((k) => cov.zones[k].data.map((r) => r[2])))].map((k) => cov.sources[k]);
   const label = (k) => k.replace(/^(US|AU)-/, '');
-  const toggle = multi ? `<div class="seg view" role="group" aria-label="Country or zones">
-      <button data-view="${id}" aria-pressed="${total}">Country total</button>
-      <button data-view="${zs[0]}" aria-pressed="${byZone}">By zone (${zs.length})</button></div>` : '';
-  const tabs = !byZone ? '' : zs.length > 5
-    ? `<select class="zsel" id="zsel" aria-label="Zone">${[...zs].sort((a, b) => cov.zones[a].name.localeCompare(cov.zones[b].name)).map((k) => `<option value="${k}"${k === zone ? ' selected' : ''}>${esc(cov.zones[k].name)} (${esc(label(k))})</option>`).join('')}</select>`
-    : `<div class="seg" role="group" aria-label="Zone">${zs.map((k) => `<button data-zone="${k}" aria-pressed="${k === zone}" title="${esc(cov.zones[k].name)}">${esc(label(k))}</button>`).join('')}</div>`;
-  const sub = byZone && zs.length <= 5 ? cov.zones[zone].name : '';
+  if (byZone) split = true; else if (!multi) split = false;
+  const toggle = multi ? `<button class="switch" id="split" role="switch" aria-checked="${split}">Show zones<i></i></button>` : '';
+  const tabs = !split ? '' : zs.length > 5
+    ? `<select class="zsel" id="zsel" aria-label="Zone"><option value="${id}">All zones</option>${[...zs].sort((a, b) => cov.zones[a].name.localeCompare(cov.zones[b].name)).map((k) => `<option value="${k}"${k === zone ? ' selected' : ''}>${esc(cov.zones[k].name)} (${esc(label(k))})</option>`).join('')}</select>`
+    : `<div class="seg" role="group" aria-label="Zone"><button data-zone="${id}" aria-pressed="${total}">All</button>${zs.map((k) => `<button data-zone="${k}" aria-pressed="${k === zone}">${esc(cov.zones[k].name)}</button>`).join('')}</div>`;
   panel.innerHTML = `
     <button class="back" id="back">Close</button>
-    <div><h1>${esc(countries[id].name)}</h1>${sub ? `<p>${esc(sub)}</p>` : ''}</div>
+    <div><h1>${esc(countries[id].name)}</h1></div>
     ${toggle}${tabs}
     <div class="live" id="live"><div class="wait">Loading</div></div>
     <p class="fine">${srcs.map((x) => { const by = `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>`; return x.credit ? `Source: ${by}. ${esc(x.credit)}.` : `Source: ${by}, ${x.terms ? `<a href="${esc(x.terms)}" target="_blank" rel="noopener license">${esc(x.licence)}</a>` : esc(x.licence)}.`; }).join(' ')} ${srcs.map((x) => esc(x.caveat || '')).join(' ')}</p>`;
   document.getElementById('back').onclick = () => select(null);
   panel.querySelectorAll('[data-zone]').forEach((b) => b.addEventListener('click', () => openZone(b.dataset.zone)));
   document.getElementById('zsel')?.addEventListener('change', (e) => openZone(e.target.value));
-  panel.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => { if (b.getAttribute('aria-pressed') !== 'true') openZone(b.dataset.view); }));
+  document.getElementById('split')?.addEventListener('click', () => { split = !split; openZone(id); document.getElementById('split').focus({ preventScroll: true }); });
   mark();
   colour();
   draw();
 }
 function select(id, z) {
+  if (id !== selected) split = false;
   selected = countries[id] ? id : null;
   document.body.classList.toggle('open', Boolean(selected));
   view?.map.resize();
@@ -73,7 +73,7 @@ function colour() {
   });
   for (const id of Object.keys(countries)) {
     if (countries[id].soon) continue;
-    if (id === selected && multi(id) && zone !== id) for (const z of zonesOf(id)) paint({ country: id, zone: z }, z, false);
+    if (id === selected && split) for (const z of zonesOf(id)) paint({ country: id, zone: z }, z, false);
     else paint({ country: id }, multi(id) ? id : zonesOf(id)[0], multi(id));
   }
 }
@@ -110,7 +110,7 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     const total = id === selected && multi(id);
     const busy = ['day', 'week'].includes(mine.kind) && tries > 0 && !/key|set up|answered 404/i.test(e.message); // the source is slow or limits us: ask again by itself
     if (busy) setTimeout(() => { if (!old()) draw(tries - 1); }, 15e3);
-    box.innerHTML = `<div class="wait">${busy ? 'The source is slow to answer. Trying again.' : total && !/key|set up/i.test(e.message) ? 'Not every zone has data for this period, so there is no total. Try By zone.' : /answered 404/.test(e.message) ? 'No data for this period yet.' : /key|set up/i.test(e.message) ? 'Data for this market is being connected.' : 'The source did not answer just now. Try again in a minute.'}</div>`;
+    box.innerHTML = `<div class="wait">${busy ? 'The source is slow to answer. Trying again.' : total && !/key|set up/i.test(e.message) ? 'Not every zone has data for this period, so there is no total. Turn on Show zones and pick one.' : /answered 404/.test(e.message) ? 'No data for this period yet.' : /key|set up/i.test(e.message) ? 'Data for this market is being connected.' : 'The source did not answer just now. Try again in a minute.'}</div>`;
     return;
   }
   if (old()) return;
@@ -214,8 +214,8 @@ if (location.hash) fromHash();
 const wrap = document.getElementById('map');
 makeMap(wrap, {
   names: true, ...HOME, attributionControl: { compact: small() },
-  // The first click on a country opens its total; from there, each of its zones can be clicked.
-  target: ({ country, zone: z }) => (selected === country && zonesOf(country).length > 1 && zonesOf(country).includes(z) ? { country, zone: z } : { country }),
+  // A click opens the country; with the zones switched on, each of them can be clicked.
+  target: ({ country, zone: z }) => (split && selected === country && zonesOf(country).length > 1 && zonesOf(country).includes(z) ? { country, zone: z } : { country }),
   pick: (t) => { if (t.zone) openZone(t.zone); else select(t.country); },
 }).then((v) => { view = v; mark(); colour(); if (selected) frame(0); })
   .catch((e) => { console.error(e); wrap.classList.add('nomap'); });
