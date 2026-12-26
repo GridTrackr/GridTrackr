@@ -245,7 +245,7 @@ const COLLECT = {
     const [, d, m, y, h, mi] = o.row1_HARTASEN_DATA.match(/(\d+)\/(\d+)\/(\d+) (\d+):(\d+)/).map(Number), ms = localMs('Europe/Bucharest', 2000 + y, m, d, h, mi);
     const v = (k) => Math.max(0, Number(o[k]) || 0);
     if (!v('PROD')) return {};
-    return { [Math.floor(ms / 600e3) * 600e3]: { nuclear: v('NUCL'), coal: v('CARB'), gas: v('GAZE'), hydro: v('APE'), wind: v('EOLIAN'), solar: v('FOTO'), biomass: v('BMASA'), storage: v('ISPOZ'), load: v('CONS') } };
+    return { [Math.round(ms / 600e3) * 600e3]: { nuclear: v('NUCL'), coal: v('CARB'), gas: v('GAZE'), hydro: v('APE'), wind: v('EOLIAN'), solar: v('FOTO'), biomass: v('BMASA'), storage: v('ISPOZ'), load: v('CONS') } };
   },
   async MD() { // answers only to a visitor who has opened the page
     const page = 'https://moldelectrica.md/en/activity/system_state';
