@@ -286,7 +286,7 @@ OLD = {**{f'LD0{i}': ('NSW1', 'coal', 1) for i in range(1, 5)}, **{u: ('SA1', 'g
        'WKIEWA2': ('VIC1', 'hydro', 1), 'HVGTS': ('NSW1', 'oil', 1), 'MACKAYGT': ('QLD1', 'oil', 1), 'DALNTH01': ('SA1', 'storage', 1), 'BBATTERY': ('QLD1', 'storage', 1), 'BBATRYL1': ('QLD1', 'storage', -1),
        **{u: (r, 'storage', -1 if u.rstrip('12').endswith('L') else 1) for r, v in {
            'SA1': 'HPRG1 HPRL1 DALNTHL1 LBBG1 LBBL1 TIBG1 TIBL1 ADPBA1G ADPBA1L', 'VIC1': 'VBBG1 VBBL1 GANNBG1 GANNBL1 BALBG1 BALBL1 BULBESG1 BULBESL1 HBESSG1 HBESSL1 PIBESSG1 PIBESSL1',
-           'QLD1': 'WANDBG1 WANDBL1 CHBESSG1 CHBESSL1', 'NSW1': 'WALGRVG1 WALGRVL1 QBYNBG1 QBYNBL1 RIVNBG2 RIVNBL2 RESS1G RESS1L DPNTBG1 DPNTBL1 BHBG1 BHBL1 CAPBES1G CAPBES1L'}.items() for u in v.split()}}
+           'QLD1': 'WDBESSG1 WDBESSL1 WANDBG1 WANDBL1 CHBESSG1 CHBESSL1', 'NSW1': 'WALGRVG1 WALGRVL1 QBYNBG1 QBYNBL1 RIVNBG2 RIVNBL2 RESS1G RESS1L DPNTBG1 DPNTBL1 BHBG1 BHBL1 CAPBES1G CAPBES1L'}.items() for u in v.split()}}
 UNKNOWN = collections.Counter()  # plant units that are not in src/aemo-duids.js, with the sum of their readings
 
 
