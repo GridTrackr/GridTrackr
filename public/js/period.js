@@ -120,7 +120,11 @@ export function makePeriod(dock, change) {
   });
   show();
   // The time step has its own menu above the charts. It is kept for each kind of period.
-  span.menu = () => STEPS[kind].map((k) => `<option value="${k}"${k === steps[kind] ? ' selected' : ''}>${LABEL[k]}</option>`).join('');
+  // finest: the source's own step in minutes; steps shorter than that are not offered.
+  span.menu = (finest = 0) => {
+    const on = STEPS[kind].filter((k) => typeof k !== 'number' || k >= finest), now = on.includes(steps[kind]) ? steps[kind] : on[0];
+    return on.map((k) => `<option value="${k}"${k === now ? ' selected' : ''}>${LABEL[k]}</option>`).join('');
+  };
   span.pick = (v) => { steps[kind] = +v || v; tell(); };
   return span;
 }

@@ -1,8 +1,9 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, esc, small } from '/js/coverage.js';
-import { makeMap, zoomFor } from '/js/map.js?v=13';
-import { power, dominant, colorOf, FUELS } from '/js/power.js?v=3';
-import { makePeriod, bins, total, native, nameOf } from '/js/period.js?v=6';
+import { makeMap, zoomFor } from '/js/map.js?v=14';
+import { power, dominant, colorOf, FUELS } from '/js/power.js?v=4';
+import { makePeriod, bins, total, native, nameOf } from '/js/period.js?v=7';
+import { icon } from '/js/icons.js?v=1';
 
 const panel = document.getElementById('panel');
 let selected = null; // country id
@@ -11,8 +12,11 @@ let split = false; // the open country is shown as its zones, each on its own
 let view = null; // the map, once it has loaded
 const stage = document.getElementById('map');
 const home = () => ({ center: [10, 50], zoom: zoomFor(small() ? 62 : 100, stage.clientWidth) });
-const mark = () => { view?.mark(selected && { country: selected, ...(split && zone !== selected && { zone }) }); view?.split(split ? selected : null); };
+const mark = () => { view?.mark(selected && { country: selected, ...(split && zone !== selected && { zone }) }); view?.split(split && !countries[selected]?.whole ? selected : null); };
 const frame = (ms) => view?.frame(selected, small() ? 32 : { top: 70, bottom: 130, right: 70, left: 490 }, ms); // clear of the panel
+
+// The shortest time step of what is open, in minutes, so that the menu offers no shorter one.
+const finest = () => Math.min(...(cov.zones[zone] ? [zone] : zonesOf(selected)).flatMap((k) => cov.zones[k].data.map((r) => (r[1] === 'hourly' ? 60 : parseInt(r[1], 10) || 0))));
 
 /* ---------- panel ---------- */
 function openZone(k) { detail(selected, k); history.replaceState(null, '', `#${k}`); }
@@ -30,7 +34,7 @@ function detail(id, z) {
     ? `<select class="zsel" id="zsel" aria-label="Zone"><option value="${id}">All zones</option>${[...zs].sort((a, b) => cov.zones[a].name.localeCompare(cov.zones[b].name)).map((k) => `<option value="${k}"${k === zone ? ' selected' : ''}>${esc(cov.zones[k].name)} (${esc(label(k))})</option>`).join('')}</select>`
     : `<div class="seg" role="group" aria-label="Zone"><button data-zone="${id}" aria-pressed="${total}">All</button>${zs.map((k) => `<button data-zone="${k}" aria-pressed="${k === zone}" title="${esc(cov.zones[k].name)}">${esc(label(k))}</button>`).join('')}</div>`;
   panel.innerHTML = `
-    <div class="tools"><h1>${esc(byZone ? label(z) : countries[id].name)}</h1><select id="step" aria-label="Time step">${now.menu()}</select></div>
+    <div class="tools"><h1>${esc(byZone ? label(z) : countries[id].name)}</h1><select id="step" aria-label="Time step">${now.menu(finest())}</select></div>
     ${toggle}${tabs}
     <div class="live" id="live"><div class="wait">Loading</div></div>
     <p class="fine">${srcs.map((x) => { const by = `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>`; return x.credit ? `Source: ${by}. ${esc(x.credit)}.` : `Source: ${by}, ${x.terms ? `<a href="${esc(x.terms)}" target="_blank" rel="noopener license">${esc(x.licence)}</a>` : esc(x.licence)}.`; }).join(' ')} ${srcs.map((x) => esc(x.caveat || '')).join(' ')}</p>`;
@@ -56,7 +60,7 @@ function select(id, z) {
 
 /* ---------- period and colours ---------- */
 const multi = (id) => zonesOf(id).length > 1;
-const now = makePeriod(document.getElementById('dock'), (s) => { span = s; const m = document.getElementById('step'); if (m) m.innerHTML = now.menu(); colour(); draw(); });
+const now = makePeriod(document.getElementById('dock'), (s) => { span = s; const m = document.getElementById('step'); if (m) m.innerHTML = now.menu(finest()); colour(); draw(); });
 let span = now();
 const NEUTRAL = '#cfd5d8';
 let round = 0;
@@ -71,7 +75,7 @@ function colour() {
   });
   for (const id of Object.keys(countries)) {
     if (countries[id].soon) continue;
-    if (id === selected && split) for (const z of zonesOf(id)) paint({ country: id, zone: z }, z, false);
+    if (id === selected && split && !countries[id].whole) for (const z of zonesOf(id)) paint({ country: id, zone: z }, z, false);
     else paint({ country: id }, multi(id) ? id : zonesOf(id)[0], multi(id));
   }
 }
@@ -187,7 +191,7 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     if (to > Date.now()) return days ? ` · ${s.n} days so far` : ' · so far';
     return days ? ` · ${s.n} of ${Math.round(full / 24)} days` : ` · ${Math.floor((s.hours / full) * 100)}% of readings`;
   };
-  const when = (b, i, res) => (long ? nameOf(KIND[b.step], new Date(b.t[i])) + cover(b.sums[i], b.t[i], b.end[i], res) : `${fmtTime(b.t[i])}${native(res) > mine.step ? ` · ${RES[res]} data` : ''}`); // name the source's step only when it is coarser than the one picked
+  const when = (b, i, res) => (long ? nameOf(KIND[b.step], new Date(b.t[i])) + cover(b.sums[i], b.t[i], b.end[i], res) : `${fmtTime(b.t[i])}${native(res) > Math.max(mine.step, finest()) ? ` · ${RES[res]} data` : ''}`); // name the source's step only when it is coarser than the one picked
   // At rest: the newest reading when live, otherwise the total of the whole period.
   const sumG = total(d.t, fuels.map((f) => d.series[f]), d.resolution), sumL = hasLoad ? total(d.load.t, [d.load.mw], d.load.resolution) : null;
   const first = mine.kind === 'live' ? G0.cols.map((c) => c[n - 1]) : sumG.cols;
@@ -207,7 +211,7 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     const most = Math.max(...vals.map(pos)) || 1;
     box.querySelector('.mix tbody').innerHTML = order.filter((k) => vals[k] != null).map((k) => {
       const v = vals[k], share = tot ? (pos(v) / tot) * 100 : 0;
-      return `<tr><td><i style="background:${colorOf(fuels[k])}"></i>${esc(FUELS[fuels[k]] || fuels[k])}</td><td class="len"><i style="width:${((pos(v) / most) * 100).toFixed(1)}%;background:${colorOf(fuels[k])}"></i></td><td>${u.num(v)}</td><td class="q">${share > 0 && share < 0.5 ? '&lt;1' : Math.round(share)}%</td></tr>`;
+      return `<tr><td style="--c:${colorOf(fuels[k])}">${icon(fuels[k])}${esc(FUELS[fuels[k]] || fuels[k])}</td><td class="len"><i style="width:${((pos(v) / most) * 100).toFixed(1)}%;background:${colorOf(fuels[k])}"></i></td><td>${u.num(v)}</td><td class="q">${share > 0 && share < 0.5 ? '&lt;1' : Math.round(share)}%</td></tr>`;
     }).join('');
   };
   // What the finger or mouse points at is also written above the charts, as the figures at the top may be off the screen.

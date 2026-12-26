@@ -1,7 +1,7 @@
 // Landing page: the grid, the map (the same one as on the map page) and the list of places. Picking a place opens it on the map page.
 import { countries, zonesOf, esc } from '/js/coverage.js';
-import { makeMap, zoomFor } from '/js/map.js?v=13';
-import { power, dominant } from '/js/power.js?v=3';
+import { makeMap, zoomFor } from '/js/map.js?v=14';
+import { power, dominant } from '/js/power.js?v=4';
 import { makeGrid } from '/js/grid.js?v=3';
 
 if (countries[location.hash.slice(1).split('-')[0].toUpperCase()] || /^#DK\d$/i.test(location.hash)) location.replace(`/map${location.hash}`); // links from before the map had its own page
@@ -26,7 +26,7 @@ makeMap(wrap, {
   for (const id of Object.keys(countries)) {
     if (countries[id].soon) continue;
     const zs = zonesOf(id), live = { kind: 'live' };
-    power(zs.length > 1 ? id : zs[0], zs.length > 1, live).catch(() => power(zs[0], false, live)).then(dominant).then((top) => top && paint({ country: id }, top.color)).catch(() => {});
+    power(zs.length > 1 ? id : zs[0], zs.length > 1, live).catch((e) => { if (countries[id].whole) throw e; return power(zs[0], false, live); }).then(dominant).then((top) => top && paint({ country: id }, top.color)).catch(() => {});
   }
 }).catch(console.error);
 

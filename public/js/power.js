@@ -28,13 +28,14 @@ function minutes(id, total, period) {
   let refreshing = false;
   return keep(key, recent ? 280e3 : Infinity, async () => {
     let d;
-    if (local) {
+    const keyed = local && ['FI', 'US'].includes(id.split('-')[0]); // their keys are only on the live site
+    if (local && !keyed) {
       globalThis.GT_DEV_PROXY = true;
       const m = await import('/__src/sources.js'); // local preview only: the same code the Worker runs
       d = await (total ? m.getCountry : m.getPower)(id, {}, period || undefined);
     } else {
       const q = new URLSearchParams({ [total ? 'country' : 'zone']: id, ...(period && { from: new Date(period.from).toISOString(), to: new Date(period.to).toISOString() }) });
-      const r = await fetch(`/api/power?${q}`, { cache: 'no-cache' });
+      const r = await fetch(`${keyed ? 'https://gridtrackr.com' : ''}/api/power?${q}`, { cache: 'no-cache' });
       d = await r.json();
       if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
       refreshing = r.headers.has('x-refreshing');
@@ -48,7 +49,7 @@ function minutes(id, total, period) {
 const utcDay = (ms) => { const d = new Date(ms); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY; };
 const midnight = (day) => { const d = new Date(day * DAY); return +new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()); };
 async function days(id, total, period) {
-  const zs = total ? zonesOf(id) : [id];
+  const zs = total && !countries[id].whole ? zonesOf(id) : [id];
   if (!zs.length || countries[zs[0].split('-')[0]]?.soon) throw new Error('not set up');
   const files = await Promise.all(zs.map((z) => keep(`day:${z}`, 6 * HOUR, async () => { const f = await get(`/data/history/${z}.json`, { cache: 'no-cache' }); return { ...f, first: Date.parse(f.first) / DAY }; })));
   const from = Math.max(period ? utcDay(period.from) : -Infinity, ...files.map((f) => f.first));

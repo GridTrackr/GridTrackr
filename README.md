@@ -5,7 +5,7 @@ Live at https://gridtrackr.com
 A world map of live power generation by fuel and load, straight from grid operators, cleaned into one format with the source and licence on every series. Datasets and countries are added one at a time as we get access.
 
 - **Landing page** `public/index.html`, `public/js/home.js`: what GridTrackr is, with the same map as the map page (`public/js/map.js`; its dotted land is built with `scripts/build-dots.py`) and a grid behind it (`public/js/grid.js`).
-- **Map page** `public/map.html` (served at `/map`), `public/js/explore.js`: click a country for its generation and load; click beside it to close. The bar at the bottom (`public/js/period.js`) sets the period and has a strip of dates to glide through; the menu above the charts sets the time step for the whole page. Countries take the colour of their largest power source over that period. Times are in the visitor's own time zone.
+- **Map page** `public/map.html` (served at `/map`), `public/js/explore.js`: click a country for its generation and load; click beside it to close. The bar at the bottom (`public/js/period.js`) sets the period and has a strip of dates to glide through; the menu above the charts sets the time step for the whole page. Fuel icons are in `public/js/icons.js`. Countries take the colour of their largest power source over that period. Times are in the visitor's own time zone.
 - **Look** `public/css/site.css`: black on white in Inter; colour is used only for covered countries and fuels.
 - **API** `src/worker.js` serves `GET /api/power?zone=DK1` (one zone) and `?country=DK` (all its zones added together): generation by fuel and load, last 48 h, finest resolution, cached 5 minutes. Add `&from=…&to=…` for up to 8 days in the past. Fetchers for each source are in `src/sources.js`.
 - **History** `public/data/history/<zone>.json`: daily averages for the month, year and all-years views, built with `scripts/history.py` and brought up to date every morning by `.github/workflows/history.yml`.
@@ -19,7 +19,8 @@ A world map of live power generation by fuel and load, straight from grid operat
 
 1. Add a fetcher to `src/sources.js` and list it in `SOURCES`.
 2. Add the country and its source to `public/data/coverage.json`.
-3. Add a reader to `scripts/history.py` and run it with `--full <country>`.
+3. Add a reader to `scripts/history.py` and run it with `--full <country>`. A source that needs a key (Finland, the US) is read through the live site's own API, so the daily job needs no keys.
+4. Add its outline to `scripts/build-areas.py`. A country whose total comes from the source itself, and not from adding up its zones, has `"whole": true` in `coverage.json`.
 
 ## Deploy
 

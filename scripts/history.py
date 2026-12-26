@@ -27,7 +27,7 @@ TODAY = dt.date.today()
 
 def get(url, tries=6, **params):
     if params:
-        url += '?' + urllib.parse.urlencode(params)
+        url += ('&' if '?' in url else '?') + urllib.parse.urlencode(params)
     for k in range(tries):
         try:
             req = urllib.request.Request(url, headers={'User-Agent': 'GridTrackr/0.1 (+https://gridtrackr.com)', 'Accept': 'application/json'})
@@ -82,19 +82,19 @@ def pool(fn, jobs, n):
 
 # Each reader returns { zone: { day: { fuel: MW, 'load': MW } } } from day a to day b.
 
-def de(a, b):
+def de(a, b, region='DE'):
     ids = {1223: 'lignite', 1224: 'nuclear', 1225: 'wind_offshore', 1226: 'hydro', 1227: 'other', 1228: 'other', 4066: 'biomass',
            4067: 'wind_onshore', 4068: 'solar', 4069: 'coal', 4070: 'pumped_storage', 4071: 'gas', 410: 'load'}
     base, tz = 'https://www.smard.de/app/chart_data', zoneinfo.ZoneInfo('Europe/Berlin')
-    stamps = get(f'{base}/4071/DE-LU/index_day.json')['timestamps']
+    stamps = get(f'{base}/4071/{region}/index_day.json')['timestamps']
     date = lambda ms: dt.datetime.fromtimestamp(ms / 1000, tz).date()
     stamps = [s for s in stamps if a.year <= (date(s) + dt.timedelta(days=5)).year <= b.year]
 
     def one(i, s):
         try:
-            return i, get(f'{base}/{i}/DE-LU/{i}_DE-LU_day_{s}.json')['series']
+            return i, get(f'{base}/{i}/{region}/{i}_{region}_day_{s}.json')['series']
         except urllib.error.HTTPError as e:
-            if e.code == 404:  # nuclear, after it ended
+            if e.code == 404:  # nuclear, after it ended, and fuels Luxembourg does not have
                 return i, []
             raise
     out = collections.defaultdict(lambda: collections.defaultdict(float))
@@ -103,7 +103,7 @@ def de(a, b):
             d = date(ms)
             if mwh is not None and a <= d <= b:
                 out[d][ids[i]] += mwh / hours(d, 'Europe/Berlin')
-    return {'DE-LU': {d: v for d, v in out.items() if 'load' in v and 'solar' in v}}
+    return {region: {d: v for d, v in out.items() if 'load' in v and 'solar' in v}}
 
 
 def fr(a, b):
@@ -232,10 +232,31 @@ def ie(a, b):
     return out
 
 
-# reader, first day: Germany and Luxembourg became one zone in October 2018
-SOURCES = {'DE': (de, dt.date(2018, 10, 1)), 'FR': (fr, dt.date(2018, 1, 1)), 'BE': (be, dt.date(2020, 1, 1)),
-           'GB': (gb, dt.date(2018, 1, 1)), 'DK': (dk, dt.date(2018, 1, 1)), 'IE': (ie, dt.date(2023, 1, 1))}
-FILES = {'DE': 'DE-LU', 'FR': 'FR', 'BE': 'BE', 'GB': 'GB-GBN', 'DK': 'DK1', 'IE': 'IE'}
+def own(query, zone, tz, per_hour, step, pause):
+    """Finland and the US need a key, which only the live site has, so they are read through our own API, a few days at a time."""
+    def read(a, b):
+        m, z = Mean(), zoneinfo.ZoneInfo(tz)
+        utc = lambda d: dt.datetime.combine(d, dt.time(), z).astimezone(UTC)
+        t, end = utc(a), utc(b + DAY)
+        while t < end:
+            u = min(end, t + step * DAY)
+            d = get(f'https://gridtrackr.com/api/power?{query}', **{'from': f'{t:%Y-%m-%dT%H:00Z}', 'to': f'{u:%Y-%m-%dT%H:00Z}'})
+            for ts, cols in ((d['t'], d['series']), ((d.get('load') or {}).get('t', []), {'load': (d.get('load') or {}).get('mw', [])})):
+                day = [dt.datetime.fromisoformat(x).astimezone(z).date() for x in ts]
+                for k, v in cols.items():
+                    for i, x in zip(day, v):
+                        m.add(i, k, x)
+            t = u
+            time.sleep(pause)
+        return {zone: m.days(per_hour, tz)}
+    return read
+
+
+# reader, first day. Fingrid allows 10 requests a minute, hence the pause of 7 seconds.
+SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), dt.date(2018, 1, 1)), 'FR': (fr, dt.date(2018, 1, 1)), 'BE': (be, dt.date(2020, 1, 1)),
+           'GB': (gb, dt.date(2018, 1, 1)), 'DK': (dk, dt.date(2018, 1, 1)), 'IE': (ie, dt.date(2023, 1, 1)),
+           'FI': (own('zone=FI', 'FI', 'Europe/Helsinki', 20, 5, 7), dt.date(2018, 1, 1)), 'US': (own('country=US', 'US', 'America/New_York', 1, 8, 0), dt.date(2019, 1, 1))}
+FILES = {'DE': 'DE', 'LU': 'LU', 'FI': 'FI', 'US': 'US', 'FR': 'FR', 'BE': 'BE', 'GB': 'GB-GBN', 'DK': 'DK1', 'IE': 'IE'}
 
 
 def load(zone):

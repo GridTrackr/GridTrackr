@@ -47,11 +47,18 @@
    "url": "https://nemweb.com.au",
    "licence": "Reuse with credit",
    "caveat": "Excludes rooftop solar."
+  },
+  "fingrid": {
+   "name": "Fingrid",
+   "url": "https://data.fingrid.fi",
+   "licence": "CC BY 4.0",
+   "terms": "https://creativecommons.org/licenses/by/4.0/",
+   "caveat": "Solar is not measured in real time."
   }
  },
  "zones": {
-  "DE-LU": {
-   "name": "Germany and Luxembourg",
+  "DE": {
+   "name": "Germany",
    "data": [
     [
      "Generation by fuel",
@@ -62,6 +69,36 @@
      "Load",
      "15 min",
      "smard"
+    ]
+   ]
+  },
+  "LU": {
+   "name": "Luxembourg",
+   "data": [
+    [
+     "Generation by fuel",
+     "15 min",
+     "smard"
+    ],
+    [
+     "Load",
+     "15 min",
+     "smard"
+    ]
+   ]
+  },
+  "FI": {
+   "name": "Finland",
+   "data": [
+    [
+     "Generation by fuel",
+     "3 min",
+     "fingrid"
+    ],
+    [
+     "Load",
+     "3 min",
+     "fingrid"
     ]
    ]
   },
@@ -1283,15 +1320,15 @@
  },
  "countries": {
   "DE": {
-   "name": "Germany and Luxembourg",
+   "name": "Germany",
    "zones": [
-    "DE-LU"
+    "DE"
    ]
   },
   "LU": {
    "name": "Luxembourg",
    "zones": [
-    "DE-LU"
+    "LU"
    ]
   },
   "FR": {
@@ -1326,9 +1363,14 @@
     "IE"
    ]
   },
+  "FI": {
+   "name": "Finland",
+   "zones": [
+    "FI"
+   ]
+  },
   "US": {
    "name": "United States",
-   "soon": true,
    "zones": [
     "US-AEC",
     "US-AECI",
@@ -1399,7 +1441,8 @@
     "US-WAUW",
     "US-WWA",
     "US-YAD"
-   ]
+   ],
+   "whole": true
   },
   "AU": {
    "name": "Australia",

@@ -61,9 +61,8 @@ function loadSeries(rows, { resolution, note }) {
 /* ---------------- Germany: SMARD (Bundesnetzagentur), 15 min ---------------- */
 const SMARD = { 1223: 'lignite', 1224: 'nuclear', 1225: 'wind_offshore', 1226: 'hydro', 1227: 'other', 1228: 'other',
   4066: 'biomass', 4067: 'wind_onshore', 4068: 'solar', 4069: 'coal', 4070: 'pumped_storage', 4071: 'gas' };
-async function de({ since, until }) {
+async function de({ since, until }, env, R) {
   const base = 'https://www.smard.de/app/chart_data';
-  const R = 'DE-LU'; // the bidding zone: Germany and Luxembourg
   const idx = await getJson(`${base}/4071/${R}/index_quarterhour.json`);
   const ts = idx.timestamps.filter((x) => x >= since - 7 * 24 * HOUR - HOUR && x < until); // one file per week
   const rows = [], lrows = [];
@@ -76,8 +75,8 @@ async function de({ since, until }) {
   return build(rows, {
     resolution: 'PT15M',
     source: { name: 'SMARD (Bundesnetzagentur)', url: 'https://www.smard.de', licence: 'CC BY 4.0', credit: 'Bundesnetzagentur | SMARD.de' },
-    note: 'Bidding zone DE-LU (Germany and Luxembourg). Net generation fed into the grid, converted from MWh per quarter hour to MW.',
-    load: { rows: lrows, resolution: 'PT15M', note: 'Total grid load (Netzlast), DE-LU.' },
+    note: `${ZONES[R].name}. Net generation fed into the grid, converted from MWh per quarter hour to MW.`,
+    load: { rows: lrows, resolution: 'PT15M', note: 'Total grid load (Netzlast).' },
   });
 }
 
@@ -278,12 +277,17 @@ async function ie({ since, until }, env, region) {
 const FINGRID = { 181: 'wind', 188: 'nuclear', 191: 'hydro', 201: 'thermal', 202: 'thermal', 205: 'other' };
 async function fi({ since, until }, env) {
   if (!env?.FINGRID_KEY) throw Object.assign(new Error('Fingrid API key not set yet'), { status: 503 });
-  const q = new URLSearchParams({ datasets: '181,188,191,193,201,202,205', startTime: iso(since), endTime: iso(until), format: 'json', oneRowPerTimePeriod: 'false', pageSize: '20000', locale: 'en' });
-  const d = await getJson(`https://data.fingrid.fi/api/data?${q}`, { headers: { 'x-api-key': env.FINGRID_KEY } });
   const rows = [], lrows = [];
-  for (const r of d.data || []) {
-    const ms = Date.parse(r.startTime);
-    if (r.datasetId === 193) lrows.push([ms, r.value]); else if (FINGRID[r.datasetId]) rows.push([ms, FINGRID[r.datasetId], r.value]);
+  // An answer holds at most 20,000 readings, which is just under six days; longer periods are read in parts, one after the other.
+  for (let a = since; a < until; a += 5 * 24 * HOUR) {
+    const b = Math.min(until, a + 5 * 24 * HOUR);
+    const q = new URLSearchParams({ datasets: '181,188,191,193,201,202,205', startTime: iso(a), endTime: iso(b), format: 'json', oneRowPerTimePeriod: 'false', pageSize: '20000', locale: 'en' });
+    const d = await getJson(`https://data.fingrid.fi/api/data?${q}`, { headers: { 'x-api-key': env.FINGRID_KEY } });
+    for (const r of d.data || []) {
+      const ms = Date.parse(r.startTime);
+      if (ms < a || ms >= b) continue;
+      if (r.datasetId === 193) lrows.push([ms, r.value]); else if (FINGRID[r.datasetId]) rows.push([ms, FINGRID[r.datasetId], r.value]);
+    }
   }
   return build(rows, {
     resolution: 'PT3M',
@@ -349,7 +353,9 @@ const US_BAS = {"AEC": "PowerSouth Energy Cooperative", "AECI": "Associated Elec
 
 // Every live zone.
 export const ZONES = {
-  'DE-LU': { country: 'DE', name: 'Germany and Luxembourg', fn: de },
+  DE: { country: 'DE', name: 'Germany', fn: de, arg: 'DE' },
+  LU: { country: 'LU', name: 'Luxembourg', fn: de, arg: 'LU' },
+  'DE-LU': { country: 'DE-LU', name: 'Germany and Luxembourg (bidding zone)', fn: de, arg: 'DE-LU' }, // one price zone; not part of any country total
   FR: { country: 'FR', name: 'France (mainland)', fn: fr },
   'GB-GBN': { country: 'GB', name: 'Great Britain', fn: gb },
   BE: { country: 'BE', name: 'Belgium', fn: be },
@@ -363,7 +369,7 @@ export const ZONES = {
 };
 // Countries whose operator publishes its own total; used instead of adding the zones up.
 const COUNTRY_TOTAL = { US: { fn: us, arg: 'US48' } };
-export const COUNTRY_NAMES = { DE: 'Germany', FR: 'France', GB: 'United Kingdom', BE: 'Belgium', DK: 'Denmark', IE: 'Ireland', FI: 'Finland', US: 'United States', AU: 'Australia' };
+export const COUNTRY_NAMES = { DE: 'Germany', LU: 'Luxembourg', FR: 'France', GB: 'United Kingdom', BE: 'Belgium', DK: 'Denmark', IE: 'Ireland', FI: 'Finland', US: 'United States', AU: 'Australia' };
 export const zonesOf = (country) => Object.keys(ZONES).filter((z) => ZONES[z].country === country);
 
 // The last 48 hours, or the given period: { from, to } in milliseconds.

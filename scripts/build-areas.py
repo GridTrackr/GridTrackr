@@ -11,7 +11,7 @@ eastern market. Coasts are generous on purpose, because the map draws its own wa
 import json
 import sys
 
-UNITS = {'France': ('FR', 'FR'), 'Belgium': ('BE', 'BE'), 'Ireland': ('IE', 'IE'), 'Germany': ('DE', 'DE-LU'), 'Luxembourg': ('DE', 'DE-LU'),
+UNITS = {'France': ('FR', 'FR'), 'Belgium': ('BE', 'BE'), 'Ireland': ('IE', 'IE'), 'Germany': ('DE', 'DE'), 'Luxembourg': ('LU', 'LU'), 'Finland': ('FI', 'FI'),
          'United States of America': ('US', 'US'), 'England': ('GB', 'GB-GBN'), 'Scotland': ('GB', 'GB-GBN'), 'Wales': ('GB', 'GB-GBN'),
          'Northern Ireland': ('GB', 'GB-NIR')}
 # Belgium's three regions are separate map units
