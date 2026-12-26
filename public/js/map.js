@@ -55,7 +55,7 @@ export async function makeMap(wrap, { names, target, pick, detail = true, info =
     if (once.has(key)) seam.push(line); else once.add(key);
   }
   style.sources.seam = { type: 'geojson', promoteId: 'zone', data: { type: 'Feature', properties: { zone: 'DE-LU' }, geometry: { type: 'MultiLineString', coordinates: seam } } };
-  const cover = (id, paint) => ({ id, type: 'line', source: 'seam', layout: { 'line-join': 'round' }, paint: { 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 8, 7, 16], ...paint } });
+  const cover = (id, paint) => ({ id, type: 'line', source: 'seam', layout: { 'line-join': 'round' }, paint: { 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 9, 5.1, 14, 7, 26], ...paint } });
   style.layers.splice(style.layers.findIndex((l) => l.id === 'boundary_2') + 1, 0, cover('seam-under', { 'line-color': '#f3f3f3', 'line-opacity': fade(0, 1) }),
     cover('seam', { 'line-color': ['to-color', ['feature-state', 'color'], '#cfd5d8'], 'line-opacity': when('hover', 0.78, when('dim', 0.3, 1)) }));
   const map = new maplibregl.Map({ container: wrap.querySelector('.canvas'), style, dragRotate: false, pitchWithRotate: false, minZoom: 1, maxZoom: 7, attributionControl: false, ...options });

@@ -1,6 +1,6 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, esc, small } from '/js/coverage.js';
-import { makeMap, zoomFor } from '/js/map.js?v=11';
+import { makeMap, zoomFor } from '/js/map.js?v=12';
 import { power, dominant, colorOf, FUELS } from '/js/power.js?v=2';
 import { makePeriod, bins, total, native, nameOf } from '/js/period.js?v=5';
 
@@ -180,42 +180,51 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     else L.g += `<polyline points="${pts(LT, L.y, (i) => LV[i]).join(' ')}" class="loadline"/>`;
   }
   const near = (ts, ms) => ts.reduce((b, t, j) => (Math.abs(t - ms) < Math.abs(ts[b] - ms) ? j : b), 0);
-  const head = (name, v, u, when) => `<div><span>${name}</span><b>${u.num(v)}<small>${u.name}</small></b></div><div class="when">${when}</div>`;
   // Says so when a total does not cover its whole period: it is still running, or the source has gaps.
   const cover = (s, from, to, res) => {
     const days = native(res) === 'd', full = (to - from) / 3600e3;
     if (s.hours > full * 0.985) return '';
-    if (to > Date.now()) return days ? `<br>So far, ${s.n} days` : '<br>So far';
-    return days ? `<br>${s.n} of ${Math.round(full / 24)} days` : `<br>${Math.floor((s.hours / full) * 100)}% of readings`;
+    if (to > Date.now()) return days ? ` · ${s.n} days so far` : ' · so far';
+    return days ? ` · ${s.n} of ${Math.round(full / 24)} days` : ` · ${Math.floor((s.hours / full) * 100)}% of readings`;
   };
-  const when = (b, i, res) => (long ? nameOf(KIND[b.step], new Date(b.t[i])) + cover(b.sums[i], b.t[i], b.end[i], res) : `${native(res) > mine.step ? `${RES[res]} data<br>` : ''}${fmtTime(b.t[i])}`); // name the source's step only when it is coarser than the one picked
-  box.innerHTML = `
-    ${d.stale ? `<div class="stale">The source isn't answering right now. Showing the last data received, fetched ${fmtTime(Date.parse(d.fetched))}.</div>` : ''}
-    <section><div class="now" id="ng"></div>${chart(HG, G.g, 'Generation by fuel, stacked')}</section>
-    ${L ? `<section><div class="now" id="nl"></div>${chart(HL, L.g, 'Load')}</section>` : ''}
-    <table class="grid mix"><thead><tr><th>Generation by fuel</th><th id="unit"></th><th>Share</th></tr></thead><tbody></tbody></table>`;
-  const put = (vals, load, whenG, whenL, energy) => {
-    const tot = stacked(vals).at(-1), u = energy ? scale(Math.max(tot, load || 0), true) : power1;
-    box.querySelector('#unit').textContent = u.name;
-    box.querySelector('#ng').innerHTML = head('Generation', tot, u, whenG);
-    if (L) box.querySelector('#nl').innerHTML = head('Load', load, u, whenL);
-    box.querySelector('.mix tbody').innerHTML = fuels.map((f, k) => [f, vals[k]]).reverse().filter(([, v]) => v != null)
-      .map(([f, v]) => `<tr><td><i style="background:${colorOf(f)}"></i>${esc(FUELS[f] || f)}</td><td>${u.num(v)}</td><td class="q">${tot ? Math.round((pos(v) / tot) * 100) : 0}%</td></tr>`).join('');
-  };
-  const at = (i, j) => put(G0.cols.map((c) => c[i]), LV[j], when(G0, i, d.resolution), L && when(L0, j, d.load.resolution), long);
+  const when = (b, i, res) => (long ? nameOf(KIND[b.step], new Date(b.t[i])) + cover(b.sums[i], b.t[i], b.end[i], res) : `${fmtTime(b.t[i])}${native(res) > mine.step ? ` · ${RES[res]} data` : ''}`); // name the source's step only when it is coarser than the one picked
   // At rest: the newest reading when live, otherwise the total of the whole period.
   const sumG = total(d.t, fuels.map((f) => d.series[f]), d.resolution), sumL = hasLoad ? total(d.load.t, [d.load.mw], d.load.resolution) : null;
+  const first = mine.kind === 'live' ? G0.cols.map((c) => c[n - 1]) : sumG.cols;
+  const order = fuels.map((f, k) => k).sort((a, b) => pos(first[b]) - pos(first[a])); // largest first; does not jump about while a finger moves over a chart
+  box.innerHTML = `
+    ${d.stale ? `<div class="stale">The source isn't answering right now. Showing the last data received, fetched ${fmtTime(Date.parse(d.fetched))}.</div>` : ''}
+    <section><div class="now" id="now"></div><div class="when" id="when"></div></section>
+    <table class="grid mix"><thead><tr><th colspan="2">Generation by fuel</th><th id="unit"></th><th>Share</th></tr></thead><tbody></tbody></table>
+    <section><div class="cap"><h2>Generation over time</h2><span id="rg"></span></div>${chart(HG, G.g, 'Generation by fuel, stacked')}</section>
+    ${L ? `<section><div class="cap"><h2>Load over time</h2><span id="rl"></span></div>${chart(HL, L.g, 'Load')}</section>` : ''}`;
+  const put = (vals, load, whenG, whenL, energy) => {
+    const tot = stacked(vals).at(-1), u = energy ? scale(Math.max(tot, load || 0), true) : power1, same = !L || whenG === whenL;
+    const figure = (name, v, when) => `<div><span>${name}</span><b>${u.num(v)}<small>${u.name}</small></b>${same ? '' : `<div class="when">${when}</div>`}</div>`;
+    box.querySelector('#now').innerHTML = figure('Generation', tot, whenG) + (L ? figure('Load', load, whenL) : '');
+    box.querySelector('#when').textContent = same ? whenG : '';
+    box.querySelector('#unit').textContent = u.name;
+    const most = Math.max(...vals.map(pos)) || 1;
+    box.querySelector('.mix tbody').innerHTML = order.filter((k) => vals[k] != null).map((k) => {
+      const v = vals[k], share = tot ? (pos(v) / tot) * 100 : 0;
+      return `<tr><td><i style="background:${colorOf(fuels[k])}"></i>${esc(FUELS[fuels[k]] || fuels[k])}</td><td class="len"><i style="width:${((pos(v) / most) * 100).toFixed(1)}%;background:${colorOf(fuels[k])}"></i></td><td>${u.num(v)}</td><td class="q">${share > 0 && share < 0.5 ? '&lt;1' : Math.round(share)}%</td></tr>`;
+    }).join('');
+  };
+  // What the finger or mouse points at is also written above the charts, as the figures at the top may be off the screen.
+  const say = (i, j) => { const w = (id, t) => { const el = box.querySelector(id); if (el) el.textContent = t; }, u = scale(top, long); w('#rg', i == null ? '' : `${when(G0, i, d.resolution)}: ${u.num(stack[i].at(-1))} ${u.name}`); w('#rl', j == null || !L ? '' : `${when(L0, j, d.load.resolution)}: ${u.num(LV[j])} ${u.name}`); };
+  const at = (i, j) => put(G0.cols.map((c) => c[i]), LV[j], when(G0, i, d.resolution), L && when(L0, j, d.load.resolution), long);
   if (sumL) { const got = total(keep.map((i) => d.load.t[i]), [], d.load.resolution); sumL.hours = got.hours; sumL.n = got.n; }
-  const name = (s, t, res) => `Total<br>${mine.name || `since ${new Date(t[0]).getFullYear()}`}${cover(s, mine.from ?? t[0], mine.to ?? t.at(-1) + (native(res) === 'd' ? 24 : 0) * 3600e3, res)}`;
+  const name = (s, t, res) => `Total ${mine.name ? `for ${mine.name}` : `since ${new Date(t[0]).getFullYear()}`}${cover(s, mine.from ?? t[0], mine.to ?? t.at(-1) + (native(res) === 'd' ? 24 : 0) * 3600e3, res)}`;
   const charts = [...box.querySelectorAll('.chart')], curs = charts.map((c) => c.querySelector('.cursor'));
   const line = (px) => curs.forEach((c) => { c.setAttribute('x1', px); c.setAttribute('x2', px); });
-  const rest = () => { line(-10); if (mine.kind === 'live') at(n - 1, LV.length - 1); else put(sumG.cols, sumL?.cols[0], name(sumG, d.t, d.resolution), sumL && name(sumL, d.load.t, d.load.resolution), true); };
+  const rest = () => { line(-10); say(); if (mine.kind === 'live') at(n - 1, LV.length - 1); else put(sumG.cols, sumL?.cols[0], name(sumG, d.t, d.resolution), sumL && name(sumL, d.load.t, d.load.resolution), true); };
   rest();
   charts.forEach((ch) => { // pointing at either chart reads both at the same moment
     const read = (e) => {
       const px = new DOMPoint(e.clientX, e.clientY).matrixTransform(ch.getScreenCTM().inverse()).x;
       const i = near(T, t0 + ((px - P.l) / (W - P.l - P.r)) * (t1 - t0));
-      line(x(T[i])); at(i, near(LT, T[i]));
+      const j = L ? near(LT, T[i]) : null;
+      line(x(T[i])); at(i, j); say(i, j);
     };
     ch.addEventListener('pointermove', read);
     ch.addEventListener('pointerdown', read);

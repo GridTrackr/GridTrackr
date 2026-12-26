@@ -88,8 +88,11 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .grid td { border-top: 1px solid var(--line); padding: 9px 0 9px 12px; text-align: right; white-space: nowrap; }
 .grid th:first-child, .grid td:first-child { text-align: left; padding-left: 0; white-space: normal; }
 .grid .q { color: var(--dim); }
-.mix td { padding-top: 5px; padding-bottom: 5px; }
-.mix i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; margin-right: 10px; }
+.mix td { padding-top: 6px; padding-bottom: 6px; }
+.mix td:first-child { white-space: nowrap; }
+.mix .len { width: 40%; }
+.mix .len i { display: block; height: 10px; min-width: 2px; margin: 0; }
+.mix td:first-child i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; margin-right: 10px; }
 
 /* switches */
 .seg { display: flex; border: 1px solid var(--line-2); border-radius: 6px; overflow: hidden; }
@@ -109,11 +112,14 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 /* live charts */
 .live { display: flex; flex-direction: column; gap: 28px; min-height: 420px; transition: opacity .15s; }
 .live.busy { opacity: .45; }
-.now { display: flex; justify-content: space-between; align-items: end; margin-bottom: 8px; }
+.now { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .now span { display: block; font-weight: 500; }
 .now b { font-size: 28px; line-height: 1.2; font-weight: 600; letter-spacing: -0.03em; }
 .now b small { font-size: 14px; font-weight: 400; letter-spacing: 0; color: var(--muted); margin-left: 4px; }
-.when { font-size: 12px; color: var(--dim); text-align: right; padding-bottom: 3px; }
+.when { font-size: 12px; color: var(--dim); margin-top: 2px; }
+.cap { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.cap h2 { font-size: 14px; font-weight: 500; margin: 0; white-space: nowrap; }
+.cap span { text-align: right; }
 .wait { height: 200px; display: grid; place-items: center; text-align: center; padding: 0 24px; color: var(--dim); border: 1px solid var(--line); border-radius: 6px; font-size: 13px; }
 .chart { width: 100%; display: block; touch-action: pan-y; cursor: crosshair; }
 .chart .gl { stroke: var(--line); }
@@ -157,7 +163,7 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
   .world::after { background: linear-gradient(#fff, rgba(255, 255, 255, 0) 12%); }
   .gridlines { mask-image: linear-gradient(#000 calc(100% - max(420px, 60dvh) - 90px), transparent calc(100% - max(420px, 60dvh))); }
   .open .stage { height: auto; overflow: visible; }
-  .open .stage .map { position: relative; height: 38dvh; }
+  .open .stage .map { position: relative; height: 30dvh; }
 
   .dock { left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); width: auto; max-width: none; }
   .dock .kind { flex: 1 0 100%; }
