@@ -160,19 +160,20 @@ async function be({ since, until }) {
 }
 
 /* ---------------- Denmark: Energinet Energi Data Service, 5 min ---------------- */
-// One request returns both price areas; it is shared by DK1 and DK2 for a few minutes so Energinet sees half the traffic.
-const dkShared = { at: 0, key: '', p: null };
-function dkFetch({ since, until }) {
-  const key = `${since}-${until}`;
-  if (dkShared.p && dkShared.key === key && Date.now() - dkShared.at < 4 * 60e3) return dkShared.p;
-  const q = new URLSearchParams({ start: iso(since).slice(0, 16), end: iso(until).slice(0, 16), timezone: 'UTC', limit: '0', sort: 'Minutes5UTC asc',
+// One request returns both price areas. The zones of one visitor's request share the download while it runs (span is that request's own object);
+// other requests only ever get a finished answer, because Cloudflare cuts off work that belongs to someone else's request.
+const running = new WeakMap(), dkDone = { at: 0, key: '', d: null };
+function dkFetch(span) {
+  const key = `${span.since}-${span.until}`;
+  if (dkDone.key === key && Date.now() - dkDone.at < 4 * 60e3) return dkDone.d;
+  if (running.has(span)) return running.get(span);
+  const q = new URLSearchParams({ start: iso(span.since).slice(0, 16), end: iso(span.until).slice(0, 16), timezone: 'UTC', limit: '0', sort: 'Minutes5UTC asc',
     columns: 'Minutes5UTC,PriceArea,ProductionLt100MW,ProductionGe100MW,OffshoreWindPower,OnshoreWindPower,SolarPower,ExchangeGreatBelt,ExchangeGermany,ExchangeNetherlands,ExchangeGreatBritain,ExchangeNorway,ExchangeSweden,BornholmSE4' });
   // Energinet limits requests per address, and Cloudflare's addresses are shared: when refused, wait as long as it asks (up to 30 s).
   const ask = (tries) => getJson(`https://api.energidataservice.dk/dataset/ElectricityProdex5MinRealtime?${q}`)
     .catch(async (e) => { if (!tries || !/429/.test(e.message)) throw e; await new Promise((ok) => setTimeout(ok, Math.min(30, e.wait + 1 || 3) * 1000)); return ask(tries - 1); });
-  const p = ask(2);
-  Object.assign(dkShared, { at: Date.now(), key, p });
-  p.catch(() => { if (dkShared.p === p) dkShared.p = null; });
+  const p = ask(2).then((d) => { Object.assign(dkDone, { at: Date.now(), key, d }); return d; });
+  running.set(span, p);
   return p;
 }
 async function dk(span, env, area) {
@@ -274,10 +275,10 @@ async function fi({ since, until }, env) {
 // The local preview has no store, so it collects the last 6 hours straight from NEMWEB.
 const auShared = { at: 0, p: null, state: null };
 function auState(env) {
+  if (env?.GT) return env.GT.get('au:nem', 'json'); // never shared between requests, see dkFetch
   if (auShared.p && Date.now() - auShared.at < 60e3) return auShared.p;
   let p;
-  if (env?.GT) p = env.GT.get('au:nem', 'json');
-  else if (globalThis.GT_DEV_PROXY) p = auCollect(auShared.state, getRaw, auShared.state ? 4 : 72).then(({ state }) => (auShared.state = state));
+  if (globalThis.GT_DEV_PROXY) p = auCollect(auShared.state, getRaw, auShared.state ? 4 : 72).then(({ state }) => (auShared.state = state));
   else return Promise.reject(Object.assign(new Error('Australian data store not set up yet'), { status: 503 }));
   Object.assign(auShared, { at: Date.now(), p });
   p.catch(() => { if (auShared.p === p) auShared.p = null; });
@@ -356,10 +357,10 @@ function trim(out, { since, until }, period) {
   return { ...out, t: g.map((i) => out.t[i]), series: Object.fromEntries(Object.entries(out.series).map(([f, v]) => [f, g.map((i) => v[i])])),
     load: out.load && { ...out.load, t: l.map((i) => out.load.t[i]), mw: l.map((i) => out.load.mw[i]) } };
 }
-export async function getPower(zone, env, period) {
+export async function getPower(zone, env, period, span = spanOf(period)) {
   const z = ZONES[zone];
   if (!z) throw Object.assign(new Error('No live power data for this zone yet'), { status: 404 });
-  const span = spanOf(period), out = trim(await z.fn(span, env, z.arg), span, period);
+  const out = trim(await z.fn(span, env, z.arg), span, period);
   return { zone, country: z.country, name: z.name, ...out, fuels: Object.fromEntries(Object.keys(out.series).map((f) => [f, FUELS[f]])), fetched: iso(Date.now()) };
 }
 
@@ -401,7 +402,7 @@ export async function getCountry(country, env, period) {
     return { zone: null, country, name: COUNTRY_NAMES[country] || country, aggregated: true, zones: zs, ...out,
       fuels: Object.fromEntries(Object.keys(out.series).map((f) => [f, FUELS[f]])), fetched: iso(Date.now()) };
   }
-  const parts = await Promise.all(zs.map((z) => getPower(z, env, period)));
+  const span = spanOf(period), parts = await Promise.all(zs.map((z) => getPower(z, env, period, span)));
   const res = coarsest(parts.map((p) => p.resolution));
   const { T, series } = sumZones(parts, res);
   let load = null;
