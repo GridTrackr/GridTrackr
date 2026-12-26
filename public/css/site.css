@@ -44,12 +44,14 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 
 /* map, on both pages */
 .canvas { position: absolute !important; inset: 0; font: inherit; }
+.ball { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); border-radius: 50%; pointer-events: none; background: radial-gradient(circle at 33% 30%, #fff 8%, #fbfcfc 62%, #eceff1); box-shadow: 0 0 0 1px #d9dddf, 0 24px 70px rgba(20, 40, 50, .13); }
+.ball.rim { background: radial-gradient(closest-side, transparent 68%, rgba(255, 255, 255, .6)); box-shadow: none; z-index: 1; }
 .nomap::after { content: "The map could not load. Try again in a moment."; position: absolute; inset: 0; display: grid; place-items: center; color: var(--dim); }
 .maplibregl-ctrl-attrib { font: 11px var(--sans); }
 
 /* map page */
 .stage { position: relative; height: calc(100dvh - 56px); overflow: hidden; }
-.stage .map { position: absolute; inset: 0; }
+.stage .map { position: absolute; inset: 0; overflow: hidden; }
 
 /* the bar at the bottom: period, date, time step */
 .dock { position: absolute; bottom: 40px; left: 12px; right: 12px; width: fit-content; margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 8px; background: var(--bg); border: 1px solid var(--line-2); border-radius: 10px; box-shadow: 0 4px 20px rgba(0, 0, 0, .08); z-index: 4; }

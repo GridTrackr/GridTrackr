@@ -1,6 +1,6 @@
 // Landing page: the grid, the globe (the same one as on the map page) and the list of places. Picking a place opens it on the map page.
 import { countries, zonesOf, esc } from '/js/coverage.js';
-import { makeMap, globeZoom } from '/js/map.js?v=4';
+import { makeMap, globeZoom } from '/js/map.js?v=5';
 import { power, dominant } from '/js/power.js?v=2';
 import { makeGrid } from '/js/grid.js?v=2';
 
@@ -14,7 +14,7 @@ const wrap = document.getElementById('globe');
 const radius = () => Math.min(wrap.clientWidth, wrap.clientHeight) * 0.45;
 const at = (lng, lat) => ({ center: [lng, lat], zoom: globeZoom(radius(), lat, wrap.clientHeight) }); // the same size on screen at every latitude
 makeMap(wrap, {
-  names: true, ...at(8, 44), minZoom: -2, attributionControl: { compact: true }, scrollZoom: false, doubleClickZoom: false, touchZoomRotate: false, dragPan: false, // spin() turns it; the page itself must keep scrolling
+  names: true, detail: false, ...at(8, 44), minZoom: -2, attributionControl: { compact: true }, scrollZoom: false, doubleClickZoom: false, touchZoomRotate: false, dragPan: false, // spin() turns it; the page itself must keep scrolling
   target: ({ country }) => ({ country }), pick: ({ country }) => { location.href = `/map#${country}`; },
 }).then(({ map, paint }) => {
   wrap.classList.add('ready');

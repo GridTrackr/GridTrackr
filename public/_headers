@@ -2,6 +2,8 @@
   Cache-Control: public, max-age=600
 /data/history/*
   Cache-Control: public, max-age=3600
+/data/globe.json
+  Cache-Control: public, max-age=86400
 /data/areas.json
   Cache-Control: public, max-age=86400
 /vendor/*

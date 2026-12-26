@@ -1,6 +1,6 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, esc, small } from '/js/coverage.js';
-import { makeMap } from '/js/map.js?v=4';
+import { makeMap, globeZoom } from '/js/map.js?v=5';
 import { power, dominant, colorOf, FUELS } from '/js/power.js?v=2';
 import { makePeriod, bins, native, nameOf } from '/js/period.js?v=2';
 
@@ -9,7 +9,8 @@ let selected = null; // country id
 let zone = null; // what the charts show: a zone id, or the country id for a country total
 let split = false; // the open country is shown as its zones, each on its own
 let view = null; // the map, once it has loaded
-const HOME = { center: [6, 49], zoom: small() ? 2.2 : 3.1 };
+const stage = document.getElementById('map');
+const home = () => ({ center: [8, 44], zoom: globeZoom(Math.min(stage.clientWidth, stage.clientHeight) * 0.46, 44, stage.clientHeight) }); // the whole globe, as on the front page
 const mark = () => { view?.mark(selected && { country: selected, ...(split && zone !== selected && { zone }) }); view?.split(split ? selected : null); };
 const frame = (ms) => view?.frame(selected, small() ? 32 : { top: 70, bottom: 130, right: 70, left: 490 }, ms); // clear of the panel
 
@@ -48,7 +49,7 @@ function select(id, z) {
   document.body.classList.toggle('open', Boolean(selected));
   view?.map.resize();
   if (selected) { detail(selected, z); frame(); }
-  else { zone = null; panel.innerHTML = ''; mark(); colour(); view?.map.flyTo({ ...HOME, duration: 900 }); }
+  else { zone = null; panel.innerHTML = ''; mark(); colour(); view?.map.flyTo({ ...home(), duration: 900 }); }
   history.replaceState(null, '', selected ? `#${z || selected}` : location.pathname);
   panel.scrollTop = 0;
 }
@@ -210,7 +211,7 @@ window.addEventListener('hashchange', fromHash);
 if (location.hash) fromHash();
 const wrap = document.getElementById('map');
 makeMap(wrap, {
-  names: true, ...HOME, attributionControl: { compact: small() },
+  names: true, ...home(), attributionControl: { compact: small() },
   // A click opens the country; with the zones switched on, each of them can be clicked.
   target: ({ country, zone: z }) => (split && selected === country && zonesOf(country).length > 1 && zonesOf(country).includes(z) ? { country, zone: z } : { country }),
   pick: (t) => { if (t.zone) openZone(t.zone); else select(t.country); },
