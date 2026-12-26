@@ -20,7 +20,7 @@ EXTRA = {
     'JLA02': ['VIC1', 'gas'], 'JLA03': ['VIC1', 'gas'], 'JLA04': ['VIC1', 'gas'], 'JLB02': ['VIC1', 'gas'], 'JLB03': ['VIC1', 'gas'],
     'QPS2': ['SA1', 'gas'], 'QPS4': ['SA1', 'gas'], 'ERGT01': ['NSW1', 'oil'],
     'KAREEYA3': ['QLD1', 'hydro'], 'KAREEYA4': ['QLD1', 'hydro'], 'RUBICON': ['VIC1', 'hydro'], 'ROWALLAN': ['TAS1', 'hydro'],
-    'TULLYSM1': ['QLD1', 'biomass'], 'KIDSPHL1': ['QLD1', 'pumped_storage'], 'KIDSPHL2': ['QLD1', 'pumped_storage'],
+    'TULLYSM1': ['QLD1', 'biomass'], 'WKIEWA2': ['VIC1', 'hydro'], 'KIDSPHL1': ['QLD1', 'pumped_storage'], 'KIDSPHL2': ['QLD1', 'pumped_storage'],
 }
 
 

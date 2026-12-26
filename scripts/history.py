@@ -10,13 +10,17 @@ Standard library only. Fuel names and definitions match src/sources.js.
 import collections
 import concurrent.futures
 import datetime as dt
+import io
 import json
+import os
 import pathlib
+import re
 import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 import zoneinfo
 
 OUT = pathlib.Path(__file__).resolve().parent.parent / 'public/data/history'
@@ -273,6 +277,117 @@ def br(a, b):
     return {z: m.days(1, 'Etc/GMT+3') for z, m in sums.items()}
 
 
+
+NEM = ('NSW1', 'QLD1', 'VIC1', 'SA1', 'TAS1')
+NEMWEB = 'https://nemweb.com.au'
+# Units that have closed or been renumbered since, so they are not in src/aemo-duids.js any more: Liddell, Torrens Island and others,
+# and batteries that used to have one unit for discharging (G) and one for charging (L).
+OLD = {**{f'LD0{i}': ('NSW1', 'coal', 1) for i in range(1, 5)}, **{u: ('SA1', 'gas', 1) for u in ('TORRA1', 'TORRA2', 'TORRA3', 'TORRA4', 'TORRB1', 'SATGS1', 'SATGN1')},
+       'WKIEWA2': ('VIC1', 'hydro', 1), 'HVGTS': ('NSW1', 'oil', 1), 'MACKAYGT': ('QLD1', 'oil', 1), 'DALNTH01': ('SA1', 'storage', 1), 'BBATTERY': ('QLD1', 'storage', 1), 'BBATRYL1': ('QLD1', 'storage', -1),
+       **{u: (r, 'storage', -1 if u.rstrip('12').endswith('L') else 1) for r, v in {
+           'SA1': 'HPRG1 HPRL1 DALNTHL1 LBBG1 LBBL1 TIBG1 TIBL1 ADPBA1G ADPBA1L', 'VIC1': 'VBBG1 VBBL1 GANNBG1 GANNBL1 BALBG1 BALBL1 BULBESG1 BULBESL1 HBESSG1 HBESSL1 PIBESSG1 PIBESSL1',
+           'QLD1': 'WANDBG1 WANDBL1 CHBESSG1 CHBESSL1', 'NSW1': 'WALGRVG1 WALGRVL1 QBYNBG1 QBYNBL1 RIVNBG2 RIVNBL2 RESS1G RESS1L DPNTBG1 DPNTBL1 BHBG1 BHBL1 CAPBES1G CAPBES1L'}.items() for u in v.split()}}
+UNKNOWN = collections.Counter()  # plant units that are not in src/aemo-duids.js, with the sum of their readings
+
+
+def au_file(url):
+    """The lines of every CSV in a NEMWEB zip; the daily ones hold a zip per five minutes."""
+    for k in range(4):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'GridTrackr/0.1 (+https://gridtrackr.com)'}), timeout=180) as r:
+                raw = r.read()
+            break
+        except urllib.error.HTTPError as e:
+            if e.code == 404 or k == 3:
+                raise
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            if k == 3:
+                raise
+        time.sleep(5 * (k + 1))
+
+    def lines(data):
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            for n in z.namelist():
+                if n.lower().endswith('.zip'):
+                    yield from lines(z.read(n))
+                else:
+                    with z.open(n) as f:
+                        yield from io.TextIOWrapper(f, encoding='utf-8', errors='replace')
+    return lines(raw)
+
+
+def au_sums(scada, regions):
+    """Sums and counts per (region, day, fuel), from one month or one day. Runs in a process of its own."""
+    units = json.loads(re.search(r'DUIDS = (\{.*\})', (OUT.parents[2] / 'src/aemo-duids.js').read_text(encoding='utf-8'), re.S).group(1))
+    s, times, unknown, dates = collections.defaultdict(float), collections.defaultdict(set), collections.Counter(), {}
+
+    def day(t):  # market time (UTC+10); a reading is stamped with the end of its five minutes
+        if t not in dates:
+            dates[t] = (dt.datetime.strptime(t, '%Y/%m/%d %H:%M:%S') - dt.timedelta(minutes=5)).date()
+        return dates[t]
+    head = None
+    for line in au_file(scada):
+        c = line.rstrip().split(',')
+        if c[0] == 'I':
+            head = c.index('SETTLEMENTDATE'), c.index('DUID'), c.index('SCADAVALUE')
+        elif c[0] == 'D' and c[2] == 'UNIT_SCADA' and c[head[2]]:
+            d, mw = day(c[head[0]].strip('"')), float(c[head[2]])
+            times[d, 'g'].add(c[head[0]])
+            name = c[head[1]].strip('"')
+            u = (*units[name], 1) if name in units else OLD.get(name)
+            if u:
+                s[u[0], d, u[1]] += mw * u[2]
+            else:
+                unknown[c[head[1]]] += mw
+    head = None
+    for line in au_file(regions):
+        c = line.rstrip().split(',')
+        if c[0] == 'I' and c[2] == 'REGIONSUM':
+            head = [c.index(k) for k in ('SETTLEMENTDATE', 'REGIONID', 'INTERVENTION', 'TOTALDEMAND')]
+        elif c[0] == 'D' and c[2] == 'REGIONSUM' and float(c[head[2]]) == 0:
+            d = day(c[head[0]].strip('"'))
+            times[d, 'l'].add(c[head[0]])
+            s[c[head[1]].strip('"'), d, 'load'] += float(c[head[3]])
+    return dict(s), {k: len(v) for k, v in times.items()}, unknown
+
+
+def au(a, b):
+    """AEMO's monthly archive, and its daily one for the months that are not in there yet. Days are in market time (UTC+10)."""
+    have = set(load('AU-NSW1')) if (b - a).days < 60 else set()  # the daily run reads only what is new
+    jobs, m = [], a.replace(day=1)
+    while m <= b:
+        nxt = (m + 32 * DAY).replace(day=1)
+        days = [d for d in (m + i * DAY for i in range((nxt - m).days)) if a <= d <= b and d not in have]
+        if days and (TODAY - nxt).days >= 20:  # published around the middle of the next month
+            base = f'{NEMWEB}/Data_Archive/Wholesale_Electricity/MMSDM/{m:%Y}/MMSDM_{m:%Y_%m}/MMSDM_Historical_Data_SQLLoader/DATA/'
+            name = (lambda t: f'PUBLIC_ARCHIVE%23{t}%23FILE01%23{m:%Y%m}010000.zip') if m >= dt.date(2024, 8, 1) else (lambda t: f'PUBLIC_DVD_{t}_{m:%Y%m}010000.zip')
+            jobs.append((base + name('DISPATCH_UNIT_SCADA'), base + name('DISPATCHREGIONSUM')))
+        else:
+            jobs += [(f'{NEMWEB}/Reports/Archive/Dispatch_SCADA/PUBLIC_DISPATCHSCADA_{d:%Y%m%d}.zip', f'{NEMWEB}/Reports/Archive/DispatchIS_Reports/PUBLIC_DISPATCHIS_{d:%Y%m%d}.zip') for d in days]
+        m = nxt
+    total, count = collections.defaultdict(float), collections.Counter()
+    with concurrent.futures.ProcessPoolExecutor(min(6, os.cpu_count() or 2)) as ex:
+        runs = [(j, ex.submit(au_sums, *j)) for j in jobs]
+        for (url, _), r in runs:
+            try:
+                s, n, unknown = r.result()
+            except urllib.error.HTTPError as e:
+                if e.code != 404:
+                    raise
+                print('not published yet:', url.rsplit('/', 1)[1])
+                continue
+            for k, v in s.items():
+                total[k] += v
+            count.update(n)
+            UNKNOWN.update(unknown)
+    out = {f'AU-{r}': collections.defaultdict(dict) for r in NEM}
+    for (r, d, f), v in total.items():
+        n = count[d, 'l' if f == 'load' else 'g']
+        if a <= d <= b and n >= 260 and f'AU-{r}' in out:  # of 288
+            out[f'AU-{r}'][d][f] = v / n
+    return out
+
+
 US = {'CAL': 'America/Los_Angeles', 'CAR': 'America/New_York', 'CENT': 'America/Chicago', 'FLA': 'America/New_York', 'MIDA': 'America/New_York', 'MIDW': 'America/Chicago', 'NE': 'America/New_York', 'NY': 'America/New_York', 'NW': 'America/Los_Angeles', 'SE': 'America/Chicago', 'SW': 'America/Phoenix', 'TEN': 'America/Chicago', 'TEX': 'America/Chicago'}
 
 
@@ -305,9 +420,9 @@ def us_regions(a, b):
 SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), dt.date(2018, 1, 1)), 'FR': (fr, dt.date(2018, 1, 1)), 'BE': (be, dt.date(2020, 1, 1)),
            'GB': (gb, dt.date(2018, 1, 1)), 'DK': (dk, dt.date(2018, 1, 1)), 'IE': (ie, dt.date(2023, 1, 1)),
            'FI': (own('zone=FI', 'FI', 'Europe/Helsinki', 20, 5, 7), dt.date(2018, 1, 1)), 'US': (own('country=US', 'US', 'America/New_York', 1, 8, 0), dt.date(2019, 1, 1)),
-           'US-REGIONS': (us_regions, dt.date(2019, 1, 1)), 'BR': (br, dt.date(2018, 1, 1)),
+           'US-REGIONS': (us_regions, dt.date(2019, 1, 1)), 'BR': (br, dt.date(2018, 1, 1)), 'AU': (au, dt.date(2018, 1, 1)),
            'TW': (own('zone=TW', 'TW', 'Asia/Taipei', 6, 8, 0), dt.date(2026, 12, 27))}  # Taiwan only from the day we began to store it
-FILES = {'DE': 'DE', 'LU': 'LU', 'FI': 'FI', 'US': 'US', 'US-REGIONS': 'US-TEX', 'BR': 'BR', 'TW': 'TW', 'FR': 'FR', 'BE': 'BE', 'GB': 'GB-GBN', 'DK': 'DK1', 'IE': 'IE'}
+FILES = {'DE': 'DE', 'LU': 'LU', 'FI': 'FI', 'US': 'US', 'US-REGIONS': 'US-TEX', 'BR': 'BR', 'AU': 'AU-NSW1', 'TW': 'TW', 'FR': 'FR', 'BE': 'BE', 'GB': 'GB-GBN', 'DK': 'DK1', 'IE': 'IE'}
 
 
 def load(zone):

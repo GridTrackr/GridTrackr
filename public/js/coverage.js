@@ -4,6 +4,6 @@ export const cov = await get('/data/coverage.json', { cache: 'no-cache' });
 export const countries = cov.countries;
 export const zonesOf = (id) => countries[id]?.zones || [];
 // What a zone is called on the page: by its market code (DK1, DK2), or by name where codes say little.
-export const zoneName = (k) => ({ 'GB-GBN': 'GB', 'GB-NIR': 'NI' }[k] || (/^(US|BR|NZ)-/.test(k) ? cov.zones[k].name : k.replace(/^AU-/, '')));
+export const zoneName = (k) => ({ 'GB-GBN': 'GB', 'GB-NIR': 'NI' }[k] || (/^(US|BR|NZ)-/.test(k) ? cov.zones[k].name : k.replace(/^AU-(.+)1$/, '$1')));
 export const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 export const small = () => innerWidth <= 860;
