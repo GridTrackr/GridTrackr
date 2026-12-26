@@ -16,8 +16,8 @@ const landDots = ({ cols, rows }) => rows.flatMap(([y, ...runs]) => {
 // The zoom at which so many degrees fit across a width in pixels.
 export const zoomFor = (degrees, width) => Math.log2((width * 360) / degrees / 512);
 
-// target(feature) says what the pointer is on: { country } or { country, zone }. pick(target) is called on a click.
-export async function makeMap(wrap, { names, target, pick, detail = true, ...options }) {
+// target(feature) says what the pointer is on: { country } or { country, zone }. pick(target) is called on a click, with null beside every country.
+export async function makeMap(wrap, { names, target, pick, detail = true, info = 'bottom-right', ...options }) {
   // It opens dotted; the detailed map comes in when zooming closer than that.
   const whole = detail ? options.zoom + 0.3 : 20, close = whole + 0.7;
   const fade = (far, near) => ['interpolate', ['linear'], ['zoom'], whole, far, close, near];
@@ -30,8 +30,10 @@ export async function makeMap(wrap, { names, target, pick, detail = true, ...opt
   for (const l of style.layers) l.paint = { ...l.paint, ...(near[l.id] || (l.type === 'fill' && { 'fill-opacity': fade(0, 1) })) };
   // Country names in English; white where the country is filled in. Whole zoom numbers, because MapLibre only works out mixed styles at those.
   const lit = ['match', ['get', 'iso_a2'], Object.keys(cov.countries).filter((id) => !cov.countries[id].soon), true, false];
+  // Germany and Luxembourg are one price zone with one set of figures: one name, and no border between them.
   for (const l of style.layers) if (NAMES.test(l.id)) {
-    l.layout = { ...l.layout, 'text-field': ['coalesce', ['get', 'name_en'], ['get', 'name']], 'text-font': ['Noto Sans Regular'] };
+    l.filter = ['all', l.filter, ['!=', ['get', 'iso_a2'], 'LU']];
+    l.layout = { ...l.layout, 'text-field': ['match', ['get', 'iso_a2'], 'DE', 'Germany and Luxembourg', ['coalesce', ['get', 'name_en'], ['get', 'name']]], 'text-font': ['Noto Sans Regular'] };
     l.paint = { 'text-color': ['case', lit, '#ffffff', '#6b6b6b'], 'text-halo-color': ['case', lit, 'rgba(10,10,10,0.55)', '#f3f3f3'], 'text-halo-width': 1, 'text-opacity': ['interpolate', ['linear'], ['zoom'], Math.ceil(whole), ['case', lit, 1, 0], Math.ceil(whole) + 1, 1] };
   }
   style.sources.dots = { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'MultiPoint', coordinates: landDots(dots) } } };
@@ -46,10 +48,22 @@ export async function makeMap(wrap, { names, target, pick, detail = true, ...opt
   // White borders around the zones of a country that is split up, filled in by split().
   style.sources.splits = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
   style.layers.splice(style.layers.findIndex((l) => l.id === 'water'), 0, { id: 'splits', type: 'line', source: 'splits', paint: { 'line-color': '#ffffff', 'line-width': 2.5 } });
-  const map = new maplibregl.Map({ container: wrap.querySelector('.canvas'), style, dragRotate: false, pitchWithRotate: false, minZoom: 1, maxZoom: 7, ...options });
+  // The basemap's borders do not always say whose they are, so the one between Germany and Luxembourg is painted over.
+  const both = areas.find((a) => a.properties.zone === 'DE-LU'), once = new Set(), seam = [];
+  for (const poly of both.geometry.coordinates) for (const ring of poly) for (let i = 1; i < ring.length; i++) {
+    const line = [ring[i - 1], ring[i]], key = line.map(String).sort().join(' ');
+    if (once.has(key)) seam.push(line); else once.add(key);
+  }
+  style.sources.seam = { type: 'geojson', promoteId: 'zone', data: { type: 'Feature', properties: { zone: 'DE-LU' }, geometry: { type: 'MultiLineString', coordinates: seam } } };
+  const cover = (id, paint) => ({ id, type: 'line', source: 'seam', layout: { 'line-join': 'round' }, paint: { 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 8, 7, 16], ...paint } });
+  style.layers.splice(style.layers.findIndex((l) => l.id === 'boundary_2') + 1, 0, cover('seam-under', { 'line-color': '#f3f3f3', 'line-opacity': fade(0, 1) }),
+    cover('seam', { 'line-color': ['to-color', ['feature-state', 'color'], '#cfd5d8'], 'line-opacity': when('hover', 0.78, when('dim', 0.3, 1)) }));
+  const map = new maplibregl.Map({ container: wrap.querySelector('.canvas'), style, dragRotate: false, pitchWithRotate: false, minZoom: 1, maxZoom: 7, attributionControl: false, ...options });
+  map.addControl(new maplibregl.AttributionControl({ compact: true }), info); // who made the map, behind a small button
+  wrap.querySelector('.maplibregl-ctrl-attrib').classList.add('maplibregl-compact'); // closed from the start: MapLibre only opens it while adding this class itself
   map.touchZoomRotate.disableRotation();
   let hovered = [], shown = null;
-  const setState = (ids, state) => ids.forEach((id) => map.setFeatureState({ source: 'areas', id }, state));
+  const setState = (ids, state) => ids.forEach((id) => { map.setFeatureState({ source: 'areas', id }, state); if (id === 'DE-LU') map.setFeatureState({ source: 'seam', id }, state); });
   const shapes = (t) => areas.filter((a) => (t.zone ? a.properties.zone === t.zone : a.properties.country === t.country)).map((a) => a.properties.zone);
   const hover = (e) => {
     const t = e && target(e.features[0].properties), ids = t ? shapes(t) : [];
@@ -58,7 +72,7 @@ export async function makeMap(wrap, { names, target, pick, detail = true, ...opt
   };
   map.on('mousemove', 'areas', hover);
   map.on('mouseleave', 'areas', () => hover(null));
-  map.on('click', 'areas', (e) => pick(target(e.features[0].properties)));
+  map.on('click', (e) => { const [f] = map.queryRenderedFeatures(e.point, { layers: ['areas'] }); pick(f ? target(f.properties) : null); });
   await new Promise((ok) => map.once('style.load', ok)); // colours need not wait for the basemap's tiles
   return {
     map,

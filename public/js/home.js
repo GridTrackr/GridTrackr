@@ -1,6 +1,6 @@
 // Landing page: the grid, the map (the same one as on the map page) and the list of places. Picking a place opens it on the map page.
 import { countries, zonesOf, esc } from '/js/coverage.js';
-import { makeMap, zoomFor } from '/js/map.js?v=6';
+import { makeMap, zoomFor } from '/js/map.js?v=11';
 import { power, dominant } from '/js/power.js?v=2';
 import { makeGrid } from '/js/grid.js?v=3';
 
@@ -16,8 +16,8 @@ const zoom = () => zoomFor(wrap.clientWidth < 860 ? 62 : 125, wrap.clientWidth);
 const start = () => ({ center: wrap.clientWidth < 860 ? [9, 50] : [-13, 47], zoom: zoom() });
 let moved = false;
 makeMap(wrap, {
-  names: true, detail: false, ...start(), attributionControl: { compact: false }, scrollZoom: false, doubleClickZoom: false, touchZoomRotate: false, dragPan: false, // drag() moves it; the page itself must keep scrolling
-  target: ({ country }) => ({ country }), pick: ({ country }) => { location.href = `/map#${country}`; },
+  names: true, detail: false, ...start(), scrollZoom: false, doubleClickZoom: false, touchZoomRotate: false, dragPan: false, // drag() moves it; the page itself must keep scrolling
+  target: ({ country }) => ({ country }), pick: (t) => { if (t) location.href = `/map#${t.country}`; },
 }).then(({ map, paint }) => {
   wrap.classList.add('ready');
   drag(map);

@@ -29,7 +29,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 
 /* landing: the map fills the first screen, with the pitch on top */
 .hero { position: relative; height: calc(100dvh - 56px); min-height: 560px; max-height: 920px; overflow: hidden; border-bottom: 1px solid var(--line); }
-.gridlines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; mask-image: linear-gradient(#000 60%, transparent); }
+.gridlines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; mask-image: linear-gradient(90deg, #000 20%, transparent 40%); } /* behind the text only, never on the map */
 .pitch { position: relative; z-index: 1; height: 100%; max-width: 1200px; margin: 0 auto; padding: 0 24px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; pointer-events: none; }
 .pitch > * { pointer-events: auto; }
 .pitch h1 { font-size: clamp(40px, 5.2vw, 72px); line-height: 1.02; letter-spacing: -0.04em; font-weight: 600; margin: 0 0 24px; max-width: 7em; text-wrap: balance; }
@@ -47,26 +47,32 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .nomap::after { content: "The map could not load. Try again in a moment."; position: absolute; inset: 0; display: grid; place-items: center; color: var(--dim); }
 .maplibregl-ctrl-attrib { font: 11px var(--sans); }
 .maplibregl-ctrl-attrib a { color: var(--dim); }
+.maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) { background: none; opacity: .5; }
 
 /* map page */
 .stage { position: relative; height: calc(100dvh - 56px); overflow: hidden; }
 .stage .map { position: absolute; inset: 0; overflow: hidden; }
 
 /* the bar at the bottom: period, date, time step */
-.dock { position: absolute; bottom: 40px; left: 12px; right: 12px; width: fit-content; margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 8px; background: var(--bg); border: 1px solid var(--line-2); border-radius: 10px; box-shadow: 0 4px 20px rgba(0, 0, 0, .08); z-index: 4; }
+.dock { position: absolute; bottom: 16px; left: 12px; right: 12px; width: 440px; max-width: calc(100% - 24px); margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 8px; background: var(--bg); border: 1px solid var(--line-2); border-radius: 10px; box-shadow: 0 4px 20px rgba(0, 0, 0, .08); z-index: 4; }
 .open .dock { left: 432px; }
+.dock .seg { flex: 1 0 100%; }
 .dock .seg button { padding: 6px 11px; white-space: nowrap; }
-.step { display: flex; align-items: center; gap: 6px; padding-left: 6px; font-size: 13px; color: var(--muted); }
-.step select { background: var(--bg); color: var(--text); border: 1px solid var(--line-2); border-radius: 6px; padding: 6px 8px; font: inherit; font-weight: 500; cursor: pointer; }
-.step select:hover { background: var(--hover); }
-.date { display: flex; border: 1px solid var(--line-2); border-radius: 6px; font-size: 13px; font-weight: 500; }
-.date button { width: 32px; font-size: 18px; line-height: 1; color: var(--muted); padding: 0 0 2px; }
-.date button:hover:not(:disabled) { color: var(--text); background: var(--hover); }
-.date button:disabled { color: var(--line-2); cursor: default; }
-.date label { position: relative; display: grid; place-items: center; min-width: 138px; padding: 0 8px; cursor: pointer; white-space: nowrap; }
-.date label:hover { background: var(--hover); }
-.date label:focus-within { outline: 2px solid var(--text); outline-offset: -2px; border-radius: 4px; }
-.date input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+/* the strip of dates: glides sideways, the one in the middle counts */
+.glide { flex: 1 0 100%; display: flex; align-items: center; gap: 4px; min-width: 0; }
+.strip { --w: 90px; position: relative; flex: 1 1 0; min-width: 0; display: flex; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; padding: 0 calc(50% - 20px - var(--w) / 2); cursor: grab; user-select: none; -webkit-user-select: none; mask-image: linear-gradient(90deg, transparent, #000 25%, #000 75%, transparent); }
+.strip::-webkit-scrollbar { display: none; }
+.strip.held { scroll-snap-type: none; cursor: grabbing; }
+.strip span { flex: 0 0 var(--w); min-width: 0; height: 36px; display: grid; place-items: center; scroll-snap-align: center; font-size: 13px; color: var(--dim); white-space: nowrap; }
+.strip .on { color: var(--text); font-weight: 600; background: linear-gradient(var(--text), var(--text)) bottom / 28px 2px no-repeat; }
+.cal { position: relative; flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 6px; cursor: pointer; }
+.cal:hover { background: var(--hover); }
+.cal:focus-within { outline: 2px solid var(--text); outline-offset: -2px; }
+.cal svg { width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 1.3; }
+.cal input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.tools select { flex: none; }
+.tools select { background: var(--bg); color: var(--text); border: 1px solid var(--line-2); border-radius: 6px; padding: 6px 8px; font: inherit; font-size: 13px; cursor: pointer; }
 
 /* panel */
 .panel { position: absolute; inset: 0 auto 0 0; width: 420px; background: var(--bg); border-right: 1px solid var(--line); overflow-y: auto; padding: 24px; flex-direction: column; gap: 24px; scrollbar-width: thin; display: none; }
@@ -75,8 +81,6 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .panel h1 { font-size: 28px; line-height: 1.15; font-weight: 600; letter-spacing: -0.03em; margin: 0; text-wrap: balance; }
 .panel p { color: var(--muted); margin: 0; text-wrap: pretty; }
 .panel p.fine { font-size: 12px; color: var(--dim); }
-.back { align-self: flex-start; color: var(--muted); padding: 0; margin-bottom: -8px; }
-.back:hover { color: var(--text); }
 
 /* tables: one pattern for every list of figures */
 .grid { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -115,6 +119,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .chart .gl { stroke: var(--line); }
 .chart .ax { fill: var(--dim); font: 11px var(--sans); }
 .chart polygon, .chart rect { stroke: var(--bg); stroke-width: .6; }
+.chart .loadbar { fill: var(--muted); }
 .chart .loadline { fill: none; stroke: var(--text); stroke-width: 2; stroke-linejoin: round; }
 .chart .cursor { stroke: var(--text); }
 .stale { font-size: 13px; border: 1px solid var(--line-2); border-radius: 6px; padding: 10px 12px; }
@@ -150,16 +155,16 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
   .pitch p { font-size: 17px; margin-bottom: 24px; }
   .world { position: relative; inset: auto; height: max(420px, 60dvh); }
   .world::after { background: linear-gradient(#fff, rgba(255, 255, 255, 0) 12%); }
+  .gridlines { mask-image: linear-gradient(#000 calc(100% - max(420px, 60dvh) - 90px), transparent calc(100% - max(420px, 60dvh))); }
   .open .stage { height: auto; overflow: visible; }
   .open .stage .map { position: relative; height: 38dvh; }
 
-  .dock { left: 8px; right: 8px; bottom: 44px; width: auto; }
+  .dock { left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); width: auto; max-width: none; }
   .dock .kind { flex: 1 0 100%; }
-  .dock .date { flex: 1 1 0; min-width: 0; }
-  .dock .seg button { padding: 6px 4px; }
-  .date label { flex: 1; min-width: 0; padding: 0 4px; font-size: 12px; }
+  .dock .seg { flex: 1 0 100%; }
+.dock .seg button { padding: 6px 4px; }
   .open .stage { display: flex; flex-direction: column; }
-  .open .dock { position: sticky; top: 56px; left: 0; right: 0; bottom: auto; order: 1; border-width: 1px 0; border-color: var(--line); border-radius: 0; box-shadow: none; padding: 8px 16px; }
+  .open .dock { margin: 0; position: sticky; top: 56px; left: 0; right: 0; bottom: auto; order: 1; border-width: 1px 0; border-color: var(--line); border-radius: 0; box-shadow: none; padding: 8px 16px; }
   .open .panel { order: 2; }
   .panel { position: static; width: 100%; border: 0; padding: 20px 16px; }
   main { padding: 0 16px; }

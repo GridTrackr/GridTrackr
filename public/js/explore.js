@@ -1,8 +1,8 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, esc, small } from '/js/coverage.js';
-import { makeMap, zoomFor } from '/js/map.js?v=6';
+import { makeMap, zoomFor } from '/js/map.js?v=11';
 import { power, dominant, colorOf, FUELS } from '/js/power.js?v=2';
-import { makePeriod, bins, native, nameOf } from '/js/period.js?v=2';
+import { makePeriod, bins, total, native, nameOf } from '/js/period.js?v=5';
 
 const panel = document.getElementById('panel');
 let selected = null; // country id
@@ -23,19 +23,18 @@ function detail(id, z) {
   zone = multi ? (byZone ? z : id) : zs[0];
   const total = multi && !byZone;
   const srcs = [...new Set((total ? zs : [zone]).flatMap((k) => cov.zones[k].data.map((r) => r[2])))].map((k) => cov.sources[k]);
-  const label = (k) => k.replace(/^(US|AU)-/, '');
+  const label = (k) => ({ 'GB-GBN': 'GB', 'GB-NIR': 'NI' }[k] || k.replace(/^(US|AU)-/, '')); // the names the market uses: DK1, DK2
   if (byZone) split = true; else if (!multi) split = false;
   const toggle = multi ? `<button class="switch" id="split" role="switch" aria-checked="${split}">Show zones<i></i></button>` : '';
   const tabs = !split ? '' : zs.length > 5
     ? `<select class="zsel" id="zsel" aria-label="Zone"><option value="${id}">All zones</option>${[...zs].sort((a, b) => cov.zones[a].name.localeCompare(cov.zones[b].name)).map((k) => `<option value="${k}"${k === zone ? ' selected' : ''}>${esc(cov.zones[k].name)} (${esc(label(k))})</option>`).join('')}</select>`
-    : `<div class="seg" role="group" aria-label="Zone"><button data-zone="${id}" aria-pressed="${total}">All</button>${zs.map((k) => `<button data-zone="${k}" aria-pressed="${k === zone}">${esc(cov.zones[k].name)}</button>`).join('')}</div>`;
+    : `<div class="seg" role="group" aria-label="Zone"><button data-zone="${id}" aria-pressed="${total}">All</button>${zs.map((k) => `<button data-zone="${k}" aria-pressed="${k === zone}" title="${esc(cov.zones[k].name)}">${esc(label(k))}</button>`).join('')}</div>`;
   panel.innerHTML = `
-    <button class="back" id="back">Close</button>
-    <div><h1>${esc(countries[id].name)}</h1></div>
+    <div class="tools"><h1>${esc(byZone ? label(z) : countries[id].name)}</h1><select id="step" aria-label="Time step">${now.menu()}</select></div>
     ${toggle}${tabs}
     <div class="live" id="live"><div class="wait">Loading</div></div>
     <p class="fine">${srcs.map((x) => { const by = `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>`; return x.credit ? `Source: ${by}. ${esc(x.credit)}.` : `Source: ${by}, ${x.terms ? `<a href="${esc(x.terms)}" target="_blank" rel="noopener license">${esc(x.licence)}</a>` : esc(x.licence)}.`; }).join(' ')} ${srcs.map((x) => esc(x.caveat || '')).join(' ')}</p>`;
-  document.getElementById('back').onclick = () => select(null);
+  document.getElementById('step').addEventListener('change', (e) => now.pick(e.target.value));
   panel.querySelectorAll('[data-zone]').forEach((b) => b.addEventListener('click', () => openZone(b.dataset.zone)));
   document.getElementById('zsel')?.addEventListener('change', (e) => openZone(e.target.value));
   document.getElementById('split')?.addEventListener('click', () => { split = !split; openZone(id); document.getElementById('split').focus({ preventScroll: true }); });
@@ -52,11 +51,12 @@ function select(id, z) {
   else { zone = null; panel.innerHTML = ''; mark(); colour(); view?.map.flyTo({ ...home(), duration: 900 }); }
   history.replaceState(null, '', selected ? `#${z || selected}` : location.pathname);
   panel.scrollTop = 0;
+  if (!selected) scrollTo(0, 0);
 }
 
 /* ---------- period and colours ---------- */
 const multi = (id) => zonesOf(id).length > 1;
-const now = makePeriod(document.getElementById('dock'), (s) => { span = s; colour(); draw(); });
+const now = makePeriod(document.getElementById('dock'), (s) => { span = s; const m = document.getElementById('step'); if (m) m.innerHTML = now.menu(); colour(); draw(); });
 let span = now();
 const NEUTRAL = '#cfd5d8';
 let round = 0;
@@ -95,6 +95,14 @@ function ticks(t0, t1) {
   if (len <= 800 * day) return every((k) => new Date(y, m + k * 2, 1), { month: 'short' });
   return every((k) => new Date(y + k * (len > 3000 * day ? 2 : 1), 0, 1), { year: 'numeric' });
 }
+const MANY = 62; // up to this many totals are drawn as bars, more as a line
+// A line must not dive at its ends only because the first or last month has just a few days in it.
+function trim(b) {
+  if (!b.sums || b.t.length <= MANY) return b;
+  const part = (i) => b.sums[i].hours < ((b.end[i] - b.t[i]) / 3600e3) * 0.9;
+  const a = part(0) ? 1 : 0, z = b.t.length - (part(b.t.length - 1) ? 1 : 0), cut = (v) => v.slice(a, z);
+  return { ...b, t: cut(b.t), end: cut(b.end), sums: cut(b.sums), cols: b.cols.map(cut) };
+}
 async function draw(tries = 3) { // tries: how often it may ask again by itself
   const box = document.getElementById('live'), id = zone, mine = span;
   if (!box || !id) return;
@@ -115,33 +123,37 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   if (d.refreshing && tries > 0) setTimeout(() => { if (!old()) draw(tries - 1); }, 10e3);
   box.classList.remove('busy');
   box.dataset.shows = `${id} ${mine.kind}`;
-  const fuels = Object.keys(d.series), G0 = bins(d.t, fuels.map((f) => d.series[f]), d.resolution, mine.step);
+  const fuels = Object.keys(d.series), G0 = trim(bins(d.t, fuels.map((f) => d.series[f]), d.resolution, mine.step));
   const n = G0.t.length;
   if (!n) { box.innerHTML = '<div class="wait">No data for this period.</div>'; return; }
   const keep = d.load ? d.load.mw.map((v, i) => i).filter((i) => d.load.mw[i] != null) : [];
-  const L0 = bins(keep.map((i) => d.load.t[i]), [keep.map((i) => d.load.mw[i])], d.load?.resolution || d.resolution, mine.step), LV = L0.cols[0];
+  const L0 = trim(bins(keep.map((i) => d.load.t[i]), [keep.map((i) => d.load.mw[i])], d.load?.resolution || d.resolution, mine.step)), LV = L0.cols[0];
   const hasLoad = LV.length > 0;
-  const long = typeof mine.step !== 'number', bars = long && n <= 62; // averages over days or more are bars, unless there are too many
+  const long = typeof mine.step !== 'number', bars = long && n <= MANY; // totals per day or longer are bars, unless there are too many
   const mid = (b) => b.t.map((t, i) => (long ? (t + b.end[i]) / 2 : t));
   const T = mid(G0), LT = mid(L0);
   const t0 = mine.from ?? Math.min(G0.t[0], L0.t[0] ?? Infinity), t1 = mine.to ?? (long ? Math.max(G0.end[n - 1], L0.end.at(-1) ?? 0) : Math.max(T[n - 1], LT.at(-1) ?? 0)); // both charts share the time axis
-  const W = Math.max(280, box.clientWidth), P = { l: 30, r: 1, t: 8, b: 20 };
+  const W = Math.max(280, box.clientWidth), P = { l: 34, r: 1, t: 18, b: 20 };
   const x = (ms) => P.l + ((ms - t0) / (t1 - t0 || 1)) * (W - P.l - P.r);
   const pos = (v) => (v > 0 ? v : 0);
   const stacked = (vals) => { let acc = 0; return vals.map((v) => (acc += pos(v))); };
   const stack = T.map((_, i) => stacked(G0.cols.map((c) => c[i])));
   const maxG = Math.max(...stack.map((r) => r[r.length - 1])) * 1.05 || 1;
   const maxL = hasLoad ? Math.max(...LV) : 0, minL = hasLoad ? Math.min(...LV) : 0;
-  // one unit for the whole panel, so the figures line up
-  const top = Math.max(maxG, maxL), big = top >= 1000, unit = big ? 'GW' : 'MW';
-  const num = (mw) => (mw == null ? '–' : big ? (mw / 1000).toFixed(top >= 10000 ? 1 : 2) : mw.toFixed(top >= 100 ? 0 : 1)).replace(/^-(?=[0.]+$)/, '');
+  // One unit for all figures shown together, picked by the largest of them: power at a moment (MW), energy over a period (MWh).
+  const scale = (most, energy) => {
+    const [name, by] = energy ? (most >= 1e7 ? ['TWh', 1e6] : most >= 1e4 ? ['GWh', 1e3] : ['MWh', 1]) : most >= 1000 ? ['GW', 1e3] : ['MW', 1];
+    const v = most / by, digits = by === 1 && v >= 100 ? 0 : v >= 1000 ? 0 : v >= 10 ? 1 : 2;
+    return { name, by, num: (x) => (x == null ? '–' : (x / by).toLocaleString('en-GB', { minimumFractionDigits: digits, maximumFractionDigits: digits }).replace(/^-(?=[0.]+$)/, '')) };
+  };
+  const top = Math.max(maxG, maxL), axis = scale(top, long), power1 = scale(top, false);
   const marks = ticks(t0, t1);
   // Frame shared by both charts: gridlines, value labels and time labels.
   const frame = (H, lo, hi) => {
     const y = (v) => P.t + (1 - (v - lo) / (hi - lo)) * (H - P.t - P.b);
     const step = niceStep(hi - lo);
-    let g = '';
-    for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + 1e-9; v += step) g += `<line x1="${P.l}" x2="${W - P.r}" y1="${y(v)}" y2="${y(v)}" class="gl"/><text x="${P.l - 6}" y="${y(v) + 4}" class="ax" text-anchor="end">${+(big ? v / 1000 : v).toFixed(2)}</text>`;
+    let g = `<text x="0" y="9" class="ax">${axis.name}</text>`;
+    for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + 1e-9; v += step) g += `<line x1="${P.l}" x2="${W - P.r}" y1="${y(v)}" y2="${y(v)}" class="gl"/><text x="${P.l - 6}" y="${y(v) + 4}" class="ax" text-anchor="end">${+(v / axis.by).toFixed(2)}</text>`;
     for (const [at, label] of marks) {
       const bin = bars ? G0.t.findIndex((t, i) => at >= t && at < G0.end[i]) : -1;
       const tx = x(bin < 0 ? at : T[bin]);
@@ -153,41 +165,51 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   const chart = (H, g, label) => `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="${label}">${g}<line class="cursor" y1="${P.t}" y2="${H - P.b}" x1="-10" x2="-10"/></svg>`;
   const HG = 200, HL = 140;
   const G = frame(HG, 0, maxG);
+  const slot = (b0, i) => { const a = Math.max(P.l, x(b0.t[i])), b = Math.min(W - P.r, x(b0.end[i])), gap = Math.min(4, (b - a) * 0.18), w = Math.min(48, b - a - gap); return [(a + b - w) / 2, w]; };
   if (bars) {
     G0.t.forEach((t, i) => {
-      const a = Math.max(P.l, x(t)), b = Math.min(W - P.r, x(G0.end[i])), gap = Math.min(4, (b - a) * 0.18), w = Math.min(48, b - a - gap), left = (a + b - w) / 2;
+      const [left, w] = slot(G0, i);
       fuels.forEach((f, k) => { const lo = k ? stack[i][k - 1] : 0, hi = stack[i][k]; if (hi > lo) G.g += `<rect x="${left.toFixed(1)}" width="${w.toFixed(1)}" y="${G.y(hi).toFixed(1)}" height="${(G.y(lo) - G.y(hi)).toFixed(1)}" style="fill:${colorOf(f)}"/>`; });
     });
   } else fuels.forEach((f, k) => { G.g += `<polygon points="${pts(T, G.y, (i) => stack[i][k]).concat(pts(T, G.y, (i) => (k ? stack[i][k - 1] : 0)).reverse()).join(' ')}" style="fill:${colorOf(f)}"/>`; });
   let L = null;
   if (hasLoad) {
-    const st = niceStep(maxL - minL || maxL || 1);
-    L = frame(HL, Math.max(0, Math.floor(minL / st) * st), Math.ceil(maxL / st + 1e-9) * st);
-    L.g += `<polyline points="${pts(LT, L.y, (i) => LV[i]).join(' ')}" class="loadline"/>`;
-    if (LV.length <= 14) L.g += LT.map((t, i) => `<circle cx="${x(t).toFixed(1)}" cy="${L.y(LV[i]).toFixed(1)}" r="3"/>`).join('');
+    const st = niceStep((bars ? maxL : maxL - minL) || maxL || 1);
+    L = frame(HL, bars ? 0 : Math.max(0, Math.floor(minL / st) * st), Math.ceil(maxL / st + 1e-9) * st);
+    if (bars) LV.forEach((v, i) => { const [left, w] = slot(L0, i); L.g += `<rect x="${left.toFixed(1)}" width="${w.toFixed(1)}" y="${L.y(v).toFixed(1)}" height="${(L.y(0) - L.y(v)).toFixed(1)}" class="loadbar"/>`; });
+    else L.g += `<polyline points="${pts(LT, L.y, (i) => LV[i]).join(' ')}" class="loadline"/>`;
   }
   const near = (ts, ms) => ts.reduce((b, t, j) => (Math.abs(t - ms) < Math.abs(ts[b] - ms) ? j : b), 0);
-  const head = (name, mw, when) => `<div><span>${name}</span><b>${num(mw)}<small>${unit}</small></b></div><div class="when">${when}</div>`;
-  const when = (b, i, res) => (long ? nameOf(KIND[b.step], new Date(b.t[i])) : `${native(res) > mine.step ? `${RES[res]} data<br>` : ''}${fmtTime(b.t[i])}`); // name the source's step only when it is coarser than the one picked
+  const head = (name, v, u, when) => `<div><span>${name}</span><b>${u.num(v)}<small>${u.name}</small></b></div><div class="when">${when}</div>`;
+  // Says so when a total does not cover its whole period: it is still running, or the source has gaps.
+  const cover = (s, from, to, res) => {
+    const days = native(res) === 'd', full = (to - from) / 3600e3;
+    if (s.hours > full * 0.985) return '';
+    if (to > Date.now()) return days ? `<br>So far, ${s.n} days` : '<br>So far';
+    return days ? `<br>${s.n} of ${Math.round(full / 24)} days` : `<br>${Math.floor((s.hours / full) * 100)}% of readings`;
+  };
+  const when = (b, i, res) => (long ? nameOf(KIND[b.step], new Date(b.t[i])) + cover(b.sums[i], b.t[i], b.end[i], res) : `${native(res) > mine.step ? `${RES[res]} data<br>` : ''}${fmtTime(b.t[i])}`); // name the source's step only when it is coarser than the one picked
   box.innerHTML = `
     ${d.stale ? `<div class="stale">The source isn't answering right now. Showing the last data received, fetched ${fmtTime(Date.parse(d.fetched))}.</div>` : ''}
     <section><div class="now" id="ng"></div>${chart(HG, G.g, 'Generation by fuel, stacked')}</section>
     ${L ? `<section><div class="now" id="nl"></div>${chart(HL, L.g, 'Load')}</section>` : ''}
-    <table class="grid mix"><thead><tr><th>Generation by fuel</th><th>${unit}</th><th>Share</th></tr></thead><tbody></tbody></table>`;
-  const put = (vals, load, whenG, whenL) => {
-    const tot = stacked(vals).at(-1);
-    box.querySelector('#ng').innerHTML = head('Generation', tot, whenG);
-    if (L) box.querySelector('#nl').innerHTML = head('Load', load, whenL);
+    <table class="grid mix"><thead><tr><th>Generation by fuel</th><th id="unit"></th><th>Share</th></tr></thead><tbody></tbody></table>`;
+  const put = (vals, load, whenG, whenL, energy) => {
+    const tot = stacked(vals).at(-1), u = energy ? scale(Math.max(tot, load || 0), true) : power1;
+    box.querySelector('#unit').textContent = u.name;
+    box.querySelector('#ng').innerHTML = head('Generation', tot, u, whenG);
+    if (L) box.querySelector('#nl').innerHTML = head('Load', load, u, whenL);
     box.querySelector('.mix tbody').innerHTML = fuels.map((f, k) => [f, vals[k]]).reverse().filter(([, v]) => v != null)
-      .map(([f, v]) => `<tr><td><i style="background:${colorOf(f)}"></i>${esc(FUELS[f] || f)}</td><td>${num(v)}</td><td class="q">${tot ? Math.round((pos(v) / tot) * 100) : 0}%</td></tr>`).join('');
+      .map(([f, v]) => `<tr><td><i style="background:${colorOf(f)}"></i>${esc(FUELS[f] || f)}</td><td>${u.num(v)}</td><td class="q">${tot ? Math.round((pos(v) / tot) * 100) : 0}%</td></tr>`).join('');
   };
-  const at = (i, j) => put(G0.cols.map((c) => c[i]), LV[j], when(G0, i, d.resolution), L && when(L0, j, d.load.resolution));
-  // At rest: the newest reading when live, otherwise the average of the whole period.
-  const mean = (v) => { const y = v.filter((a) => a != null); return y.length ? y.reduce((a, b) => a + b, 0) / y.length : null; };
-  const name = `Average<br>${mine.name || `since ${new Date(G0.t[0]).getFullYear()}`}`;
+  const at = (i, j) => put(G0.cols.map((c) => c[i]), LV[j], when(G0, i, d.resolution), L && when(L0, j, d.load.resolution), long);
+  // At rest: the newest reading when live, otherwise the total of the whole period.
+  const sumG = total(d.t, fuels.map((f) => d.series[f]), d.resolution), sumL = hasLoad ? total(d.load.t, [d.load.mw], d.load.resolution) : null;
+  if (sumL) { const got = total(keep.map((i) => d.load.t[i]), [], d.load.resolution); sumL.hours = got.hours; sumL.n = got.n; }
+  const name = (s, t, res) => `Total<br>${mine.name || `since ${new Date(t[0]).getFullYear()}`}${cover(s, mine.from ?? t[0], mine.to ?? t.at(-1) + (native(res) === 'd' ? 24 : 0) * 3600e3, res)}`;
   const charts = [...box.querySelectorAll('.chart')], curs = charts.map((c) => c.querySelector('.cursor'));
   const line = (px) => curs.forEach((c) => { c.setAttribute('x1', px); c.setAttribute('x2', px); });
-  const rest = () => { line(-10); if (mine.kind === 'live') at(n - 1, LV.length - 1); else put(fuels.map((f) => mean(d.series[f])), hasLoad ? mean(d.load.mw) : null, name, name); };
+  const rest = () => { line(-10); if (mine.kind === 'live') at(n - 1, LV.length - 1); else put(sumG.cols, sumL?.cols[0], name(sumG, d.t, d.resolution), sumL && name(sumL, d.load.t, d.load.resolution), true); };
   rest();
   charts.forEach((ch) => { // pointing at either chart reads both at the same moment
     const read = (e) => {
@@ -211,10 +233,15 @@ window.addEventListener('hashchange', fromHash);
 if (location.hash) fromHash();
 const wrap = document.getElementById('map');
 makeMap(wrap, {
-  names: true, ...home(), attributionControl: { compact: false },
+  names: true, ...home(), info: 'top-right', // the bar has the bottom
   // A click opens the country; with the zones switched on, each of them can be clicked.
   target: ({ country, zone: z }) => (split && selected === country && zonesOf(country).length > 1 && zonesOf(country).includes(z) ? { country, zone: z } : { country }),
-  pick: (t) => { if (t.zone) openZone(t.zone); else select(t.country); },
+  // A click beside the open country closes it. On a phone that also goes for its neighbours: the whole map comes back first.
+  pick: (t) => {
+    if (t?.zone) openZone(t.zone);
+    else if (!t || (small() && selected && t.country !== selected)) { if (selected) select(null); }
+    else if (t.country !== selected) select(t.country);
+  },
 }).then((v) => { view = v; mark(); colour(); if (selected) frame(0); })
   .catch((e) => { console.error(e); wrap.classList.add('nomap'); });
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && selected) select(null); });
