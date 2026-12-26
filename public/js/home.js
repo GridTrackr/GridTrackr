@@ -16,12 +16,14 @@ const zoom = () => zoomFor(wrap.clientWidth < 860 ? 62 : 125, wrap.clientWidth);
 const start = () => ({ center: wrap.clientWidth < 860 ? [9, 50] : [-13, 47], zoom: zoom() });
 let moved = false;
 makeMap(wrap, {
-  names: true, detail: false, ...start(), scrollZoom: false, doubleClickZoom: false, touchZoomRotate: false, dragPan: false, // drag() moves it; the page itself must keep scrolling
+  names: true, ...start(), minZoom: zoom(), doubleClickZoom: false, dragPan: false, // drag() moves it and wheel() shares the mouse wheel; the page itself must keep scrolling
   target: ({ country }) => ({ country }), pick: (t) => { if (t) location.href = `/map#${t.country}`; },
 }).then(({ map, paint }) => {
   wrap.classList.add('ready');
   drag(map);
-  new ResizeObserver(() => { map.resize(); map.jumpTo(moved ? { zoom: zoom() } : start()); }).observe(wrap);
+  wheel(map);
+  map.on('zoomstart', (e) => { if (e.originalEvent) moved = true; });
+  new ResizeObserver(() => { map.resize(); map.setMinZoom(zoom()); if (!moved) map.jumpTo(start()); }).observe(wrap);
   // Each country in the colour of its largest power source over the last 48 hours.
   for (const id of Object.keys(countries)) {
     if (countries[id].soon) continue;
@@ -29,6 +31,18 @@ makeMap(wrap, {
     power(zs.length > 1 ? id : zs[0], zs.length > 1, live).catch((e) => { if (countries[id].whole) throw e; return power(zs[0], false, live); }).then(dominant).then((top) => top && paint({ country: id }, top.color)).catch(() => {});
   }
 }).catch(console.error);
+
+// The mouse wheel zooms the map. At its starting size, scrolling down goes on to the page as usual; so does scrolling up while the page is not at its top.
+function wheel(map) {
+  let last = 0; // when the map last used the wheel
+  wrap.addEventListener('wheel', (e) => {
+    if (e.ctrlKey) return; // a pinch on a touchpad
+    const page = e.deltaY > 0 ? map.getZoom() <= map.getMinZoom() + 0.01 : scrollY > 0;
+    if (!page) { last = e.timeStamp; return; }
+    e.stopPropagation(); // the map does not see it
+    if (e.timeStamp - last < 250) { last = e.timeStamp; e.preventDefault(); } // the end of the same turn of the wheel must not make the page jump
+  }, { capture: true, passive: false });
+}
 
 // Drag to move the map; it slides on a little after letting go. Sideways it goes all the way round.
 // On an upright phone a finger moves it every way, and the page scrolls from anywhere else. Where the map fills the whole screen,
@@ -45,10 +59,13 @@ function drag(map) {
     vx *= k; vy *= k;
     frame = Math.hypot(vx, vy) > 0.02 ? requestAnimationFrame(glide) : 0;
   };
+  const stop = () => { cancelAnimationFrame(frame); frame = 0; vx = vy = 0; };
+  wrap.addEventListener('wheel', stop, { passive: true });
   wrap.addEventListener('pointerdown', (e) => {
+    if (!e.isPrimary) { stop(); held = null; tap = false; wrap.classList.remove('held'); return; } // a second finger: the map zooms by itself
     if (e.button || !e.isPrimary || e.target.closest('.maplibregl-ctrl')) return;
     tap = !frame; // a press that stops the map does not open a country
-    cancelAnimationFrame(frame); frame = 0; vx = vy = 0;
+    stop();
     held = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, far: 0 };
   });
   window.addEventListener('pointermove', (e) => {
