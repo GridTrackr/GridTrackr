@@ -636,7 +636,7 @@ def off():
     return set(re.findall(r"'(\w+)'", re.search(r'OFF = \[(.*?)\]', s).group(1)))
 
 
-# reader, first day. Fingrid allows 10 requests a minute, hence the pause of 7 seconds.
+# reader, first day. Fingrid allows one request every two seconds and 10,000 a day per key; the live site uses the same key, hence the pause of 7 seconds.
 SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), dt.date(2018, 1, 1)), 'FR': (fr, dt.date(2018, 1, 1)), 'BE': (be, dt.date(2020, 1, 1)),
            'GB': (gb, dt.date(2018, 1, 1)), 'DK': (dk, dt.date(2018, 1, 1)), 'IE': (ie, dt.date(2023, 1, 1)),
            'FI': (own('zone=FI', 'FI', 'Europe/Helsinki', 20, 5, 7), dt.date(2018, 1, 1)), 'US': (own('country=US', 'US', 'America/New_York', 1, 8, 0), dt.date(2019, 1, 1)),

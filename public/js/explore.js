@@ -36,7 +36,10 @@ function detail(id, z) {
     <div class="tools"><h1>${esc(byZone ? label(z) : countries[id].name)}</h1><select id="step" aria-label="Time step">${now.menu(finest())}</select></div>
     ${toggle}${tabs}
     <div class="live" id="live"><div class="wait">Loading</div></div>
-    <p class="fine">${srcs.map((x) => { const by = `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>`; return x.credit ? `Source: ${by}. ${esc(x.credit)}.` : x.licence === 'No licence stated' ? `Source: ${by}.` : `Source: ${by}, ${x.terms ? `<a href="${esc(x.terms)}" target="_blank" rel="noopener license">${esc(x.licence)}</a>` : esc(x.licence)}.`; }).join(' ')} ${srcs.map((x) => esc(x.caveat || '')).join(' ')}</p>`;
+    <p class="fine">Source${srcs.length > 1 ? 's' : ''}: ${srcs.map((x) => {
+    const licence = x.credit || x.licence === 'No licence stated' ? '' : x.terms ? ` (<a href="${esc(x.terms)}" target="_blank" rel="noopener license">${esc(x.licence)}</a>)` : ` (${esc(x.licence)})`;
+    return `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>${licence}`;
+  }).join(', ')}. ${srcs.flatMap((x) => [x.credit && `${esc(x.credit)}.`, esc(x.caveat || '')]).filter(Boolean).join(' ')}</p>`;
   document.getElementById('step').addEventListener('change', (e) => now.pick(e.target.value));
   panel.querySelectorAll('[data-zone]').forEach((b) => b.addEventListener('click', () => openZone(b.dataset.zone)));
   document.getElementById('zsel')?.addEventListener('change', (e) => openZone(e.target.value));
