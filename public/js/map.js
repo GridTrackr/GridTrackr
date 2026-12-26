@@ -18,7 +18,7 @@ const landDots = ({ cols, rows }) => rows.flatMap(([y, ...runs]) => {
   return row;
 });
 // The zoom at which so many degrees fit across a width in pixels.
-export const zoomFor = (degrees, width) => Math.log2((width * 360) / degrees / 512);
+export const zoomFor = (degrees, width) => Math.log2((Math.max(width, 320) * 360) / degrees / 512); // a tab opened in the background may not have a size yet
 
 // Where a zone's name goes: the middle of its widest part, near half its height.
 function middle(polys) {
