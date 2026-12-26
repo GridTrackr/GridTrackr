@@ -1,8 +1,8 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, esc, small } from '/js/coverage.js';
-import { makeMap } from '/js/map.js?v=2';
-import { power, dominant, colorOf, FUELS } from '/js/power.js?v=1';
-import { makePeriod, bins, native, nameOf } from '/js/period.js?v=1';
+import { makeMap } from '/js/map.js?v=3';
+import { power, dominant, colorOf, FUELS } from '/js/power.js?v=2';
+import { makePeriod, bins, native, nameOf } from '/js/period.js?v=2';
 
 const panel = document.getElementById('panel');
 let selected = null; // country id
@@ -69,7 +69,7 @@ function colour() {
     if (!top && total) { for (const z of zonesOf(id)) paint({ country: id, zone: z }, z, false); return; } // no total without every zone: show the ones there are
     view.paint(target, top?.color || NEUTRAL);
     if (top) seen.set(top.name, top.color);
-    key.innerHTML = [...seen].sort().map(([n, c]) => `<li><i style="background:${c}"></i>${esc(n)}</li>`).join('');
+    key.innerHTML = '<li class="title">Main source</li>' + [...seen].sort().map(([n, c]) => `<li><i style="background:${c}"></i>${esc(n)}</li>`).join('');
   });
   for (const id of Object.keys(countries)) {
     if (countries[id].soon) continue;
@@ -97,7 +97,7 @@ function ticks(t0, t1) {
   if (len <= 800 * day) return every((k) => new Date(y, m + k * 2, 1), { month: 'short' });
   return every((k) => new Date(y + k * (len > 3000 * day ? 2 : 1), 0, 1), { year: 'numeric' });
 }
-async function draw(tries = 3) {
+async function draw(tries = 3) { // tries: how often it may ask again by itself
   const box = document.getElementById('live'), id = zone, mine = span;
   if (!box || !id) return;
   box.classList.add('busy');
@@ -114,6 +114,7 @@ async function draw(tries = 3) {
     return;
   }
   if (old()) return;
+  if (d.refreshing && tries > 0) setTimeout(() => { if (!old()) draw(tries - 1); }, 10e3);
   box.classList.remove('busy');
   box.dataset.shows = `${id} ${mine.kind}`;
   const fuels = Object.keys(d.series), G0 = bins(d.t, fuels.map((f) => d.series[f]), d.resolution, mine.step);

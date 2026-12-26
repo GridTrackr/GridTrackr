@@ -6,6 +6,12 @@ import { get, cov, countries } from '/js/coverage.js';
 const LAND = /^(background|water|landcover_glacier|landcover_ice_shelf|boundary_2|boundary_disputed)$/;
 const NAMES = /^label_country_/;
 
+// The zoom at which the whole globe shows with the given radius on screen (MapLibre's camera has a 36.87 degree lens).
+export const globeZoom = (radius, lat, h) => {
+  const d = 1.5 * h, a = radius * radius, R = (a * d + radius * d * Math.sqrt(a + d * d)) / (d * d);
+  return Math.log2((R * 2 * Math.PI * Math.cos((lat * Math.PI) / 180)) / 512);
+};
+
 // target(feature) says what the pointer is on: { country } or { country, zone }. pick(target) is called on a click.
 export async function makeMap(wrap, { names, target, pick, ...options }) {
   const [style, geo] = await Promise.all([get('https://tiles.openfreemap.org/styles/positron'), get('/data/areas.json')]);

@@ -24,7 +24,9 @@ const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 // Minutes: straight from the grid operator, by way of our Worker. period is { from, to } in ms, or null for the last 48 hours.
 function minutes(id, total, period) {
   const recent = !period || period.to > Date.now() - DAY;
-  return keep(`${total ? 'country' : 'zone'}=${id}${period ? `&from=${period.from}&to=${period.to}` : ''}`, recent ? 280e3 : Infinity, async () => {
+  const key = `${total ? 'country' : 'zone'}=${id}${period ? `&from=${period.from}&to=${period.to}` : ''}`;
+  let refreshing = false;
+  return keep(key, recent ? 280e3 : Infinity, async () => {
     let d;
     if (local) {
       globalThis.GT_DEV_PROXY = true;
@@ -35,8 +37,10 @@ function minutes(id, total, period) {
       const r = await fetch(`/api/power?${q}`, { cache: 'no-cache' });
       d = await r.json();
       if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+      refreshing = r.headers.has('x-refreshing');
+      if (refreshing) setTimeout(() => cache.delete(key), 8e3); // newer readings are on their way
     }
-    return { ...d, t: d.t.map(Date.parse), load: d.load && { ...d.load, t: d.load.t.map(Date.parse) } };
+    return { ...d, refreshing, t: d.t.map(Date.parse), load: d.load && { ...d.load, t: d.load.t.map(Date.parse) } };
   });
 }
 

@@ -1,9 +1,9 @@
 // The bar at the bottom of the map: which period, which date, and how fine. One setting for the whole page.
-const KINDS = { live: 'Live', day: 'Day', week: 'Week', month: 'Month', year: 'Year', all: 'All' };
+const KINDS = { live: 'Live', day: 'Day', week: 'Week', month: 'Month', year: 'Year', all: 'All years' };
 // Time steps on offer: minutes as numbers, then day, week, month and year.
 const STEPS = { live: [5, 15, 30, 60], day: [5, 15, 30, 60], week: [15, 30, 60, 'd'], month: ['d', 'w'], year: ['d', 'w', 'm'], all: ['m', 'y'] };
 const FIRST = { live: 5, day: 5, week: 60, month: 'd', year: 'w', all: 'm' };
-const LABEL = { 5: ['5m', '5 minutes'], 15: ['15m', '15 minutes'], 30: ['30m', '30 minutes'], 60: ['1h', 'Hourly'], d: ['Daily', 'Daily averages'], w: ['Weekly', 'Weekly averages'], m: ['Monthly', 'Monthly averages'], y: ['Yearly', 'Yearly averages'] };
+const LABEL = { 5: 'Every 5 min', 15: 'Every 15 min', 30: 'Every 30 min', 60: 'Hourly', d: 'Daily', w: 'Weekly', m: 'Monthly', y: 'Yearly' };
 const EARLIEST = new Date(2018, 0, 1);
 
 const start = (kind, d) => {
@@ -44,7 +44,7 @@ export function makePeriod(dock, change) {
       + (dated ? `<div class="date"><button data-move="-1" aria-label="Earlier"${s.from <= +EARLIEST ? ' disabled' : ''}>‹</button>
         <label><span>${s.name}</span><input type="date" aria-label="Pick a date" min="${iso(EARLIEST)}" max="${iso(new Date())}" value="${iso(date)}"></label>
         <button data-move="1" aria-label="Later"${s.to > Date.now() ? ' disabled' : ''}>›</button></div>` : '')
-      + seg('step', 'Time step', STEPS[kind].map((k) => `<button data-step="${k}" title="${LABEL[k][1]}" aria-pressed="${k === steps[kind]}">${LABEL[k][0]}</button>`).join(''));
+      + `<label class="step">Detail <select>${STEPS[kind].map((k) => `<option value="${k}"${k === steps[kind] ? ' selected' : ''}>${LABEL[k]}</option>`).join('')}</select></label>`;
   }
   const set = (sel) => {
     try { localStorage.setItem('period', JSON.stringify({ kind, steps })); } catch {}
@@ -55,12 +55,12 @@ export function makePeriod(dock, change) {
   const clamp = (d) => new Date(Math.min(Date.now(), Math.max(+EARLIEST, +d)));
   dock.addEventListener('click', (e) => {
     const b = e.target.closest('button');
-    if (!b) { const i = e.target.closest('label')?.querySelector('input'); if (i) { try { i.showPicker(); } catch {} } return; }
+    if (!b) { const i = e.target.closest('.date label')?.querySelector('input'); if (i) { try { i.showPicker(); } catch {} } return; }
     if (b.dataset.kind) { kind = b.dataset.kind; set(`[data-kind="${kind}"]`); }
-    else if (b.dataset.step) { steps[kind] = +b.dataset.step || b.dataset.step; set(`[data-step="${b.dataset.step}"]`); }
     else if (b.dataset.move) { date = clamp(move(kind, start(kind, date), +b.dataset.move)); set(`[data-move="${b.dataset.move}"]`); }
   });
   dock.addEventListener('change', (e) => {
+    if (e.target.matches('.step select')) { steps[kind] = +e.target.value || e.target.value; set('.step select'); return; }
     const [y, m, d] = e.target.value.split('-').map(Number);
     if (!y) return;
     date = clamp(new Date(y, m - 1, d)); set('.date input');

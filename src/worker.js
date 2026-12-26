@@ -49,17 +49,21 @@ export default {
         const res = json(data, 200, { 'cache-control': `public, max-age=${keep}` });
         await Promise.all([
           cache.put(key, res.clone()),
-          cache.put(staleKey, json(data, 200, { 'cache-control': 'public, max-age=86400' })),
+          cache.put(staleKey, json(data, 200, { 'cache-control': 'public, max-age=86400', 'x-at': String(Date.now()) })),
         ]);
         return res;
       })();
       ctx.waitUntil(fresh.catch(() => {})); // finishes in the background when the last good copy is served first
+      // A copy from the last half hour is served at once; x-refreshing tells the page to ask again shortly.
+      const old = await cache.match(staleKey);
+      if (old && Date.now() - Number(old.headers.get('x-at')) < 30 * 60e3) {
+        return new Response(old.body, { headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', 'access-control-expose-headers': 'x-refreshing', 'cache-control': 'no-store', 'x-refreshing': '1' } });
+      }
       // A source that is slow or limits us: after 5 seconds serve the last good copy (up to a day old), marked as stale.
       let reason = 'the source is slow to answer';
       const slow = new Promise((ok) => setTimeout(ok, 5000));
       const first = await Promise.race([fresh.catch((e) => { reason = e.message; }), slow]);
       if (first) return first;
-      const old = await cache.match(staleKey);
       if (old) {
         const data = await old.json();
         return json({ ...data, stale: true, stale_reason: reason }, 200, { 'cache-control': 'public, max-age=60' });

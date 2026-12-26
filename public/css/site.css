@@ -38,13 +38,12 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .go:hover { background: #333; }
 .globe { position: absolute; top: 0; bottom: 0; right: 0; width: 62%; opacity: 0; transition: opacity .6s; }
 .globe.ready { opacity: 1; }
-.globe canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; }
+.globe .maplibregl-canvas-container { touch-action: pan-y; }
 
 /* map, on both pages */
 .canvas { position: absolute !important; inset: 0; font: inherit; }
 .nomap::after { content: "The map could not load. Try again in a moment."; position: absolute; inset: 0; display: grid; place-items: center; color: var(--dim); }
 .maplibregl-ctrl-attrib { font: 11px var(--sans); }
-.tip { position: absolute; left: 0; top: 0; pointer-events: none; display: none; background: var(--text); color: var(--bg); border-radius: 6px; padding: 5px 10px; font-size: 13px; font-weight: 500; white-space: nowrap; z-index: 3; }
 
 /* map page */
 .stage { position: relative; height: calc(100dvh - 56px); overflow: hidden; }
@@ -54,6 +53,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .dock { position: absolute; bottom: 40px; left: 12px; right: 12px; width: fit-content; margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 8px; background: var(--bg); border: 1px solid var(--line-2); border-radius: 10px; box-shadow: 0 4px 20px rgba(0, 0, 0, .08); z-index: 4; }
 .open .dock { left: 432px; }
 .dock .seg button { padding: 6px 11px; white-space: nowrap; }
+.step { display: flex; align-items: center; gap: 6px; padding-left: 6px; font-size: 13px; color: var(--muted); }
+.step select { background: var(--bg); color: var(--text); border: 1px solid var(--line-2); border-radius: 6px; padding: 6px 8px; font: inherit; font-weight: 500; cursor: pointer; }
+.step select:hover { background: var(--hover); }
 .date { display: flex; border: 1px solid var(--line-2); border-radius: 6px; font-size: 13px; font-weight: 500; }
 .date button { width: 32px; font-size: 18px; line-height: 1; color: var(--muted); padding: 0 0 2px; }
 .date button:hover:not(:disabled) { color: var(--text); background: var(--hover); }
@@ -64,6 +66,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .date input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .key { position: absolute; top: 16px; right: 16px; margin: 0; padding: 8px 12px; list-style: none; display: grid; gap: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; font-size: 12px; z-index: 2; pointer-events: none; }
 .key:empty { display: none; }
+.key .title { color: var(--dim); }
 .key i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; margin-right: 8px; }
 
 /* panel */
@@ -147,7 +150,7 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
 
   .dock { left: 8px; right: 8px; bottom: 44px; width: auto; }
   .dock .kind { flex: 1 0 100%; }
-  .dock .step, .dock .date { flex: 1 1 0; min-width: 0; }
+  .dock .date { flex: 1 1 0; min-width: 0; }
   .dock .seg button { padding: 6px 4px; }
   .date label { flex: 1; min-width: 0; padding: 0 4px; font-size: 12px; }
   .open .stage { display: flex; flex-direction: column; }
