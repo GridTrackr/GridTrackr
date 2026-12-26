@@ -1,7 +1,7 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
 import { makeMap, zoomFor } from '/js/map.js?v=18';
-import { power, dominant, colorOf, FUELS, inside } from '/js/power.js?v=9';
+import { power, dominant, colorOf, FUELS, inside } from '/js/power.js?v=10';
 import { makePeriod, bins, total, native, nameOf } from '/js/period.js?v=8';
 import { icon } from '/js/icons.js?v=2';
 
@@ -216,7 +216,7 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     box.querySelector('#unit').textContent = u.name;
     box.querySelector('#wf').textContent = whenF && `, ${whenF.split(' · ')[0]}`;
     const most = Math.max(...mix.map(pos)) || 1, all = stacked(mix).at(-1);
-    box.querySelector('.mix tbody').innerHTML = order.filter((k) => mix[k] != null).map((k) => {
+    box.querySelector('.mix tbody').innerHTML = order.filter((k) => mix[k] != null && !(fuels[k] === 'other' && pos(mix[k]) < all * 0.005)).map((k) => {
       const v = mix[k], share = all ? (pos(v) / all) * 100 : 0;
       return `<tr><td style="--c:${colorOf(fuels[k])}">${icon(fuels[k])}${esc(FUELS[fuels[k]] || fuels[k])}</td><td class="len"><i style="width:${((pos(v) / most) * 100).toFixed(1)}%;background:${colorOf(fuels[k])}"></i></td><td>${u.num(v)}</td><td class="q">${share > 0 && share < 0.5 ? '&lt;1' : Math.round(share)}%</td></tr>${made[k] ? `<tr class="made"><td colspan="4">${esc(made[k])}</td></tr>` : ''}`;
     }).join('');

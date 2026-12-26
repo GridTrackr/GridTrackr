@@ -83,10 +83,13 @@ const PARTS = {
 };
 // Where Eurostat has no figure, or not a separate one.
 const WORDS = { NO: { thermal: 'Mostly gas and waste' }, EE: { rest: 'Mostly oil shale' }, GB: { rest: 'Mostly gas' }, BR: { thermal: 'Gas, biomass, nuclear, coal and oil' }, TW: { thermal: 'Combined heat and power' } };
+// What each operator counts as "other", from the names it gives its own groups.
+const OTHER = { DE: 'Small conventional and small renewable groups', LU: 'Small conventional and small renewable groups', BE: 'Waste and other plants', CZ: "Alternative sources and factories' own plants", FI: 'Reserve plants and an estimate for small plants',
+  HU: 'Waste, other renewables and other plants', GB: 'Not explained by Elexon', LT: 'Not explained by Litgrid', US: 'Not explained by EIA' };
 let monthly = null;
 export async function inside(country, fuel, span) {
   const parts = PARTS[country]?.[fuel];
-  if (!parts) return WORDS[country]?.[fuel] || '';
+  if (!parts) return (fuel === 'other' ? OTHER[country] : WORDS[country]?.[fuel]) || '';
   const all = (await (monthly ||= get('/data/fuels.json?v=1').catch((e) => { monthly = null; throw e; }))).countries[country], out = Object.keys(all).sort();
   const key = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
   let months = span.kind === 'all' ? out : span.kind === 'live' ? [] : out.filter((m) => m >= key(span.from) && m <= key(span.to - 1));
