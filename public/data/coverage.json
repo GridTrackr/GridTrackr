@@ -141,18 +141,24 @@
    "licence": "No licence stated",
    "caveat": "Not split by source. Collected since 26 December 2026."
   },
-  "esett_no": {
-   "name": "eSett",
-   "url": "https://opendata.esett.com",
-   "licence": "CC0 1.0",
-   "terms": "https://creativecommons.org/publicdomain/zero/1.0/",
-   "caveat": "eSett publishes about two weeks later."
-  },
   "statnett": {
    "name": "Statnett",
    "url": "https://www.statnett.no/en/for-stakeholders-in-the-power-industry/data-from-the-power-system/",
    "licence": "No licence stated",
-   "caveat": "The live total is Statnett's."
+   "caveat": "Live total from Statnett."
+  },
+  "elhub": {
+   "name": "Elhub",
+   "url": "https://elhub.no/data/",
+   "licence": "CC BY 4.0",
+   "terms": "https://creativecommons.org/licenses/by/4.0/",
+   "caveat": "By fuel through yesterday."
+  },
+  "esett_settled": {
+   "name": "eSett",
+   "url": "https://opendata.esett.com",
+   "licence": "CC0 1.0",
+   "terms": "https://creativecommons.org/publicdomain/zero/1.0/"
   }
  },
  "zones": {
@@ -691,13 +697,18 @@
    "data": [
     [
      "Generation by fuel",
-     "15 min",
-     "esett_no"
+     "hourly",
+     "elhub"
     ],
     [
      "Load",
+     "hourly",
+     "elhub"
+    ],
+    [
+     "Settled figures, after two weeks",
      "15 min",
-     "esett_no"
+     "esett_settled"
     ]
    ]
   },
@@ -706,13 +717,18 @@
    "data": [
     [
      "Generation by fuel",
-     "15 min",
-     "esett_no"
+     "hourly",
+     "elhub"
     ],
     [
      "Load",
+     "hourly",
+     "elhub"
+    ],
+    [
+     "Settled figures, after two weeks",
      "15 min",
-     "esett_no"
+     "esett_settled"
     ]
    ]
   },
@@ -721,13 +737,18 @@
    "data": [
     [
      "Generation by fuel",
-     "15 min",
-     "esett_no"
+     "hourly",
+     "elhub"
     ],
     [
      "Load",
+     "hourly",
+     "elhub"
+    ],
+    [
+     "Settled figures, after two weeks",
      "15 min",
-     "esett_no"
+     "esett_settled"
     ]
    ]
   },
@@ -736,13 +757,18 @@
    "data": [
     [
      "Generation by fuel",
-     "15 min",
-     "esett_no"
+     "hourly",
+     "elhub"
     ],
     [
      "Load",
+     "hourly",
+     "elhub"
+    ],
+    [
+     "Settled figures, after two weeks",
      "15 min",
-     "esett_no"
+     "esett_settled"
     ]
    ]
   },
@@ -751,13 +777,18 @@
    "data": [
     [
      "Generation by fuel",
-     "15 min",
-     "esett_no"
+     "hourly",
+     "elhub"
     ],
     [
      "Load",
+     "hourly",
+     "elhub"
+    ],
+    [
+     "Settled figures, after two weeks",
      "15 min",
-     "esett_no"
+     "esett_settled"
     ]
    ]
   },
@@ -901,12 +932,12 @@
    "data": [
     [
      "Generation by fuel",
-     "1 hour",
+     "hourly",
      "eles"
     ],
     [
      "Load",
-     "1 hour",
+     "hourly",
      "eles"
     ]
    ]
@@ -931,7 +962,7 @@
    "data": [
     [
      "Generation by fuel",
-     "1 hour",
+     "hourly",
      "eso"
     ]
    ]
@@ -956,12 +987,12 @@
    "data": [
     [
      "Generation (total)",
-     "1 hour",
+     "hourly",
      "nosbih"
     ],
     [
      "Load",
-     "1 hour",
+     "hourly",
      "nosbih"
     ]
    ]

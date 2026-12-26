@@ -20,12 +20,14 @@ const p2 = (n) => String(n).padStart(2, '0');
 const MBA = { NO1: '10YNO_1________2', NO2: '10YNO_2________T', NO3: '10YNO_3________J', NO4: '10YNO_4________9', NO5: '10Y1001A1001A48H',
   SE1: '10Y1001A1001A44P', SE2: '10Y1001A1001A45N', SE3: '10Y1001A1001A46L', SE4: '10Y1001A1001A47J' };
 const ESETT = { hydro: 'hydro', nuclear: 'nuclear', solar: 'solar', thermal: 'thermal', wind: 'wind_onshore', windOffshore: 'wind_offshore', energyStorage: 'storage', other: 'other' };
-// Sweden is out the next day, Norway only once its settlement is final, about two weeks later.
+// Sweden is out the next day, Norway only once its settlement is final, about two weeks later; until then Norway comes from Elhub.
 // eSett allows five requests a second, so the zones of one visitor's request (span is that request's own object) take turns.
 const turns = new WeakMap();
 const inTurn = (span, fn) => { const p = (turns.get(span) || Promise.resolve()).catch(() => {}).then(fn); turns.set(span, p); return p; };
+export const SETTLED = 16 * DAY;
 export async function nordic(span, env, zone) {
-  const { until } = span, live = until > Date.now(), since = span.since - (live ? (zone[0] === 'N' ? 16 : 2) * DAY : 0); // so that the live view has its two days too
+  if (zone[0] === 'N' && span.until > Date.now() - SETTLED) return elhub(span, zone);
+  const { until } = span, live = until > Date.now(), since = span.since - (live ? 2 * DAY : 0); // so that the live view has its two days too
   const ask = (path) => inTurn(span, async () => {
     const url = `https://api.opendata.esett.com/${path}?${new URLSearchParams({ start: iso(since).replace('Z', '.000Z'), end: iso(until).replace('Z', '.000Z'), mba: MBA[zone] })}`;
     for (let k = 0; ; k++) {
@@ -44,18 +46,48 @@ export async function nordic(span, env, zone) {
   return build(rows, {
     resolution: res(g),
     source: { name: 'eSett Open Data', url: 'https://opendata.esett.com', licence: 'CC0 1.0', credit: 'eSett' },
-    note: `Metered production from the Nordic imbalance settlement, published ${zone[0] === 'N' ? 'about two weeks later' : 'the next day'}.`,
+    note: `Metered production from the Nordic imbalance settlement, published the next day.`,
     load: { rows: l.filter((r) => r[0] > last).map(([ms, step, r]) => [ms, r.total === null ? null : (-r.total * HOUR) / step]), resolution: res(l), note: 'Metered and profiled consumption.' },
   });
 }
 
-/* ---------------- Norway as a whole: Statnett, hourly and live, not split by source ---------------- */
+/* ---------------- Norway: Elhub, the metering hub: hourly by source and price area, through yesterday ---------------- */
+// Elhub reads the clock time as Norwegian whatever offset is given, so it gets Norwegian time.
+const oslo = (ms) => {
+  const [y, m, d, h, mi] = localDay(ms, 'Europe/Oslo', true);
+  return `${y}-${p2(m)}-${p2(d)}T${p2(h)}:${p2(mi)}:00+0${Math.round((Date.UTC(y, m - 1, d, h, mi) - ms) / HOUR)}:00`;
+};
+async function elhubRows(dataset, group, since, until, zone) {
+  const { data } = await getJson(`https://api.elhub.no/energy-data/v0/price-areas${zone ? `/${zone}` : ''}?${new URLSearchParams({ dataset, startDate: oslo(since), endDate: oslo(until) })}`);
+  return [data].flat().flatMap((a) => Object.values(a.attributes).filter(Array.isArray).flat()).map((r) => [Date.parse(r.startTime), r[group], r.quantityKwh / 1000]).filter((r) => r[0] >= since && r[0] < until);
+}
+const ELHUB = { hydro: 'hydro', thermal: 'thermal', wind: 'wind_onshore', solar: 'solar', other: 'other' };
+const elhubFuel = (since, until, zone) => elhubRows('PRODUCTION_PER_GROUP_MBA_HOUR', 'productionGroup', since, until, zone).then((d) => d.map(([ms, g, v]) => [ms, ELHUB[g] || 'other', v]));
+const ELHUB_SOURCE = { name: 'Elhub', url: 'https://elhub.no/data/', licence: 'CC BY 4.0', credit: 'Elhub' };
+async function elhub(span, zone) {
+  const live = span.until > Date.now(), since = span.since - (live ? 2 * DAY : 0), until = Math.min(span.until, Math.ceil(Date.now() / HOUR) * HOUR);
+  const [gen, use] = await Promise.all([elhubFuel(since, until, zone), elhubRows('CONSUMPTION_PER_GROUP_MBA_HOUR', 'consumptionGroup', since, until, zone)]);
+  const from = live ? gen.reduce((m, r) => Math.max(m, r[0]), 0) - 2 * DAY : -Infinity, load = new Map();
+  for (const [ms, , v] of use) if (ms > from) load.set(ms, (load.get(ms) || 0) + v);
+  return build(gen.filter((r) => r[0] > from), {
+    resolution: 'PT1H', source: ELHUB_SOURCE, note: 'Metered production, published the next day.',
+    load: { rows: [...load], resolution: 'PT1H', note: 'Metered consumption, without grid losses.' },
+  });
+}
+
+/* ---------------- Norway as a whole: Statnett, hourly and live; split by source up to where Elhub has got ---------------- */
 export async function statnett({ since, until }) {
-  const d = await getJson(`https://driftsdata.statnett.no/restapi/ProductionConsumption/GetData?${new URLSearchParams({ FromInTicks: since, ToInTicks: Math.min(until, Date.now()), Frequency: 'Hours' })}`);
+  const end = Math.min(until, Date.now());
+  const [d, split] = await Promise.all([
+    getJson(`https://driftsdata.statnett.no/restapi/ProductionConsumption/GetData?${new URLSearchParams({ FromInTicks: since, ToInTicks: end, Frequency: 'Hours' })}`),
+    elhubFuel(since, Math.ceil(end / HOUR) * HOUR).catch((e) => { console.error('elhub', e.message); return []; }), // the live total alone is still worth showing
+  ]);
+  const sums = new Map(), done = split.reduce((m, r) => Math.max(m, r[0]), 0);
+  for (const [ms, f, v] of split) sums.set(`${ms} ${f}`, [ms, f, (sums.get(`${ms} ${f}`)?.[2] || 0) + v]); // the five areas together
   const at = (v) => v.map((x, i) => [d.StartPointUTC + i * d.PeriodTickMs, x]).filter((r) => r[0] >= since);
-  return build(at(d.Production).map(([ms, x]) => [ms, 'total', x]), {
-    resolution: 'PT1H', source: { name: 'Statnett', url: 'https://www.statnett.no/en/for-stakeholders-in-the-power-industry/data-from-the-power-system/', licence: NONE, credit: 'Statnett' },
-    note: 'Measured output of the larger plants plus an estimate for small ones. Split by source in the price areas, about two weeks later.',
+  return build([...sums.values(), ...at(d.Production).filter((r) => r[0] > done).map(([ms, x]) => [ms, 'total', x])], {
+    whole: true, resolution: 'PT1H', source: { name: 'Elhub + Statnett', url: 'https://elhub.no/data/', licence: `CC BY 4.0 (Elhub) + ${NONE} (Statnett)`, credit: 'Elhub, Statnett' },
+    note: 'Metered production by source (Elhub) through yesterday, then the live total (Statnett), which is not split by source.',
     load: { rows: at(d.Consumption), resolution: 'PT1H', note: 'Production plus net imports.' },
   });
 }

@@ -7,7 +7,7 @@
 
 import { REGIONS as AU_REGIONS, collect as auCollect, regionRows as auRows } from './aemo.js';
 import { FUELS, HOUR, iso, getJson, getRaw, build, localMs } from './common.js';
-import { nordic, statnett, ee, pl, cz, hu, si, bg, stored } from './europe.js';
+import { nordic, statnett, SETTLED, ee, pl, cz, hu, si, bg, stored } from './europe.js';
 import { OFF } from '../public/js/off.js';
 export { collectEU } from './europe.js';
 
@@ -449,7 +449,7 @@ const ALL = {
 export const ZONES = Object.fromEntries(Object.entries(ALL).filter(([, z]) => !OFF.includes(z.country)));
 // Countries whose operator publishes its own total; used instead of adding the zones up.
 const COUNTRY_TOTAL = { US: { fn: us, arg: 'US48' }, BR: { fn: br, arg: 'SIN' },
-  NO: { fn: statnett, recent: 15 * 24 * HOUR } }; // only for this long back; before that the zones are complete and split by source
+  NO: { fn: statnett, recent: SETTLED } }; // only for this long back; before that the zones are added up
 export const COUNTRY_NAMES = { DE: 'Germany', LU: 'Luxembourg', FR: 'France', GB: 'United Kingdom', BE: 'Belgium', DK: 'Denmark', IE: 'Ireland', FI: 'Finland', NO: 'Norway', SE: 'Sweden', US: 'United States', AU: 'Australia', BR: 'Brazil', TW: 'Taiwan', NZ: 'New Zealand' };
 export const zonesOf = (country) => Object.keys(ZONES).filter((z) => ZONES[z].country === country && !ZONES[z].within);
 

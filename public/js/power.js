@@ -81,6 +81,7 @@ export function dominant(d) {
     const s = v.reduce((a, x) => a + Math.max(0, x || 0), 0), k = GROUP[f] || f;
     sums[k] = (sums[k] || 0) + s; parts[f] = s; all += s;
   }
+  if (Object.keys(sums).some((k) => k !== 'total' && sums[k])) delete sums.total; // hours not split by source say nothing about the largest one
   const [k, v] = Object.entries(sums).reduce((a, b) => (b[1] > a[1] ? b : a), ['other', 0]);
   if (!v) return null;
   const fuel = k === 'coal' && (parts.lignite || 0) > (parts.coal || 0) ? 'lignite' : k;

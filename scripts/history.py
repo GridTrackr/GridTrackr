@@ -434,7 +434,7 @@ def each_day(a, b):
 
 
 def esett(zones):
-    """Totals per day (Danish time, as all of eSett) in MWh. Norway's newest two weeks are not out yet."""
+    """Totals per day (Danish time, as all of eSett) in MWh."""
     fuels = {'hydro': 'hydro', 'nuclear': 'nuclear', 'solar': 'solar', 'thermal': 'thermal', 'wind': 'wind_onshore', 'windOffshore': 'wind_offshore', 'energyStorage': 'storage', 'other': 'other'}
 
     def read(a, b):
@@ -461,6 +461,24 @@ def esett(zones):
                         v.pop(f, None)
         return res
     return read
+
+
+def no(a, b):
+    """eSett, and Elhub for the days eSett has not settled yet."""
+    res = esett({'NO1': '10YNO_1________2', 'NO2': '10YNO_2________T', 'NO3': '10YNO_3________J', 'NO4': '10YNO_4________9', 'NO5': '10Y1001A1001A48H'})(a, b)
+    fuels, x = {'hydro': 'hydro', 'thermal': 'thermal', 'wind': 'wind_onshore', 'solar': 'solar'}, max(a, b - 24 * DAY)
+    z = zoneinfo.ZoneInfo('Europe/Oslo')
+    mid = lambda d: dt.datetime.combine(d, dt.time(), z).isoformat()
+    new = collections.defaultdict(lambda: collections.defaultdict(float))
+    for ds, group in (('PRODUCTION_PER_GROUP_MBA_HOUR', 'productionGroup'), ('CONSUMPTION_PER_GROUP_MBA_HOUR', 'consumptionGroup')):
+        for area in get('https://api.elhub.no/energy-data/v0/price-areas', dataset=ds, startDate=mid(x), endDate=mid(b + DAY))['data']:
+            for r in next(v for v in area['attributes'].values() if isinstance(v, list)):
+                d = dt.date.fromisoformat(r['startTime'][:10])
+                new[area['id'], d]['load' if group == 'consumptionGroup' else fuels.get(r[group], 'other')] += r['quantityKwh'] / 1000 / hours(d, 'Europe/Oslo')
+    for (zone, d), v in new.items():
+        if d not in res[zone] and 'hydro' in v and 'load' in v:
+            res[zone][d] = dict(v)
+    return res
 
 
 def ee(a, b):
@@ -588,8 +606,11 @@ def bg(a, b):
         s, by = text(f'https://www.eso.bg/doc/?generation_per_day&date={d:%d.%m.%Y}').decode('utf-8', 'replace'), collections.defaultdict(float)
         n = len((re.search(r'xValues = \[([\d,]*)\]', s) or [0, ''])[1].split(','))
         for name, vals in re.findall(r"name: '([^']+)', y: \[([^\]]*)\]", s):
-            v = [float(x) for x in vals.split(',') if x and x != 'null']
-            by[fuels.get(name, 'other')] += sum(v) / n
+            v = [float(x) for x in vals.split(',') if x and x not in ('null', 'NaN')]
+            if v and len(v) < n - 2:
+                return d, {}  # too many hours without a figure
+            if v:
+                by[fuels.get(name, 'other')] += sum(v) / len(v)
         return d, dict(by) if n >= 22 else {}
     return {'BG': {d: v for d, v in pool(one, each_day(a, b), 3) if v.get('nuclear') is not None and sum(v.values())}}
 
@@ -621,7 +642,7 @@ SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), 
            'FI': (own('zone=FI', 'FI', 'Europe/Helsinki', 20, 5, 7), dt.date(2018, 1, 1)), 'US': (own('country=US', 'US', 'America/New_York', 1, 8, 0), dt.date(2019, 1, 1)),
            'US-REGIONS': (us_regions, dt.date(2019, 1, 1)), 'BR': (br, dt.date(2018, 1, 1)), 'AU': (au, dt.date(2018, 1, 1)),
            'TW': (own('zone=TW', 'TW', 'Asia/Taipei', 6, 8, 0), dt.date(2026, 12, 27)),  # Taiwan only from the day we began to store it
-           'NO': (esett({'NO1': '10YNO_1________2', 'NO2': '10YNO_2________T', 'NO3': '10YNO_3________J', 'NO4': '10YNO_4________9', 'NO5': '10Y1001A1001A48H'}), dt.date(2018, 1, 1)),
+           'NO': (no, dt.date(2018, 1, 1)),
            'SE': (esett({'SE1': '10Y1001A1001A44P', 'SE2': '10Y1001A1001A45N', 'SE3': '10Y1001A1001A46L', 'SE4': '10Y1001A1001A47J'}), dt.date(2018, 1, 1)),
            'EE': (ee, dt.date(2018, 1, 1)), 'PL': (pl, dt.date(2024, 6, 14)), 'CZ': (cz, dt.date(2018, 1, 1)), 'HU': (hu, dt.date(2018, 1, 1)), 'SI': (si, dt.date(2018, 1, 1)), 'BG': (bg, dt.date(2023, 1, 1)), 'LT': (lt, dt.date(2023, 1, 1)),
            # these show only the current figures, so their history starts when we began to store them

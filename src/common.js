@@ -11,7 +11,7 @@ export const HOUR = 3600e3;
 export const iso = (ms) => new Date(ms).toISOString().replace('.000Z', 'Z');
 // Local preview only: hosts that block browser requests are fetched through the dev server.
 const PROXY_HOSTS = ['api.energidataservice.dk', 'www.smartgriddashboard.com', 'data.fingrid.fi', 'nemweb.com.au', 'api.opendata.esett.com', 'dashboard.elering.ee',
-  'api.raporty.pse.pl', 'www.ceps.cz', 'rtdwweb.mavir.hu', 'www.eles.si', 'www.eso.bg', 'driftsdata.statnett.no',
+  'api.raporty.pse.pl', 'www.ceps.cz', 'rtdwweb.mavir.hu', 'www.eles.si', 'www.eso.bg', 'driftsdata.statnett.no', 'api.elhub.no',
   'www.transelectrica.ro', 'moldelectrica.md', 'www.litgrid.eu', 'www.nosbih.ba'];
 const viaProxy = (url) => (globalThis.GT_DEV_PROXY && PROXY_HOSTS.includes(new URL(url).host) ? `/__proxy?u=${encodeURIComponent(url)}` : url);
 export const getJson = async (url, init) => {
@@ -38,8 +38,9 @@ export function build(rows, meta) {
     o[fuel] = (o[fuel] || 0) + v;
   }
   const t = [...times.keys()].sort((a, b) => a - b);
-  // drop a trailing time step where most fuels are still missing (partly published)
-  while (t.length && Object.keys(times.get(t[t.length - 1])).length < fuels.size * 0.6) t.pop();
+  // drop a trailing time step where most fuels are still missing (partly published), unless the source says each step is whole
+  const { whole } = meta; delete meta.whole;
+  while (!whole && t.length && Object.keys(times.get(t[t.length - 1])).length < fuels.size * 0.6) t.pop();
   const order = Object.keys(FUELS).filter((f) => fuels.has(f));
   const load = meta.load; delete meta.load;
   const series = {};
