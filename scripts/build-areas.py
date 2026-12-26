@@ -16,7 +16,7 @@ UNITS = {'France': ('FR', 'FR'), 'Belgium': ('BE', 'BE'), 'Ireland': ('IE', 'IE'
          'Northern Ireland': ('GB', 'GB-NIR')}
 # Belgium's three regions are separate map units
 UNITS |= {k: ('BE', 'BE') for k in ('Flemish Region', 'Walloon Region', 'Brussels Capital Region', 'Flemish', 'Walloon', 'Brussels')}
-UNITS |= {'Estonia': ('EE', 'EE'), 'Lithuania': ('LT', 'LT'), 'Poland': ('PL', 'PL'), 'Czechia': ('CZ', 'CZ'), 'Hungary': ('HU', 'HU'), 'Slovenia': ('SI', 'SI'), 'Romania': ('RO', 'RO'),
+UNITS |= {'Estonia': ('EE', 'EE'), 'Lithuania': ('LT', 'LT'), 'Poland': ('PL', 'PL'), 'Czechia': ('CZ', 'CZ'), 'Hungary': ('HU', 'HU'), 'Slovenia': ('SI', 'SI'), 'Italy': ('IT', 'IT'), 'Romania': ('RO', 'RO'),
           'Bulgaria': ('BG', 'BG'), 'Moldova': ('MD', 'MD'), **{k: ('BA', 'BA') for k in ('Bosnia and Herzegovina', 'Republic Srpska', 'Brcko District')}}
 STATES = {'New South Wales': 'AU-NSW1', 'Australian Capital Territory': 'AU-NSW1', 'Jervis Bay Territory': 'AU-NSW1', 'Queensland': 'AU-QLD1',
           'Victoria': 'AU-VIC1', 'South Australia': 'AU-SA1', 'Tasmania': 'AU-TAS1',

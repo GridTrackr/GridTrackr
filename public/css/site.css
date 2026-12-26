@@ -5,7 +5,7 @@
   --text: #0a0a0a; --muted: #595959; --dim: #737373;
   --f-nuclear: #7c62e6; --f-lignite: #6f411b; --f-coal: #96969e; --f-gas: #ee6420; --f-oil: #8f2430; --f-thermal: #d28e05;
   --f-biomass: #86c768; --f-hydro: #2f80e0; --f-pumped_storage: #1a4c8c; --f-wind_onshore: #12b094; --f-wind_offshore: #0a6156;
-  --f-wind: #12b094; --f-solar: #efb000; --f-geothermal: #a8402c; --f-storage: #e776a8; --f-other: #767676; --f-rest: #767676; --f-renewable: #4fa66a; --f-total: #767676;
+  --f-wind: #12b094; --f-solar: #efb000; --f-geothermal: #a8402c; --f-storage: #e776a8; --f-waste: #9a6b9c; --f-oil_shale: #7a5a3a; --f-other: #767676; --f-rest: #767676; --f-renewable: #4fa66a; --f-total: #767676;
   --sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 }
@@ -91,8 +91,10 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .mix td { padding-top: 6px; padding-bottom: 6px; }
 .mix td:first-child { white-space: nowrap; }
 .mix .len { width: 40%; }
-.mix tr:has(+ .made) td { border-bottom: 0; padding-bottom: 0; }
-.mix .made td { padding: 0 0 7px 26px; font-size: 12px; color: var(--dim); text-align: left; white-space: normal; }
+.mix .part td { border-top: 0; padding-top: 1px; padding-bottom: 5px; font-size: 12px; color: var(--dim); }
+.mix .part td:first-child { padding-left: 30px; }
+.mix .part .fi { width: 16px; height: 16px; margin-right: 8px; }
+.mix .part .len i { height: 6px; }
 .mix .len i { display: block; height: 10px; min-width: 2px; margin: 0; }
 .fi { width: 20px; height: 20px; margin: -2px 10px -2px 0; vertical-align: middle; fill: none; stroke: color-mix(in srgb, var(--c) 86%, #000); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 

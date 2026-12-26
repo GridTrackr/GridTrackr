@@ -237,6 +237,37 @@ export async function bg({ since, until }) {
   });
 }
 
+/* ---------------- Italy: Terna, generation by fuel for the whole country, load ---------------- */
+const TERNA = { Thermal: 'thermal', Hydro: 'hydro', Wind: 'wind', Photovoltaic: 'solar', Geothermal: 'geothermal', 'Self-consumption': 'other' };
+let ternaToken = null; // { value, until }: a token works for five minutes
+async function terna(path, name, days, env) {
+  const base = 'https://api.terna.it', [first, last] = [days[0], days.at(-1)].map(([y, m, d]) => `${p2(d)}/${p2(m)}/${y}`);
+  if (!ternaToken || ternaToken.until < Date.now()) {
+    const t = await (await fetchOk(`${base}/public-api/access-token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'client_credentials', client_id: env.TERNA_KEY, client_secret: env.TERNA_SECRET }).toString() })).json();
+    ternaToken = { value: t.access_token, until: Date.now() + (t.expires_in - 60) * 1000 };
+  }
+  const text = await (await fetchOk(`${base}${path}&${new URLSearchParams({ dateFrom: first, dateTo: last })}`, { headers: { authorization: `Bearer ${ternaToken.value}`, accept: 'application/json' } })).text();
+  const val = (x) => num(typeof x === 'string' ? x.replace(',', '.') : x);
+  return ((text.trim() && JSON.parse(text)[name]) || []).map((r) => [Date.parse(`${r.date.replace(' ', 'T')}${r.date_offset}`), r, val]);
+}
+const stepOf = (times) => { const t = [...new Set(times)].sort((a, b) => a - b); return t.length < 2 ? HOUR : Math.min(...t.slice(1).map((x, i) => x - t[i])); };
+export async function it({ since, until }, env) {
+  if (!env?.TERNA_KEY || !env?.TERNA_SECRET) throw Object.assign(new Error('Terna API key not set yet'), { status: 503 });
+  const days = daysOf(since, until, 'Europe/Rome'), inside = (ms) => ms >= since && ms < until;
+  // One after the other: Terna limits how fast a key may ask. An empty answer means that nothing is out yet.
+  const gen = await terna('/generation/v2.0/actual-generation?', 'actual_generation', days, env);
+  await new Promise((r) => setTimeout(r, 1100));
+  const use = await terna('/load/v2.0/total-load?biddingZone=Italy', 'total_load', days, env);
+  const step = stepOf(gen.map((r) => r[0])), PT = { [Q]: 'PT15M', [HOUR]: 'PT1H' }, lstep = stepOf(use.map((r) => r[0]));
+  const rows = gen.filter((r) => inside(r[0])).map(([ms, r, val]) => { const v = val(r.actual_generation_GWh); return [ms, TERNA[r.primary_source] || 'other', v === null ? null : v * 1000 * (HOUR / step)]; }); // energy per step to power
+  return build(rows, {
+    resolution: PT[step] || 'PT1H', source: { name: 'Terna', url: 'https://developer.terna.it/', licence: NONE, credit: 'Terna' },
+    note: 'Net generation. Other is power used on site by its producers.',
+    load: { rows: use.filter((r) => inside(r[0])).map(([ms, r, val]) => [ms, val(r.total_load_MW)]), resolution: PT[lstep] || 'PT1H', note: 'Total load.' },
+  });
+}
+
 /* ---------------- Collected by our own timer: operators that only show the current figures ---------------- */
 // Kept in KV as one entry per UTC day: { RO: { ms: { fuel: MW, load: MW } }, ... }.
 const COLLECT = {

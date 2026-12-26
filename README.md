@@ -32,6 +32,6 @@ Where an operator gives one figure for several fuels ("thermal"), `scripts/fuels
 
 ## Deploy
 
-Cloudflare Workers Builds deploys every push to `main` with `npx wrangler deploy` (config in `wrangler.jsonc`). Secrets such as `EIA_KEY` go under the Worker's *Settings → Variables and Secrets*.
+Cloudflare Workers Builds deploys every push to `main` with `npx wrangler deploy` (config in `wrangler.jsonc`). Secrets (`EIA_KEY`, `FINGRID_KEY`, and for Italy `TERNA_KEY` and `TERNA_SECRET`) go under the Worker's *Settings → Variables and Secrets*.
 
 The earlier EU gas storage page and its daily AGSI+ workflow are in git history (before this commit) for when gas is added back.

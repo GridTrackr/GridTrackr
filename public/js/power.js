@@ -4,7 +4,7 @@ import { get, countries, zonesOf } from '/js/coverage.js';
 export const FUELS = {
   nuclear: 'Nuclear', lignite: 'Lignite', coal: 'Hard coal', gas: 'Gas', oil: 'Oil', thermal: 'Thermal', biomass: 'Biomass', hydro: 'Hydro',
   pumped_storage: 'Pumped storage', wind_onshore: 'Wind onshore', wind_offshore: 'Wind offshore', wind: 'Wind', solar: 'Solar', geothermal: 'Geothermal',
-  storage: 'Batteries', renewable: 'Renewables', other: 'Other', rest: 'All other sources', total: 'All sources together',
+  storage: 'Batteries', waste: 'Waste', oil_shale: 'Oil shale', renewable: 'Renewables', other: 'Other', rest: 'All other sources', total: 'All sources together',
 };
 const HOUR = 3600e3, DAY = 24 * HOUR;
 const css = getComputedStyle(document.documentElement);
@@ -28,7 +28,7 @@ function minutes(id, total, period) {
   let refreshing = false;
   return keep(key, recent ? 280e3 : Infinity, async () => {
     let d;
-    const keyed = local && ['FI', 'US', 'BR', 'TW', 'LT', 'RO', 'MD', 'BA'].includes(id.split('-')[0]); // their keys or stored data are only on the live site
+    const keyed = local && ['FI', 'US', 'BR', 'TW', 'LT', 'RO', 'MD', 'BA', 'IT'].includes(id.split('-')[0]); // their keys or stored data are only on the live site
     if (local && !keyed) {
       globalThis.GT_DEV_PROXY = true;
       const m = await import('/__src/sources.js'); // local preview only: the same code the Worker runs
@@ -74,32 +74,32 @@ export function power(id, total, span) {
 
 // The largest source over the period. Onshore and offshore wind count as one, and so do hard coal and lignite.
 const GROUP = { wind_onshore: 'wind', wind_offshore: 'wind', lignite: 'coal' };
-// What is inside a figure that the operator does not split by fuel: shares from Eurostat's monthly figures (scripts/fuels.py),
-// for the months of the period on the page, or the latest twelve when it is too recent. Czech gas has its own row already.
+// What is inside a figure that the operator does not split by fuel. The shares come from public/data/fuels.json (scripts/fuels.py):
+// monthly, or yearly for Norway and Estonia. Czech gas has its own row already.
 const BURNT = ['coal', 'gas', 'oil', 'biomass', 'waste'], REST = [...BURNT, 'hydro'];
 const PARTS = {
-  CZ: { thermal: ['coal', 'oil', 'biomass', 'waste'] }, EE: { renewable: ['wind', 'biomass', 'solar', 'hydro'] }, PL: { rest: REST }, IE: { rest: REST },
-  ...Object.fromEntries(['BG', 'DK', 'FI', 'LT', 'SE', 'SI'].map((c) => [c, { thermal: BURNT }])),
+  CZ: { thermal: ['coal', 'oil', 'biomass', 'waste'] }, EE: { renewable: ['wind', 'biomass', 'solar', 'hydro'] }, PL: { rest: REST }, IE: { rest: REST }, BR: { thermal: [...BURNT, 'nuclear', 'other'] },
+  ...Object.fromEntries(['BG', 'DK', 'FI', 'IT', 'LT', 'SE', 'SI'].map((c) => [c, { thermal: BURNT }])),
 };
-// Where Eurostat has no figure, or not a separate one.
-const WORDS = { NO: { thermal: 'Mostly gas and waste' }, EE: { rest: 'Mostly oil shale' }, GB: { rest: 'Mostly gas' }, BR: { thermal: 'Gas, biomass, nuclear, coal and oil' }, TW: { thermal: 'Combined heat and power' } };
-// What each operator counts as "other", from the names it gives its own groups.
-const OTHER = { DE: 'Small conventional and small renewable groups', LU: 'Small conventional and small renewable groups', BE: 'Waste and other plants', CZ: "Alternative sources and factories' own plants", FI: 'Reserve plants and an estimate for small plants',
-  HU: 'Waste, other renewables and other plants', GB: 'Not explained by Elexon', LT: 'Not explained by Litgrid', US: 'Not explained by EIA' };
-let monthly = null;
+const YEARLY = { NO: { thermal: [...BURNT, 'other'] }, EE: { rest: ['oil_shale', 'gas', 'oil', 'waste'] } };
+// What each operator counts as "other", from the names it gives its own groups. Shown when the row is pointed at.
+export const OTHER = { DE: 'Small conventional and small renewable groups', LU: 'Small conventional and small renewable groups', BE: 'Waste and other plants', CZ: "Alternative sources and factories' own plants", FI: 'Reserve plants and an estimate for small plants',
+  HU: 'Waste, other renewables and other plants', IT: 'Power used on site by its producers' };
+let mixes = null;
+// For the period on the page, or the latest twelve months (or year) when it is too recent: { shares: [[fuel, 0 to 1], ...], when, source }.
 export async function inside(country, fuel, span) {
-  const parts = PARTS[country]?.[fuel];
-  if (!parts) return (fuel === 'other' ? OTHER[country] : WORDS[country]?.[fuel]) || '';
-  const all = (await (monthly ||= get('/data/fuels.json?v=1').catch((e) => { monthly = null; throw e; }))).countries[country], out = Object.keys(all).sort();
-  const key = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
-  let months = span.kind === 'all' ? out : span.kind === 'live' ? [] : out.filter((m) => m >= key(span.from) && m <= key(span.to - 1));
-  const recent = !months.length;
-  if (recent) { if (span.from && key(span.from) < out[0]) return ''; months = out.slice(-12); }
-  const name = (m) => new Date(`${m}-15`).toLocaleString('en-GB', { month: 'short', year: 'numeric' });
-  const sums = parts.map((p) => [p, months.reduce((t, m) => t + (all[m][p] || 0), 0)]).sort((x, y) => y[1] - x[1]), total = sums.reduce((t, x) => t + x[1], 0);
-  const list = sums.map(([p, v]) => [p, Math.round((v / total) * 100)]).filter((x) => x[1] > 0).map(([p, v]) => `${p} ${v}%`).join(', ');
-  const when = recent ? `12 months to ${name(months.at(-1))}` : months.length === 1 ? name(months[0]) : months.length === 12 && span.kind === 'year' ? months[0].slice(0, 4) : `${name(months[0])} to ${name(months.at(-1))}`;
-  return `${list[0].toUpperCase()}${list.slice(1)} (Eurostat, ${when})`;
+  const parts = PARTS[country]?.[fuel] || YEARLY[country]?.[fuel], yearly = !PARTS[country]?.[fuel];
+  if (!parts) return null;
+  const all = (await (mixes ||= get('/data/fuels.json?v=2').catch((e) => { mixes = null; throw e; })))[yearly ? 'yearly' : 'countries'][country], out = Object.keys(all || {}).sort();
+  if (!out.length) return null;
+  const key = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`.slice(0, yearly ? 4 : 7); };
+  let of = span.kind === 'all' ? out : span.kind === 'live' ? [] : out.filter((m) => m >= key(span.from) && m <= key(span.to - 1));
+  if (!of.length) { if (span.from && key(span.from) < out[0]) return null; of = out.slice(yearly ? -1 : -12); }
+  const sums = parts.map((p) => [p, of.reduce((t, m) => t + (all[m][p] || 0), 0)]), total = sums.reduce((t, x) => t + x[1], 0);
+  if (!total) return null;
+  const name = (m) => (yearly ? m : new Date(`${m}-15`).toLocaleString('en-GB', { month: 'short', year: 'numeric' }));
+  return { shares: sums.map(([p, v]) => [p, v / total]).filter((x) => x[1] >= 0.01).sort((x, y) => y[1] - x[1]), source: country === 'BR' ? 'ONS' : 'Eurostat',
+    when: of.length === 1 ? name(of[0]) : `${name(of[0])} to ${name(of.at(-1))}` };
 }
 export function dominant(d) {
   const sums = {}, parts = {};

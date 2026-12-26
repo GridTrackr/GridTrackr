@@ -7,7 +7,7 @@
 
 import { REGIONS as AU_REGIONS, collect as auCollect, regionRows as auRows } from './aemo.js';
 import { FUELS, HOUR, iso, getJson, getRaw, build, localMs } from './common.js';
-import { nordic, statnett, SETTLED, ee, pl, cz, hu, si, bg, stored } from './europe.js';
+import { nordic, statnett, SETTLED, ee, pl, cz, hu, si, bg, it, stored } from './europe.js';
 import { OFF } from '../public/js/off.js';
 export { collectEU } from './europe.js';
 
@@ -430,6 +430,7 @@ const ALL = {
   CZ: { country: 'CZ', name: 'Czech Republic', fn: cz },
   HU: { country: 'HU', name: 'Hungary', fn: hu },
   SI: { country: 'SI', name: 'Slovenia', fn: si },
+  IT: { country: 'IT', name: 'Italy', fn: it },
   RO: { country: 'RO', name: 'Romania', fn: stored, arg: 'RO' },
   BG: { country: 'BG', name: 'Bulgaria', fn: bg },
   MD: { country: 'MD', name: 'Moldova', fn: stored, arg: 'MD' },

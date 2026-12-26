@@ -1,9 +1,9 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
-import { makeMap, zoomFor } from '/js/map.js?v=18';
-import { power, dominant, colorOf, FUELS, inside } from '/js/power.js?v=10';
+import { makeMap, zoomFor } from '/js/map.js?v=19';
+import { power, dominant, colorOf, FUELS, OTHER, inside } from '/js/power.js?v=11';
 import { makePeriod, bins, total, native, nameOf } from '/js/period.js?v=8';
-import { icon } from '/js/icons.js?v=2';
+import { icon } from '/js/icons.js?v=3';
 
 const panel = document.getElementById('panel');
 let selected = null; // country id
@@ -36,10 +36,10 @@ function detail(id, z) {
     <div class="tools"><h1>${esc(byZone ? label(z) : countries[id].name)}</h1><select id="step" aria-label="Time step">${now.menu(finest())}</select></div>
     ${toggle}${tabs}
     <div class="live" id="live"><div class="wait">Loading</div></div>
-    <p class="fine">Source${srcs.length > 1 ? 's' : ''}: ${srcs.map((x) => {
+    <p class="fine">Source<span id="many">${srcs.length > 1 ? 's' : ''}</span>: ${srcs.map((x) => {
     const licence = x.credit || x.licence === 'No licence stated' ? '' : x.terms ? ` (<a href="${esc(x.terms)}" target="_blank" rel="noopener license">${esc(x.licence)}</a>)` : ` (${esc(x.licence)})`;
     return `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>${licence}`;
-  }).join(', ')}. ${srcs.flatMap((x) => [x.credit && `${esc(x.credit)}.`, esc(x.caveat || '')]).filter(Boolean).join(' ')}</p>`;
+  }).join(', ')}<span id="est"></span>.${srcs.filter((x) => x.credit).map((x) => ` ${esc(x.credit)}.`).join('')}</p>`;
   document.getElementById('step').addEventListener('change', (e) => now.pick(e.target.value));
   panel.querySelectorAll('[data-zone]').forEach((b) => b.addEventListener('click', () => openZone(b.dataset.zone)));
   document.getElementById('zsel')?.addEventListener('change', (e) => openZone(e.target.value));
@@ -126,8 +126,12 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     box.innerHTML = `<div class="wait">${busy ? 'The source is slow to answer. Trying again.' : total && !/key|set up/i.test(e.message) ? 'Not every zone has data for this period, so there is no total. Turn on Show zones and pick one.' : /answered 404/.test(e.message) ? 'No data for this period yet.' : /key|set up/i.test(e.message) ? 'Data for this market is being connected.' : 'The source did not answer just now. Try again in a minute.'}</div>`;
     return;
   }
-  const made = await Promise.all(Object.keys(d.series).map((f) => inside(selected, f, asked).catch(() => ''))); // what is in figures not split by fuel
+  const made = await Promise.all(Object.keys(d.series).map((f) => (id === selected ? inside(selected, f, asked).catch(() => null) : null))); // what is in figures not split by fuel, for whole countries
   if (old()) return;
+  if (made.some((m) => m?.source === 'Eurostat') && panel.querySelector('#est')) {
+    panel.querySelector('#est').innerHTML = ', <a href="https://ec.europa.eu/eurostat/databrowser/view/nrg_cb_pem" target="_blank" rel="noopener">Eurostat</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener license">CC BY 4.0</a>)';
+    panel.querySelector('#many').textContent = 's';
+  }
   if (d.refreshing && tries > 0) setTimeout(() => { if (!old()) draw(tries - 1); }, 10e3);
   box.classList.remove('busy');
   box.dataset.shows = `${id} ${mine.kind}`;
@@ -219,9 +223,13 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     box.querySelector('#unit').textContent = u.name;
     box.querySelector('#wf').textContent = whenF && `, ${whenF.split(' · ')[0]}`;
     const most = Math.max(...mix.map(pos)) || 1, all = stacked(mix).at(-1);
+    const row = (f, v, tip, part) => { // part: a fuel inside the figure above it, worked out from its share
+      const share = all ? (pos(v) / all) * 100 : 0;
+      return `<tr${part ? ' class="part"' : ''}${tip ? ` title="${esc(tip)}"` : ''}><td style="--c:${colorOf(f)}">${icon(f)}${esc(part && f === 'coal' ? 'Coal' : FUELS[f] || f)}</td><td class="len"><i style="width:${((pos(v) / most) * 100).toFixed(1)}%;background:${colorOf(f)}"></i></td><td>${part ? '~' : ''}${u.num(v)}</td><td class="q">${share > 0 && share < 0.5 ? '&lt;1' : Math.round(share)}%</td></tr>`;
+    };
     box.querySelector('.mix tbody').innerHTML = order.filter((k) => mix[k] != null && !(fuels[k] === 'other' && pos(mix[k]) < all * 0.005)).map((k) => {
-      const v = mix[k], share = all ? (pos(v) / all) * 100 : 0;
-      return `<tr><td style="--c:${colorOf(fuels[k])}">${icon(fuels[k])}${esc(FUELS[fuels[k]] || fuels[k])}</td><td class="len"><i style="width:${((pos(v) / most) * 100).toFixed(1)}%;background:${colorOf(fuels[k])}"></i></td><td>${u.num(v)}</td><td class="q">${share > 0 && share < 0.5 ? '&lt;1' : Math.round(share)}%</td></tr>${made[k] ? `<tr class="made"><td colspan="4">${esc(made[k])}</td></tr>` : ''}`;
+      const v = mix[k];
+      return `${row(fuels[k], v, fuels[k] === 'other' ? OTHER[selected] : '')}${pos(v) && made[k] ? made[k].shares.map(([f, part]) => row(f, v * part, `Estimated from ${made[k].source}, ${made[k].when}`, true)).join('') : ''}`;
     }).join('');
   };
   // What the finger or mouse points at is also written above the charts, as the figures at the top may be off the screen.

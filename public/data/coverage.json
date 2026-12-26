@@ -159,6 +159,11 @@
    "url": "https://opendata.esett.com",
    "licence": "CC0 1.0",
    "terms": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "terna": {
+   "name": "Terna",
+   "url": "https://developer.terna.it/",
+   "licence": "No licence stated"
   }
  },
  "zones": {
@@ -996,6 +1001,21 @@
      "nosbih"
     ]
    ]
+  },
+  "IT": {
+   "name": "Italy",
+   "data": [
+    [
+     "Generation by fuel",
+     "hourly",
+     "terna"
+    ],
+    [
+     "Load",
+     "hourly",
+     "terna"
+    ]
+   ]
   }
  },
  "countries": {
@@ -1181,6 +1201,12 @@
    "name": "Bosnia and Herzegovina",
    "zones": [
     "BA"
+   ]
+  },
+  "IT": {
+   "name": "Italy",
+   "zones": [
+    "IT"
    ]
   }
  }
