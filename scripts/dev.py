@@ -58,7 +58,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         p = path.split('?', 1)[0].split('#', 1)[0]
         if p.startswith('/__src/'):
             return os.path.join(src, os.path.basename(p))
-        return super().translate_path(path)
+        fs = super().translate_path(path)
+        return fs + '.html' if os.path.isfile(fs + '.html') else fs  # /map serves map.html, as on the live site
 
     def do_GET(self):
         if self.path.startswith('/__proxy?'):

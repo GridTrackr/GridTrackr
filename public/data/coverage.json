@@ -1283,43 +1283,52 @@
  },
  "countries": {
   "DE": {
+   "name": "Germany and Luxembourg",
    "zones": [
     "DE-LU"
    ]
   },
   "LU": {
+   "name": "Luxembourg",
    "zones": [
     "DE-LU"
    ]
   },
   "FR": {
+   "name": "France",
    "zones": [
     "FR"
    ]
   },
   "GB": {
+   "name": "United Kingdom",
    "zones": [
     "GB-GBN",
     "GB-NIR"
    ]
   },
   "BE": {
+   "name": "Belgium",
    "zones": [
     "BE"
    ]
   },
   "DK": {
+   "name": "Denmark",
    "zones": [
     "DK1",
     "DK2"
    ]
   },
   "IE": {
+   "name": "Ireland",
    "zones": [
     "IE"
    ]
   },
   "US": {
+   "name": "United States",
+   "soon": true,
    "zones": [
     "US-AEC",
     "US-AECI",
@@ -1393,6 +1402,8 @@
    ]
   },
   "AU": {
+   "name": "Australia",
+   "soon": true,
    "zones": [
     "AU-NSW1",
     "AU-QLD1",

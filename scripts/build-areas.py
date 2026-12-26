@@ -1,0 +1,82 @@
+"""Builds public/data/areas.json: the outlines the map colours in, one feature per zone.
+
+Input (Natural Earth, public domain, https://github.com/nvkelso/natural-earth-vector, folder geojson):
+  ne_10m_admin_0_map_units.geojson and ne_10m_admin_1_states_provinces.geojson
+
+    python -I scripts/build-areas.py map_units.geojson admin_1.geojson public/data/areas.json
+
+Only the parts a grid operator's data covers are included: mainland France, the lower 48 US states, Australia's
+eastern market. Coasts are generous on purpose, because the map draws its own water on top.
+"""
+import json
+import sys
+
+UNITS = {'France': ('FR', 'FR'), 'Belgium': ('BE', 'BE'), 'Ireland': ('IE', 'IE'), 'Germany': ('DE', 'DE-LU'), 'Luxembourg': ('DE', 'DE-LU'),
+         'United States of America': ('US', 'US'), 'England': ('GB', 'GB-GBN'), 'Scotland': ('GB', 'GB-GBN'), 'Wales': ('GB', 'GB-GBN'),
+         'Northern Ireland': ('GB', 'GB-NIR')}
+# Belgium's three regions are separate map units
+UNITS |= {k: ('BE', 'BE') for k in ('Flemish Region', 'Walloon Region', 'Brussels Capital Region', 'Flemish', 'Walloon', 'Brussels')}
+STATES = {'New South Wales': 'AU-NSW1', 'Australian Capital Territory': 'AU-NSW1', 'Jervis Bay Territory': 'AU-NSW1', 'Queensland': 'AU-QLD1',
+          'Victoria': 'AU-VIC1', 'South Australia': 'AU-SA1', 'Tasmania': 'AU-TAS1',
+          'Nordjylland': 'DK1', 'Midtjylland': 'DK1', 'Syddanmark': 'DK1', 'Hovedstaden': 'DK2', 'Sjaælland': 'DK2', 'Sjælland': 'DK2'}
+KEEP = {'US': (-126, 24, -66, 50), 'FR': (-6, 41, 10, 52), 'AU': (128, -45, 155, -9)}  # lon/lat box; parts outside are left out
+
+
+def simplify(p, tol):
+    """Douglas-Peucker, without recursion."""
+    keep, stack = {0, len(p) - 1}, [(0, len(p) - 1)]
+    while stack:
+        a, b = stack.pop()
+        (x1, y1), (x2, y2) = p[a], p[b]
+        dx, dy = x2 - x1, y2 - y1
+        n = dx * dx + dy * dy
+        far, at = 0, None
+        for i in range(a + 1, b):
+            t = max(0, min(1, ((p[i][0] - x1) * dx + (p[i][1] - y1) * dy) / n)) if n else 0
+            d = (p[i][0] - x1 - t * dx) ** 2 + (p[i][1] - y1 - t * dy) ** 2
+            if d > far:
+                far, at = d, i
+        if far > tol * tol:
+            keep.add(at)
+            stack += [(a, at), (at, b)]
+    return [p[i] for i in sorted(keep)]
+
+
+def main(units, states, dst):
+    zones, seen = {}, set()
+
+    def add(country, zone, geom):
+        for poly in geom['coordinates'] if geom['type'] == 'MultiPolygon' else [geom['coordinates']]:
+            lon, lat = poly[0][0][:2]
+            box = KEEP.get(country)
+            if box and not (box[0] <= lon <= box[2] and box[1] <= lat <= box[3]):
+                continue
+            rings = []
+            for r in poly:
+                s = [[round(x, 3), round(y, 3)] for x, y in simplify([q[:2] for q in r], 0.01 if country in ('US', 'AU') else 0.004)]
+                if len(s) >= 4:
+                    rings.append(s)
+            if rings:
+                zones.setdefault((country, zone), []).append(rings)
+
+    for f in json.load(open(units, encoding='utf-8'))['features']:
+        p = f['properties']
+        name = next((p[k] for k in ('GEOUNIT', 'SUBUNIT', 'NAME') if p.get(k) in UNITS), None)
+        if name:
+            seen.add(name)
+            add(*UNITS[name], f['geometry'])
+    for f in json.load(open(states, encoding='utf-8'))['features']:
+        p = f['properties']
+        if p['iso_a2'] in ('AU', 'DK'):
+            z = STATES.get(p['name'])
+            print(p['iso_a2'], p['name'], '->', z)
+            if z:
+                add(p['iso_a2'], z, f['geometry'])
+    print('units found:', sorted(seen))
+    out = [{'type': 'Feature', 'properties': {'country': c, 'zone': z}, 'geometry': {'type': 'MultiPolygon', 'coordinates': m}} for (c, z), m in zones.items()]
+    json.dump({'type': 'FeatureCollection', 'features': out}, open(dst, 'w', encoding='utf-8'), separators=(',', ':'))
+    print({z: len(m) for (c, z), m in zones.items()})
+
+
+if __name__ == '__main__':
+    main(*sys.argv[1:])

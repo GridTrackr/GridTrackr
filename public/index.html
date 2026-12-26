@@ -3,48 +3,46 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>GridTrackr · Live power generation and load</title>
-  <meta name="description" content="Live power generation by fuel and load from grid operators, cleaned into one format, with the source and licence on every series.">
+  <title>GridTrackr · Power data, straight from the grid</title>
+  <meta name="description" content="GridTrackr collects live power generation and load from grid operators and puts it in one clean format.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <meta name="theme-color" content="#ffffff">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/home.css?v=7">
+  <link rel="stylesheet" href="/vendor/maplibre-gl-6.23.1/maplibre-gl.css">
+  <link rel="stylesheet" href="/css/site.css?v=1">
+  <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
 </head>
 <body>
   <header class="bar">
     <a class="logo" href="/"><svg viewBox="0 0 20 20" aria-hidden="true"><rect width="20" height="20" rx="4"/><path d="M4 13.5h3.5V8H11v3h2.5V6H16"/></svg>GridTrackr</a>
-    <nav>
-      <a href="#api">API</a>
-      <a href="#sources">Sources</a>
-    </nav>
+    <nav><a href="/map">Map</a><a href="#api">API</a></nav>
   </header>
 
-  <section class="stage">
-    <aside class="panel" id="panel" aria-live="polite"></aside>
-    <div class="map" id="map-wrap">
-      <svg id="map" role="img" aria-label="World map. Covered countries are shaded by the share of generation coming from wind and solar right now. The same figures are in the country table."></svg>
-      <div class="tip" id="tip"></div>
-      <div class="regions" id="regions" role="group" aria-label="Jump to region">
-        <button data-r="world" aria-pressed="true">World</button>
-        <button data-r="europe" aria-pressed="false">Europe</button>
-        <button data-r="america" aria-pressed="false">North America</button>
-        <button data-r="pacific" aria-pressed="false">Australia</button>
-      </div>
-      <div class="zoom">
-        <button id="zin" aria-label="Zoom in">+</button>
-        <button id="zout" aria-label="Zoom out">−</button>
-      </div>
-      <div class="key">
-        <span>Wind and solar share</span>
-        <div class="ramp"><i style="background:var(--s1)"></i><i style="background:var(--s2)"></i><i style="background:var(--s3)"></i><i style="background:var(--s4)"></i><i style="background:var(--s5)"></i><b>0%</b><b>20%</b><b>40%</b><b>60%</b><b>80%</b></div>
-        <div class="key-r"><span><i class="k-wait"></i>No reading yet</span><span><i class="k-none"></i>Not covered</span></div>
-      </div>
+  <section class="hero">
+    <div class="pitch">
+      <h1>Power data, straight from the grid</h1>
+      <p>GridTrackr collects live electricity data from grid operators, starting in Europe, and puts it in one clean format.</p>
+      <a class="go" href="/map">Explore now</a>
     </div>
+    <div class="globe" id="globe"><div class="canvas"></div><div class="tip"></div></div>
   </section>
 
   <main>
+    <section class="block split">
+      <h2>What we cover</h2>
+      <dl>
+        <dt>Generation</dt><dd>What each country is producing right now, by fuel: wind, solar, nuclear, gas, hydro and more.</dd>
+        <dt>Load</dt><dd>How much electricity is being used at the same moment.</dd>
+        <dt>Zones</dt><dd>Grids don’t always follow borders. See a whole country, or each grid zone on its own.</dd>
+        <dt>Time steps</dt><dd>From five minutes up to hourly, always in your own time.</dd>
+      </dl>
+    </section>
+    <section class="block split">
+      <h2>Where</h2>
+      <ul class="places" id="places"></ul>
+    </section>
     <section class="block split" id="api">
       <div class="block-head">
         <h2>One API for every grid</h2>
@@ -67,20 +65,10 @@ curl https://api.gridtrackr.com/v1/power/generation \
   ]
 }</pre>
     </section>
-
-    <section class="block" id="sources">
-      <div class="block-head">
-        <h2>Sources</h2>
-        <p>Converted to one format by GridTrackr.</p>
-      </div>
-      <table class="grid srcs"><thead><tr><th>Source</th><th>Licence</th></tr></thead><tbody id="src"></tbody></table>
-    </section>
   </main>
 
-  <footer class="foot">
-    <span>© 2026 GridTrackr · Md Import AS</span>
-  </footer>
+  <footer class="foot">© 2026 GridTrackr</footer>
 
-  <script type="module" src="/js/home.js?v=9"></script>
+  <script type="module" src="/js/home.js?v=11"></script>
 </body>
 </html>

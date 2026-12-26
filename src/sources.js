@@ -152,7 +152,10 @@ function dkFetch(since) {
   if (dkShared.p && dkShared.since === since && Date.now() - dkShared.at < 4 * 60e3) return dkShared.p;
   const q = new URLSearchParams({ start: iso(since).slice(0, 16), timezone: 'UTC', limit: '0', sort: 'Minutes5UTC asc',
     columns: 'Minutes5UTC,PriceArea,ProductionLt100MW,ProductionGe100MW,OffshoreWindPower,OnshoreWindPower,SolarPower,ExchangeGreatBelt,ExchangeGermany,ExchangeNetherlands,ExchangeGreatBritain,ExchangeNorway,ExchangeSweden,BornholmSE4' });
-  const p = getJson(`https://api.energidataservice.dk/dataset/ElectricityProdex5MinRealtime?${q}`);
+  // Energinet limits requests per address, and Cloudflare's addresses are shared: wait and try again when refused.
+  const ask = (tries) => getJson(`https://api.energidataservice.dk/dataset/ElectricityProdex5MinRealtime?${q}`)
+    .catch(async (e) => { if (!tries || !/429/.test(e.message)) throw e; await new Promise((ok) => setTimeout(ok, (4 - tries) * 1500)); return ask(tries - 1); });
+  const p = ask(3);
   Object.assign(dkShared, { at: Date.now(), since, p });
   p.catch(() => { if (dkShared.p === p) dkShared.p = null; });
   return p;

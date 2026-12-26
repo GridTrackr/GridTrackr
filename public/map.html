@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Live map · GridTrackr</title>
+  <meta name="description" content="GridTrackr collects live power generation and load from grid operators and puts it in one clean format.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/vendor/maplibre-gl-6.23.1/maplibre-gl.css">
+  <link rel="stylesheet" href="/css/site.css?v=1">
+  <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
+</head>
+<body class="explore">
+  <header class="bar">
+    <a class="logo" href="/"><svg viewBox="0 0 20 20" aria-hidden="true"><rect width="20" height="20" rx="4"/><path d="M4 13.5h3.5V8H11v3h2.5V6H16"/></svg>GridTrackr</a>
+    <nav>
+      <div class="seg step" id="step" role="group" aria-label="Time step">
+        <button data-step="5" title="5 minutes">5m</button><button data-step="15" title="15 minutes">15m</button><button data-step="30" title="30 minutes">30m</button><button data-step="60" title="1 hour">1h</button>
+      </div>
+    </nav>
+  </header>
+  <div class="stage">
+    <div class="map" id="map"><div class="canvas"></div><div class="tip"></div></div>
+    <aside class="panel" id="panel" aria-live="polite"></aside>
+  </div>
+  <script type="module" src="/js/explore.js?v=1"></script>
+</body>
+</html>

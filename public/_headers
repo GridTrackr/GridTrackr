@@ -1,8 +1,6 @@
-/data/storage.json
-  Cache-Control: public, max-age=600
-/data/europe-geo.json
-  Cache-Control: public, max-age=86400
-/data/world-geo.json
-  Cache-Control: public, max-age=86400
 /data/coverage.json
   Cache-Control: public, max-age=600
+/data/areas.json
+  Cache-Control: public, max-age=86400
+/vendor/*
+  Cache-Control: public, max-age=31536000, immutable
