@@ -169,3 +169,6 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
   .block dl { grid-template-columns: 104px 1fr; }
   .code { padding: 16px; font-size: 12px; }
 }
+
+/* an upright phone: the map leaves room beside it to scroll the page, so a finger can move it every way */
+@media (max-width: 860px) and (min-height: 600px) { .world .maplibregl-canvas-container { touch-action: none; } }

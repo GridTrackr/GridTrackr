@@ -31,9 +31,11 @@ makeMap(wrap, {
 }).catch(console.error);
 
 // Drag to move the map; it slides on a little after letting go. Sideways it goes all the way round.
-// On a phone, up and down scrolls the page (touch-action in site.css).
+// On an upright phone a finger moves it every way, and the page scrolls from anywhere else. Where the map fills the whole screen,
+// a finger moves it sideways only, so that up and down can still scroll the page (touch-action in site.css).
 function drag(map) {
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const upright = matchMedia('(max-width: 860px) and (min-height: 600px)'); // the same as in site.css
   let held = null, vx = 0, vy = 0, last = 0, frame = 0, tap = true;
   const move = (dx, dy) => { moved = true; map.panBy([-dx, -dy], { animate: false }); };
   const glide = (now) => {
@@ -51,7 +53,7 @@ function drag(map) {
   });
   window.addEventListener('pointermove', (e) => {
     if (held?.id !== e.pointerId) return;
-    const dx = e.clientX - held.x, dy = e.pointerType === 'touch' ? 0 : e.clientY - held.y, dt = Math.max(1, e.timeStamp - held.t);
+    const dx = e.clientX - held.x, dy = e.pointerType === 'touch' && !upright.matches ? 0 : e.clientY - held.y, dt = Math.max(1, e.timeStamp - held.t);
     held.far += Math.hypot(dx, dy);
     Object.assign(held, { x: e.clientX, y: e.clientY, t: e.timeStamp });
     if (held.far < 4) return; // still a click
