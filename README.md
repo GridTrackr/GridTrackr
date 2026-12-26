@@ -4,7 +4,7 @@ Live at https://gridtrackr.com
 
 A world map of live power generation by fuel and load, straight from grid operators, cleaned into one format with the source and licence on every series. Datasets and countries are added one at a time as we get access.
 
-- **Landing page** `public/index.html`, `public/js/home.js`: what GridTrackr is, with the same globe as the map page (`public/js/map.js`; its dotted land is built with `scripts/build-globe.py`) and a grid behind it (`public/js/grid.js`).
+- **Landing page** `public/index.html`, `public/js/home.js`: what GridTrackr is, with the same map as the map page (`public/js/map.js`; its dotted land is built with `scripts/build-dots.py`) and a grid behind it (`public/js/grid.js`).
 - **Map page** `public/map.html` (served at `/map`), `public/js/explore.js`: click a country for its generation and load. The bar at the bottom (`public/js/period.js`) sets the period, date and time step for the whole page. Countries take the colour of their largest power source over that period. Times are in the visitor's own time zone.
 - **Look** `public/css/site.css`: black on white in Inter; colour is used only for covered countries and fuels.
 - **API** `src/worker.js` serves `GET /api/power?zone=DK1` (one zone) and `?country=DK` (all its zones added together): generation by fuel and load, last 48 h, finest resolution, cached 5 minutes. Add `&from=…&to=…` for up to 8 days in the past. Fetchers for each source are in `src/sources.js`.

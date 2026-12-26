@@ -1,6 +1,6 @@
-// Landing page: the grid, the globe (the same one as on the map page) and the list of places. Picking a place opens it on the map page.
+// Landing page: the grid, the map (the same one as on the map page) and the list of places. Picking a place opens it on the map page.
 import { countries, zonesOf, esc } from '/js/coverage.js';
-import { makeMap, globeZoom } from '/js/map.js?v=5';
+import { makeMap, zoomFor } from '/js/map.js?v=6';
 import { power, dominant } from '/js/power.js?v=2';
 import { makeGrid } from '/js/grid.js?v=3';
 
@@ -10,16 +10,18 @@ makeGrid(document.querySelector('.hero'));
 document.getElementById('places').innerHTML = Object.keys(countries).sort((a, b) => Boolean(countries[a].soon) - Boolean(countries[b].soon) || countries[a].name.localeCompare(countries[b].name))
   .map((id) => `<li><a href="/map#${id}">${esc(countries[id].name)}</a>${countries[id].soon ? '<span>Soon</span>' : ''}</li>`).join('');
 
-const wrap = document.getElementById('globe');
-const radius = () => Math.min(wrap.clientWidth, wrap.clientHeight) * 0.45;
-const at = (lng, lat) => ({ center: [lng, lat], zoom: globeZoom(radius(), lat, wrap.clientHeight) }); // the same size on screen at every latitude
+const wrap = document.getElementById('world');
+// Europe sits right of the text on a wide screen, and in the middle on a phone.
+const zoom = () => zoomFor(wrap.clientWidth < 860 ? 62 : 125, wrap.clientWidth);
+const start = () => ({ center: wrap.clientWidth < 860 ? [9, 50] : [-13, 47], zoom: zoom() });
+let moved = false;
 makeMap(wrap, {
-  names: true, detail: false, ...at(8, 44), minZoom: -2, attributionControl: { compact: false }, scrollZoom: false, doubleClickZoom: false, touchZoomRotate: false, dragPan: false, // spin() turns it; the page itself must keep scrolling
+  names: true, detail: false, ...start(), attributionControl: { compact: false }, scrollZoom: false, doubleClickZoom: false, touchZoomRotate: false, dragPan: false, // drag() moves it; the page itself must keep scrolling
   target: ({ country }) => ({ country }), pick: ({ country }) => { location.href = `/map#${country}`; },
 }).then(({ map, paint }) => {
   wrap.classList.add('ready');
-  spin(map);
-  new ResizeObserver(() => { map.resize(); const c = map.getCenter(); map.jumpTo(at(c.lng, c.lat)); }).observe(wrap);
+  drag(map);
+  new ResizeObserver(() => { map.resize(); map.jumpTo(moved ? { zoom: zoom() } : start()); }).observe(wrap);
   // Each country in the colour of its largest power source over the last 48 hours.
   for (const id of Object.keys(countries)) {
     if (countries[id].soon) continue;
@@ -28,44 +30,43 @@ makeMap(wrap, {
   }
 }).catch(console.error);
 
-// Drag sideways to turn the globe, all the way round; it stays upright and comes to rest soon after letting go.
+// Drag to move the map; it slides on a little after letting go. Sideways it goes all the way round.
 // On a phone, up and down scrolls the page (touch-action in site.css).
-function spin(map) {
+function drag(map) {
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let held = null, v = 0, last = 0, frame = 0, tap = true;
-  const turn = (d) => { const c = map.getCenter(); map.jumpTo({ center: [c.lng - d, c.lat] }); };
+  let held = null, vx = 0, vy = 0, last = 0, frame = 0, tap = true;
+  const move = (dx, dy) => { moved = true; map.panBy([-dx, -dy], { animate: false }); };
   const glide = (now) => {
-    const dt = Math.min(50, now - last);
+    const dt = Math.min(50, now - last), k = Math.exp(-dt / 250);
     last = now;
-    turn(v * dt);
-    v *= Math.exp(-dt / 250);
-    frame = Math.abs(v) > 0.004 ? requestAnimationFrame(glide) : 0;
+    move(vx * dt, vy * dt);
+    vx *= k; vy *= k;
+    frame = Math.hypot(vx, vy) > 0.02 ? requestAnimationFrame(glide) : 0;
   };
   wrap.addEventListener('pointerdown', (e) => {
     if (e.button || !e.isPrimary || e.target.closest('.maplibregl-ctrl')) return;
-    tap = !frame; // a press that stops the globe does not open a country
-    cancelAnimationFrame(frame); frame = 0; v = 0;
-    held = { id: e.pointerId, x: e.clientX, t: e.timeStamp, far: 0 };
+    tap = !frame; // a press that stops the map does not open a country
+    cancelAnimationFrame(frame); frame = 0; vx = vy = 0;
+    held = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, far: 0 };
   });
   window.addEventListener('pointermove', (e) => {
     if (held?.id !== e.pointerId) return;
-    const px = e.clientX - held.x, dt = Math.max(1, e.timeStamp - held.t);
-    held.far += Math.abs(px);
-    held.x = e.clientX; held.t = e.timeStamp;
+    const dx = e.clientX - held.x, dy = e.pointerType === 'touch' ? 0 : e.clientY - held.y, dt = Math.max(1, e.timeStamp - held.t);
+    held.far += Math.hypot(dx, dy);
+    Object.assign(held, { x: e.clientX, y: e.clientY, t: e.timeStamp });
     if (held.far < 4) return; // still a click
     tap = false;
     wrap.classList.add('held');
-    const d = (px * 2 * 180) / (Math.PI * radius()); // twice as far as the hand, so a swipe or two goes right round
-    turn(d);
-    v = 0.6 * (d / dt) + 0.4 * v;
+    move(dx, dy);
+    vx = 0.6 * (dx / dt) + 0.4 * vx; vy = 0.6 * (dy / dt) + 0.4 * vy;
   });
   const release = (e) => {
     if (held?.id !== e.pointerId) return;
     const idle = e.timeStamp - held.t > 90; // held still before letting go
     held = null;
     wrap.classList.remove('held');
-    if (still || idle) return;
-    v = Math.max(-0.2, Math.min(0.2, v));
+    if (still || idle || tap) return;
+    const cap = Math.min(1, 2 / Math.max(0.01, Math.hypot(vx, vy))); vx *= cap; vy *= cap;
     last = performance.now(); frame = requestAnimationFrame(glide);
   };
   window.addEventListener('pointerup', release);

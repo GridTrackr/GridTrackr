@@ -1,4 +1,4 @@
-// Generation and load for a zone or country, over any period. Shared by the map page and the front page globe.
+// Generation and load for a zone or country, over any period. Shared by the map page and the front page map.
 import { get, countries, zonesOf } from '/js/coverage.js';
 
 export const FUELS = {

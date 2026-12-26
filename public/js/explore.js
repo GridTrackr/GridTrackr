@@ -1,6 +1,6 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, esc, small } from '/js/coverage.js';
-import { makeMap, globeZoom } from '/js/map.js?v=5';
+import { makeMap, zoomFor } from '/js/map.js?v=6';
 import { power, dominant, colorOf, FUELS } from '/js/power.js?v=2';
 import { makePeriod, bins, native, nameOf } from '/js/period.js?v=2';
 
@@ -10,7 +10,7 @@ let zone = null; // what the charts show: a zone id, or the country id for a cou
 let split = false; // the open country is shown as its zones, each on its own
 let view = null; // the map, once it has loaded
 const stage = document.getElementById('map');
-const home = () => ({ center: [8, 44], zoom: globeZoom(Math.min(stage.clientWidth, stage.clientHeight) * 0.46, 44, stage.clientHeight) }); // the whole globe, as on the front page
+const home = () => ({ center: [10, 50], zoom: zoomFor(small() ? 62 : 100, stage.clientWidth) });
 const mark = () => { view?.mark(selected && { country: selected, ...(split && zone !== selected && { zone }) }); view?.split(split ? selected : null); };
 const frame = (ms) => view?.frame(selected, small() ? 32 : { top: 70, bottom: 130, right: 70, left: 490 }, ms); // clear of the panel
 

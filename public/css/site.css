@@ -27,7 +27,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .bar nav a { color: var(--muted); text-decoration: none; }
 .bar nav a:hover { color: var(--text); }
 
-/* landing: the globe sits behind the pitch and runs off the right edge */
+/* landing: the map fills the first screen, with the pitch on top */
 .hero { position: relative; height: calc(100dvh - 56px); min-height: 560px; max-height: 920px; overflow: hidden; border-bottom: 1px solid var(--line); }
 .gridlines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; mask-image: linear-gradient(#000 60%, transparent); }
 .pitch { position: relative; z-index: 1; height: 100%; max-width: 1200px; margin: 0 auto; padding: 0 24px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; pointer-events: none; }
@@ -36,15 +36,14 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .pitch p { font-size: 18px; line-height: 1.55; color: var(--muted); max-width: 25em; margin: 0 0 32px; text-wrap: pretty; }
 .go { background: var(--text); color: var(--bg); font-weight: 500; font-size: 16px; text-decoration: none; padding: 12px 22px; border-radius: 6px; }
 .go:hover { background: #333; }
-.globe { position: absolute; top: 0; bottom: 0; right: 0; width: 62%; opacity: 0; transition: opacity .6s; }
-.globe.ready { opacity: 1; }
-.globe .maplibregl-canvas-container { touch-action: pan-y; cursor: grab; user-select: none; }
-.globe.held .maplibregl-canvas-container, .globe.held .maplibregl-canvas { cursor: grabbing !important; }
+.world { position: absolute; inset: 0; opacity: 0; transition: opacity .6s; }
+.world::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, #fff 18%, rgba(255, 255, 255, 0) 48%); }
+.world.ready { opacity: 1; }
+.world .maplibregl-canvas-container { touch-action: pan-y; cursor: grab; user-select: none; }
+.world.held .maplibregl-canvas-container, .world.held .maplibregl-canvas { cursor: grabbing !important; }
 
 /* map, on both pages */
 .canvas { position: absolute !important; inset: 0; font: inherit; }
-.ball { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); border-radius: 50%; pointer-events: none; background: radial-gradient(circle at 33% 30%, #fff 8%, #fbfcfc 62%, #eceff1); box-shadow: 0 0 0 1px #d9dddf, 0 24px 70px rgba(20, 40, 50, .13); }
-.ball.rim { background: radial-gradient(closest-side, transparent 68%, rgba(255, 255, 255, .6)); box-shadow: none; z-index: 1; }
 .nomap::after { content: "The map could not load. Try again in a moment."; position: absolute; inset: 0; display: grid; place-items: center; color: var(--dim); }
 .maplibregl-ctrl-attrib { font: 11px var(--sans); }
 .maplibregl-ctrl-attrib a { color: var(--dim); }
@@ -149,7 +148,8 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
   .hero { height: auto; min-height: 0; max-height: none; }
   .pitch { height: auto; padding: 48px 16px 0; }
   .pitch p { font-size: 17px; margin-bottom: 24px; }
-  .globe { position: relative; width: 100%; height: 400px; }
+  .world { position: relative; inset: auto; height: max(420px, 60dvh); }
+  .world::after { background: linear-gradient(#fff, rgba(255, 255, 255, 0) 12%); }
   .open .stage { height: auto; overflow: visible; }
   .open .stage .map { position: relative; height: 38dvh; }
 
