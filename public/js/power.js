@@ -50,7 +50,7 @@ const midnight = (day) => { const d = new Date(day * DAY); return +new Date(d.ge
 async function days(id, total, period) {
   const zs = total ? zonesOf(id) : [id];
   if (!zs.length || countries[zs[0].split('-')[0]]?.soon) throw new Error('not set up');
-  const files = await Promise.all(zs.map((z) => keep(`day:${z}`, 6 * HOUR, async () => { const f = await get(`/data/history/${z}.json`); return { ...f, first: Date.parse(f.first) / DAY }; })));
+  const files = await Promise.all(zs.map((z) => keep(`day:${z}`, 6 * HOUR, async () => { const f = await get(`/data/history/${z}.json`, { cache: 'no-cache' }); return { ...f, first: Date.parse(f.first) / DAY }; })));
   const from = Math.max(period ? utcDay(period.from) : -Infinity, ...files.map((f) => f.first));
   const to = Math.min(period ? utcDay(period.to) : Infinity, ...files.map((f) => f.first + f.load.length));
   const list = Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i);
