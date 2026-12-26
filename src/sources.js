@@ -279,15 +279,17 @@ async function fi({ since, until }, env) {
   if (!env?.FINGRID_KEY) throw Object.assign(new Error('Fingrid API key not set yet'), { status: 503 });
   const rows = [], lrows = [];
   // An answer holds at most 20,000 readings, which is just under six days; longer periods are read in parts, one after the other.
-  for (let a = since; a < until; a += 5 * 24 * HOUR) {
+  // In early 2024 every reading was published twice, so a part can still be too long: then the next page is read as well.
+  for (let a = since, page = 1; a < until;) {
     const b = Math.min(until, a + 5 * 24 * HOUR);
-    const q = new URLSearchParams({ datasets: '181,188,191,193,201,202,205', startTime: iso(a), endTime: iso(b), format: 'json', oneRowPerTimePeriod: 'false', pageSize: '20000', locale: 'en' });
+    const q = new URLSearchParams({ datasets: '181,188,191,193,201,202,205', startTime: iso(a), endTime: iso(b), format: 'json', oneRowPerTimePeriod: 'false', pageSize: '20000', page: String(page), locale: 'en' });
     const d = await getJson(`https://data.fingrid.fi/api/data?${q}`, { headers: { 'x-api-key': env.FINGRID_KEY } });
     for (const r of d.data || []) {
       const ms = Date.parse(r.startTime);
       if (ms < a || ms >= b) continue;
       if (r.datasetId === 193) lrows.push([ms, r.value]); else if (FINGRID[r.datasetId]) rows.push([ms, FINGRID[r.datasetId], r.value]);
     }
+    if (d.data?.length === 20000) page++; else { page = 1; a += 5 * 24 * HOUR; }
   }
   return build(rows, {
     resolution: 'PT3M',
