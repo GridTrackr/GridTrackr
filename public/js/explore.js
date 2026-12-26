@@ -1,7 +1,7 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
 import { makeMap, zoomFor } from '/js/map.js?v=18';
-import { power, dominant, colorOf, FUELS, INSIDE } from '/js/power.js?v=8';
+import { power, dominant, colorOf, FUELS, inside } from '/js/power.js?v=9';
 import { makePeriod, bins, total, native, nameOf } from '/js/period.js?v=8';
 import { icon } from '/js/icons.js?v=2';
 
@@ -123,6 +123,7 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     box.innerHTML = `<div class="wait">${busy ? 'The source is slow to answer. Trying again.' : total && !/key|set up/i.test(e.message) ? 'Not every zone has data for this period, so there is no total. Turn on Show zones and pick one.' : /answered 404/.test(e.message) ? 'No data for this period yet.' : /key|set up/i.test(e.message) ? 'Data for this market is being connected.' : 'The source did not answer just now. Try again in a minute.'}</div>`;
     return;
   }
+  const made = await Promise.all(Object.keys(d.series).map((f) => inside(selected, f, asked).catch(() => ''))); // what is in figures not split by fuel
   if (old()) return;
   if (d.refreshing && tries > 0) setTimeout(() => { if (!old()) draw(tries - 1); }, 10e3);
   box.classList.remove('busy');
@@ -217,7 +218,7 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     const most = Math.max(...mix.map(pos)) || 1, all = stacked(mix).at(-1);
     box.querySelector('.mix tbody').innerHTML = order.filter((k) => mix[k] != null).map((k) => {
       const v = mix[k], share = all ? (pos(v) / all) * 100 : 0;
-      return `<tr><td style="--c:${colorOf(fuels[k])}">${icon(fuels[k])}${esc(FUELS[fuels[k]] || fuels[k])}</td><td class="len"><i style="width:${((pos(v) / most) * 100).toFixed(1)}%;background:${colorOf(fuels[k])}"></i></td><td>${u.num(v)}</td><td class="q">${share > 0 && share < 0.5 ? '&lt;1' : Math.round(share)}%</td></tr>${INSIDE[selected]?.[fuels[k]] ? `<tr class="made"><td colspan="4">${esc(INSIDE[selected][fuels[k]])}</td></tr>` : ''}`;
+      return `<tr><td style="--c:${colorOf(fuels[k])}">${icon(fuels[k])}${esc(FUELS[fuels[k]] || fuels[k])}</td><td class="len"><i style="width:${((pos(v) / most) * 100).toFixed(1)}%;background:${colorOf(fuels[k])}"></i></td><td>${u.num(v)}</td><td class="q">${share > 0 && share < 0.5 ? '&lt;1' : Math.round(share)}%</td></tr>${made[k] ? `<tr class="made"><td colspan="4">${esc(made[k])}</td></tr>` : ''}`;
     }).join('');
   };
   // What the finger or mouse points at is also written above the charts, as the figures at the top may be off the screen.

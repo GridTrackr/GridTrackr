@@ -23,12 +23,17 @@ jobs:
         run: python3 scripts/nz.py
         timeout-minutes: 8
         continue-on-error: true
+      - name: Fuels inside combined figures (Eurostat, monthly)
+        id: fuels
+        run: python3 scripts/fuels.py
+        timeout-minutes: 3
+        continue-on-error: true
       - name: Save
         run: |
-          git add public/data/history public/data/nz
+          git add public/data/history public/data/nz public/data/fuels.json
           git diff --cached --quiet && exit 0
           git -c user.name="GridTrackr history" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Daily history"
           git push
       - name: Report a source that failed
-        if: steps.read.outcome == 'failure' || steps.nz.outcome == 'failure'
+        if: steps.read.outcome == 'failure' || steps.nz.outcome == 'failure' || steps.fuels.outcome == 'failure'
         run: exit 1

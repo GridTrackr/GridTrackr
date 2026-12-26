@@ -24,6 +24,8 @@ A world map of live power generation by fuel and load, straight from grid operat
 3. Add a reader to `scripts/history.py` and run it with `--full <country>`. A source that needs a key (Finland, the US) is read through the live site's own API, so the daily job needs no keys.
 4. Add its outline to `scripts/build-areas.py`. A country whose total comes from the source itself, and not from adding up its zones, has `"whole": true` in `coverage.json`.
 
+Where an operator gives one figure for several fuels ("thermal"), `scripts/fuels.py` fetches the monthly split from Eurostat into `public/data/fuels.json`; `inside()` in `public/js/power.js` says which row it belongs to.
+
 ## Taking a country off
 
 `python scripts/off.py PL` takes Poland off the map, the API and the daily update, and deletes its stored history. Commit and push. `--on` puts it back. Sources marked "No licence stated" in `coverage.json` have not given written permission; take a country off as soon as its operator asks.

@@ -74,22 +74,30 @@ export function power(id, total, span) {
 
 // The largest source over the period. Onshore and offshore wind count as one, and so do hard coal and lignite.
 const GROUP = { wind_onshore: 'wind', wind_offshore: 'wind', lignite: 'coal' };
-// What is inside a figure that the operator does not split by fuel, shown under it in the table. Largest first.
-export const INSIDE = {
-  CZ: { thermal: 'Mostly lignite, then hard coal, biomass and waste' },
-  BG: { thermal: 'Mostly lignite, then gas' },
-  SI: { thermal: 'Mostly lignite, then gas' },
-  DK: { thermal: 'Biomass, waste, gas, coal and oil' },
-  FI: { thermal: 'Mostly wood and other biomass, then waste, gas and peat' },
-  SE: { thermal: 'Mostly biomass and waste, then gas and oil' },
-  NO: { thermal: 'Gas and waste' },
-  LT: { thermal: 'Mostly gas' },
-  BR: { thermal: 'Gas, biomass, nuclear, coal and oil' },
-  TW: { thermal: 'Combined heat and power: coal, gas and waste' },
-  PL: { rest: 'Mostly hard coal and lignite, then gas, biomass and hydro' },
-  EE: { rest: 'Mostly oil shale', renewable: 'Wind, biomass, solar and hydro' },
-  IE: { rest: 'Mostly gas' }, GB: { rest: 'Mostly gas' },
+// What is inside a figure that the operator does not split by fuel: shares from Eurostat's monthly figures (scripts/fuels.py),
+// for the months of the period on the page, or the latest twelve when it is too recent. Czech gas has its own row already.
+const BURNT = ['coal', 'gas', 'oil', 'biomass', 'waste'], REST = [...BURNT, 'hydro'];
+const PARTS = {
+  CZ: { thermal: ['coal', 'oil', 'biomass', 'waste'] }, EE: { renewable: ['wind', 'biomass', 'solar', 'hydro'] }, PL: { rest: REST }, IE: { rest: REST },
+  ...Object.fromEntries(['BG', 'DK', 'FI', 'LT', 'SE', 'SI'].map((c) => [c, { thermal: BURNT }])),
 };
+// Where Eurostat has no figure, or not a separate one.
+const WORDS = { NO: { thermal: 'Mostly gas and waste' }, EE: { rest: 'Mostly oil shale' }, GB: { rest: 'Mostly gas' }, BR: { thermal: 'Gas, biomass, nuclear, coal and oil' }, TW: { thermal: 'Combined heat and power' } };
+let monthly = null;
+export async function inside(country, fuel, span) {
+  const parts = PARTS[country]?.[fuel];
+  if (!parts) return WORDS[country]?.[fuel] || '';
+  const all = (await (monthly ||= get('/data/fuels.json?v=1').catch((e) => { monthly = null; throw e; }))).countries[country], out = Object.keys(all).sort();
+  const key = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+  let months = span.kind === 'all' ? out : span.kind === 'live' ? [] : out.filter((m) => m >= key(span.from) && m <= key(span.to - 1));
+  const recent = !months.length;
+  if (recent) { if (span.from && key(span.from) < out[0]) return ''; months = out.slice(-12); }
+  const name = (m) => new Date(`${m}-15`).toLocaleString('en-GB', { month: 'short', year: 'numeric' });
+  const sums = parts.map((p) => [p, months.reduce((t, m) => t + (all[m][p] || 0), 0)]).sort((x, y) => y[1] - x[1]), total = sums.reduce((t, x) => t + x[1], 0);
+  const list = sums.map(([p, v]) => [p, Math.round((v / total) * 100)]).filter((x) => x[1] > 0).map(([p, v]) => `${p} ${v}%`).join(', ');
+  const when = recent ? `12 months to ${name(months.at(-1))}` : months.length === 1 ? name(months[0]) : months.length === 12 && span.kind === 'year' ? months[0].slice(0, 4) : `${name(months[0])} to ${name(months.at(-1))}`;
+  return `${list[0].toUpperCase()}${list.slice(1)} (Eurostat, ${when})`;
+}
 export function dominant(d) {
   const sums = {}, parts = {};
   let all = 0;
