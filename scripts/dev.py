@@ -16,7 +16,9 @@ root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 pub, src = os.path.join(root, 'public'), os.path.join(root, 'src')
 port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
 # Data sources the preview may fetch on the page's behalf (some, like Energinet, block browser requests).
-PROXY_HOSTS = {'api.energidataservice.dk', 'www.smartgriddashboard.com', 'data.fingrid.fi', 'nemweb.com.au'}
+PROXY_HOSTS = {'api.energidataservice.dk', 'www.smartgriddashboard.com', 'data.fingrid.fi', 'nemweb.com.au', 'api.opendata.esett.com', 'dashboard.elering.ee', 'api.raporty.pse.pl',
+               'www.ceps.cz', 'rtdwweb.mavir.hu', 'www.eles.si', 'www.eso.bg', 'driftsdata.statnett.no', 'www.transelectrica.ro',
+               'moldelectrica.md', 'www.litgrid.eu', 'www.nosbih.ba'}
 
 RELOAD = b"""<script>
 (() => {
@@ -58,6 +60,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         p = path.split('?', 1)[0].split('#', 1)[0]
         if p.startswith('/__src/'):
             return os.path.join(src, os.path.basename(p))
+        if p.startswith('/public/'):  # src/ imports ../public/js/off.js
+            return super().translate_path(path.replace('/public', '', 1))
         fs = super().translate_path(path)
         return fs + '.html' if os.path.isfile(fs + '.html') else fs  # /map serves map.html, as on the live site
 
@@ -76,11 +80,19 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._send(html, 'text/html; charset=utf-8')
         return super().do_GET()
 
-    def _proxy(self, url):
+    def do_POST(self):
+        if self.path.startswith('/__proxy?'):
+            body = self.rfile.read(int(self.headers.get('Content-Length') or 0))
+            return self._proxy(urllib.parse.parse_qs(self.path.split('?', 1)[1]).get('u', [''])[0], body)
+        return self._send(b'', 'text/plain', 404)
+
+    def _proxy(self, url, body=None):
         u = urllib.parse.urlparse(url)
         if u.scheme != 'https' or u.hostname not in PROXY_HOSTS:
             return self._send(b'{"error":"host not allowed"}', 'application/json', 403)
-        req = urllib.request.Request(url, headers={'User-Agent': 'GridTrackr-dev/0.1', 'Accept': 'application/json'})
+        # Python's own parser would trip over spaces and other letters in an address.
+        more = {k: self.headers[k] for k in ('Content-Type', 'SOAPAction') if body is not None and self.headers.get(k)}
+        req = urllib.request.Request(urllib.parse.quote(url, safe=":/?&=%$+,;@()'!*~"), data=body, headers={'User-Agent': 'GridTrackr-dev/0.1', 'Accept': '*/*', **more})
         try:
             with urllib.request.urlopen(req, timeout=40) as r:
                 return self._send(r.read(), 'application/json', r.status)

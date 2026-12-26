@@ -16,9 +16,14 @@ UNITS = {'France': ('FR', 'FR'), 'Belgium': ('BE', 'BE'), 'Ireland': ('IE', 'IE'
          'Northern Ireland': ('GB', 'GB-NIR')}
 # Belgium's three regions are separate map units
 UNITS |= {k: ('BE', 'BE') for k in ('Flemish Region', 'Walloon Region', 'Brussels Capital Region', 'Flemish', 'Walloon', 'Brussels')}
+UNITS |= {'Estonia': ('EE', 'EE'), 'Lithuania': ('LT', 'LT'), 'Poland': ('PL', 'PL'), 'Czechia': ('CZ', 'CZ'), 'Hungary': ('HU', 'HU'), 'Slovenia': ('SI', 'SI'), 'Romania': ('RO', 'RO'),
+          'Bulgaria': ('BG', 'BG'), 'Moldova': ('MD', 'MD'), **{k: ('BA', 'BA') for k in ('Bosnia and Herzegovina', 'Republic Srpska', 'Brcko District')}}
 STATES = {'New South Wales': 'AU-NSW1', 'Australian Capital Territory': 'AU-NSW1', 'Jervis Bay Territory': 'AU-NSW1', 'Queensland': 'AU-QLD1',
           'Victoria': 'AU-VIC1', 'South Australia': 'AU-SA1', 'Tasmania': 'AU-TAS1',
           'Nordjylland': 'DK1', 'Midtjylland': 'DK1', 'Syddanmark': 'DK1', 'Hovedstaden': 'DK2', 'Sjaælland': 'DK2', 'Sjælland': 'DK2'}
+# The Norwegian and Swedish bidding zones do not follow the counties exactly, so these borders are approximate.
+STATES |= {f'NO-{s}': z for z, v in {'NO1': '01 02 03 04 05 06', 'NO2': '07 08 09 10 11', 'NO3': '15 16 17', 'NO4': '18 19 20', 'NO5': '12 14'}.items() for s in v.split()}
+STATES |= {f'SE-{s}': z for z, v in {'SE1': 'BD', 'SE2': 'AC Z Y X', 'SE3': 'W S O C AB D E I U F T N', 'SE4': 'H K M G'}.items() for s in v.split()}
 # Brazil's subsystems follow the states, by their ISO code
 STATES |= {f'BR-{s}': z for z, v in {'BR-N': 'AM AP PA TO MA RR', 'BR-NE': 'PI CE RN PB PE AL SE BA', 'BR-S': 'PR SC RS', 'BR-SE': 'ES MG RJ SP GO DF MT MS AC RO'}.items() for s in v.split()}
 STATES |= {f'NZ-{s}': 'NZ-N' if s in 'AUK WKO WGN MWT TKI NTL BOP GIS HKB' else 'NZ-S' for s in 'AUK WKO WGN MWT TKI NTL BOP GIS HKB STL MBH NSN TAS WTC OTA CAN'.split()}
@@ -70,7 +75,7 @@ def main(units, states, dst):
             add(*UNITS[name], f['geometry'])
     for f in json.load(open(states, encoding='utf-8'))['features']:
         p = f['properties']
-        if p['iso_a2'] in ('AU', 'DK', 'BR', 'NZ'):
+        if p['iso_a2'] in ('AU', 'DK', 'BR', 'NZ', 'NO', 'SE'):
             z = STATES.get(p['name']) or STATES.get(p['iso_3166_2'])
             print(p['iso_a2'], p['name'], '->', z)
             if z:

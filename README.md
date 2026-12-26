@@ -9,7 +9,7 @@ A world map of live power generation by fuel and load, straight from grid operat
 - **Look** `public/css/site.css`: black on white in Inter; colour is used only for covered countries and fuels.
 - **API** `src/worker.js` serves `GET /api/power?zone=DK1` (one zone) and `?country=DK` (all its zones added together): generation by fuel and load, last 48 h, finest resolution, cached 5 minutes. Add `&from=…&to=…` for up to 8 days in the past; `&daily=1` gives daily totals for the US regions, up to 400 days at a time. Fetchers for each source are in `src/sources.js`.
 - **History** `public/data/history/<zone>.json`: daily averages for the month, year and all-years views, built with `scripts/history.py` and brought up to date every morning by `.github/workflows/history.yml`.
-- **Store** the KV namespace `gridtrackr-data` (binding `GT`). A timer in the Worker runs every 5 minutes and keeps what the sources themselves do not: Australia's newest files (AEMO) and Taiwan's current figures (Taipower, one entry per day).
+- **Store** the KV namespace `gridtrackr-data` (binding `GT`). A timer in the Worker runs every 5 minutes and keeps what the sources themselves do not: Australia's newest files (AEMO) and Taiwan's current figures (Taipower, one entry per day). Every 10 minutes it also keeps those of Romania, Moldova, Lithuania and Bosnia, whose operators show only the present (one entry per UTC day, `eu:YYYY-MM-DD`).
 - **New Zealand** the source files are too large to read on request, so `scripts/nz.py` turns them into one small file per month (`public/data/nz`) in the daily job.
 - **Map** MapLibre GL JS (in `public/vendor`, BSD-3) with OpenFreeMap's Positron basemap. The coloured areas are `public/data/areas.json`, built with `scripts/build-areas.py` from Natural Earth, and after it `scripts/build-us-regions.py` for EIA's 13 regions (whole counties, so their borders are approximate).
 
@@ -19,10 +19,14 @@ A world map of live power generation by fuel and load, straight from grid operat
 
 ## Adding a country
 
-1. Add a fetcher to `src/sources.js` and list it in `SOURCES`.
+1. Add a fetcher to `src/europe.js` or `src/sources.js` (shared helpers are in `src/common.js`) and list it in `ALL` in `src/sources.js`.
 2. Add the country and its source to `public/data/coverage.json`.
 3. Add a reader to `scripts/history.py` and run it with `--full <country>`. A source that needs a key (Finland, the US) is read through the live site's own API, so the daily job needs no keys.
 4. Add its outline to `scripts/build-areas.py`. A country whose total comes from the source itself, and not from adding up its zones, has `"whole": true` in `coverage.json`.
+
+## Taking a country off
+
+`python scripts/off.py PL` takes Poland off the map, the API and the daily update, and deletes its stored history. Commit and push. `--on` puts it back. Sources marked "No licence stated" in `coverage.json` have not given written permission; take a country off as soon as its operator asks.
 
 ## Deploy
 

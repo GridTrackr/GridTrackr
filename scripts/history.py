@@ -10,6 +10,7 @@ Standard library only. Fuel names and definitions match src/sources.js.
 import collections
 import concurrent.futures
 import datetime as dt
+import html
 import io
 import json
 import os
@@ -416,13 +417,218 @@ def us_regions(a, b):
     return out
 
 
+def text(url, data=None, headers=None, tries=5):
+    for k in range(tries):
+        try:
+            req = urllib.request.Request(url, data=data, headers={'User-Agent': 'GridTrackr/0.1 (+https://gridtrackr.com)', **(headers or {})})
+            with urllib.request.urlopen(req, timeout=90) as r:
+                return r.read()
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            if k == tries - 1 or (isinstance(e, urllib.error.HTTPError) and e.code not in (429, 500, 502, 503, 504)):
+                raise
+        time.sleep(5 * (k + 1))
+
+
+def each_day(a, b):
+    return [(a + i * DAY,) for i in range((b - a).days + 1)]
+
+
+def esett(zones):
+    """Totals per day (Danish time, as all of eSett) in MWh. Norway's newest two weeks are not out yet."""
+    fuels = {'hydro': 'hydro', 'nuclear': 'nuclear', 'solar': 'solar', 'thermal': 'thermal', 'wind': 'wind_onshore', 'windOffshore': 'wind_offshore', 'energyStorage': 'storage', 'other': 'other'}
+
+    def read(a, b):
+        def one(zone, x, y):
+            mid = lambda d: dt.datetime.combine(d, dt.time(), zoneinfo.ZoneInfo('Europe/Copenhagen')).astimezone(UTC).strftime('%Y-%m-%dT%H:%M:%S.000Z')
+            ask = lambda path: get(f'https://api.opendata.esett.com/{path}/Aggregate', start=mid(x), end=mid(y + DAY), mba=zones[zone], resolution='day') or []
+            out, n = {}, lambda d: hours(d, 'Europe/Copenhagen')
+            for r in ask('EXP16'):
+                d = dt.date.fromisoformat(r['timestamp'][:10])
+                if x <= d <= y:
+                    out[d] = {f: r[k] / n(d) for k, f in fuels.items() if r[k] is not None}
+            for r in ask('EXP15'):
+                d = dt.date.fromisoformat(r['timestamp'][:10])
+                if d in out and r['total'] is not None:
+                    out[d]['load'] = -r['total'] / n(d)
+            return zone, out
+        res = collections.defaultdict(dict)
+        for zone, days in pool(one, [(z, max(a, dt.date(y, 1, 1)), min(b, dt.date(y, 12, 31))) for z in zones for y in range(a.year, b.year + 1)], 2):
+            res[zone].update(days)
+        for days in res.values():  # a source that never had anything there says nothing; the newest day can still be half empty
+            for f in {f for v in days.values() for f in v} - {'load'}:
+                if not any(abs(v.get(f, 0)) >= 1 for v in days.values()):
+                    for v in days.values():
+                        v.pop(f, None)
+        return res
+    return read
+
+
+def ee(a, b):
+    m, z = Mean(), zoneinfo.ZoneInfo('Europe/Tallinn')
+
+    def one(x):
+        y = min(b, x + 59 * DAY)
+        f = lambda d: dt.datetime.combine(d, dt.time(), z).astimezone(UTC).strftime('%Y-%m-%dT%H:%M:%S.000Z')
+        by = collections.defaultdict(list)  # hourly at first, every 15 minutes later: made hourly here
+        for r in get('https://dashboard.elering.ee/api/system/with-plan', start=f(x), end=f(y + DAY))['data']['real']:
+            if None not in (r['production'], r['production_renewable'], r['consumption']):
+                by[r['timestamp'] // 3600].append((r['production_renewable'], max(0, r['production'] - r['production_renewable']), r['consumption']))
+        return x, y, by
+    for x, y, by in pool(one, [(a + i * DAY,) for i in range(0, (b - a).days + 1, 60)], 3):
+        for h, v in by.items():
+            d = dt.datetime.fromtimestamp(h * 3600, z).date()
+            if x <= d <= y:
+                for k, vals in zip(('renewable', 'rest', 'load'), zip(*v)):
+                    m.add(d, k, sum(vals) / len(vals))
+    return {'EE': {d: v for d, v in m.days(1, 'Europe/Tallinn').items() if 'rest' in v}}
+
+
+def pl(a, b):
+    def one(x, y):
+        q = urllib.parse.quote(f"$filter=business_date ge '{x}' and business_date le '{y}'&$first=4000", safe='$=&')
+        return get(f'https://api.raporty.pse.pl/api/his-wlk-cal?{q}')['value']
+    m = Mean()
+    for rows in pool(one, list(months(a, b)), 3):
+        for r in rows:
+            d = dt.date.fromisoformat(r['business_date'])
+            m.add(d, 'load', r['demand'])
+            if None not in (r['jg'], r['jnwrb'], r['wi'], r['pv']):
+                for k, v in (('wind', r['wi']), ('solar', r['pv']), ('rest', max(0, r['jg'] + r['jnwrb'] - r['wi'] - r['pv']))):
+                    m.add(d, k, v)
+    return {'PL': m.days(4, 'Europe/Warsaw')}
+
+
+def cz(a, b):
+    fuels = {'TPP': 'thermal', 'CCGT': 'gas', 'NPP': 'nuclear', 'HPP': 'hydro', 'PsPP': 'pumped_storage', 'AltPP': 'other', 'ApPP': 'other', 'WPP': 'wind', 'PVPP': 'solar'}
+
+    def one(method, x, y):
+        extra = '<para1>all</para1>' if method == 'Generation' else ''
+        body = (f'<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><{method} xmlns="https://www.ceps.cz/CepsData/">'
+                f'<dateFrom>{x}T00:00:00</dateFrom><dateTo>{y}T23:59:00</dateTo><agregation>HR</agregation><function>AVG</function><version>RT</version>{extra}</{method}></soap:Body></soap:Envelope>')
+        s = text('https://www.ceps.cz/_layouts/CepsData.asmx', body.encode(), {'Content-Type': 'text/xml; charset=utf-8', 'SOAPAction': f'"https://www.ceps.cz/CepsData/{method}"'}).decode()
+        names = dict(re.findall(r'<serie id="(\w+)" name="([^"\[]+?) *\[', s))
+        return [(dt.date.fromisoformat(d[:10]), {names[k]: float(v) for k, v in re.findall(r'(value\d+)="([^"]+)"', rest)}) for d, rest in re.findall(r'<item date="([^"]+)"([^>]*)>', s)]
+    m = Mean()
+    for rows in pool(one, [(k, x, y) for k in ('Generation', 'Load') for x, y in months(a, b)], 3):
+        for d, o in rows:
+            if 'Load' in o:
+                m.add(d, 'load', o['Load'])
+                continue
+            by = collections.defaultdict(float)
+            for k, v in o.items():
+                by[fuels.get(k, 'other')] += v
+            for k, v in by.items():
+                m.add(d, k, v)
+    return {'CZ': {d: v for d, v in m.days(1, 'Europe/Prague').items() if 'thermal' in v}}
+
+
+def xlsx(data):
+    """The cells of the first sheet of an Excel file, as text."""
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        s = z.read('xl/worksheets/sheet1.xml').decode()
+        shared = [re.sub(r'<[^>]+>', '', t) for t in re.findall(r'<si>(.*?)</si>', z.read('xl/sharedStrings.xml').decode(), re.S)] if 'xl/sharedStrings.xml' in z.namelist() else []
+    for row in re.findall(r'<row[^>]*>(.*?)</row>', s, re.S):
+        out = {}
+        for attr, cell in re.findall(r'<c ([^>]*?)(?:/>|>(.*?)</c>)', row, re.S):
+            v = re.sub(r'<[^>]+>', '', cell)
+            out[re.search(r'r="([A-Z]+)', attr).group(1)] = shared[int(v)] if 't="s"' in attr else v
+        yield out
+
+
+def hu(a, b):
+    """MAVIR allows 60 files an hour, so half a year of hours at a time."""
+    fuels = {'Nukleáris': 'nuclear', 'Barnakőszén': 'lignite', 'Feketekőszén': 'coal', 'Gáz': 'gas', 'Olaj': 'oil', 'Szárazföldi szél': 'wind', 'Biomassza': 'biomass', 'Szemétégető': 'other',
+             'Folyóvizes': 'hydro', 'Víztározós': 'hydro', 'Egyéb': 'other', 'Ipari PV': 'solar', 'SCTE PV': 'solar', 'HMKE PV': 'solar', 'Teljes terhelés': 'load'}
+    m, z, x = Mean(), zoneinfo.ZoneInfo('Europe/Budapest'), a
+    ms = lambda d: int(dt.datetime.combine(d, dt.time(), z).timestamp() * 1000)
+    while x <= b:
+        y = min(b, x + 179 * DAY)
+        rows = list(xlsx(text(f'https://rtdwweb.mavir.hu/rtdwweb/webuser/chart/20002/export?exportType=xlsx&fromTime={ms(x)}&toTime={ms(y + DAY)}&periodType=min&period=60')))
+        col = {c: next((f for k, f in fuels.items() if h.startswith(k)), None) for c, h in rows[0].items()}
+        for r in rows[1:]:
+            t = re.match(r'(\d+)\.(\d+)\.(\d+) (\d+):(\d+)', r.get('A', ''))
+            if not t:
+                continue
+            d = (dt.datetime(*map(int, t.groups())) - dt.timedelta(minutes=60)).date()  # stamped with the end of the hour
+            by = collections.defaultdict(float)
+            for c, f in col.items():
+                if f and r.get(c):
+                    by[f] += float(r[c])
+            if x <= d <= y:
+                for k, v in by.items():
+                    m.add(d, k, v)
+        x = y + DAY
+    return {'HU': {d: v for d, v in m.days(1, 'Europe/Budapest').items() if 'nuclear' in v}}
+
+
+def si(a, b):
+    """The page shows one day at a time."""
+    url, f = 'https://www.eles.si/en/load-and-generation', 'dnn$ctr1613$View$ctl00$'
+    first = text(url).decode('utf-8', 'replace')
+    form = {k: html.unescape(v) for k, v in re.findall(r'<input type="hidden" name="([^"]+)"[^>]*?value="([^"]*)"', first)}
+
+    def one(d):
+        body = urllib.parse.urlencode({**form, '__EVENTTARGET': f + 'btn_ShowTimedData', f + 'pckDate': f'{d:%m.%d.%Y}'}).encode()
+        s, out = text(url, body, {'Content-Type': 'application/x-www-form-urlencoded'}).decode('utf-8', 'replace'), {}
+        for name, vals in re.findall(r'name: *"([^"]+)",\s*data: *\[([^\]]*)\]', s):
+            k = {'HYDRO': 'hydro', 'THERMO': 'thermal', 'NPP': 'nuclear', 'ACTUAL LOAD': 'load'}.get(name.strip())
+            v = [float(x) for x in vals.split(',') if x and x != 'NaN']
+            if k and len(v) >= 22:
+                out[k] = sum(v) / len(v)
+        return d, out
+    return {'SI': {d: v for d, v in pool(one, each_day(a, b), 3) if len(v) == 4}}
+
+
+def bg(a, b):
+    """The page shows one day at a time; generation only."""
+    fuels = {'АЕЦ': 'nuclear', 'Кондензационни ТЕЦ': 'thermal', 'Топлофикационни ТЕЦ': 'thermal', 'Заводски ТЕЦ': 'thermal', 'ВЕЦ': 'hydro', 'Малки ВЕЦ': 'hydro',
+             'ВяЕЦ': 'wind', 'ФЕЦ': 'solar', 'Био ЕЦ': 'biomass', 'ССЕБ - разреждане': 'storage'}
+
+    def one(d):
+        s, by = text(f'https://www.eso.bg/doc/?generation_per_day&date={d:%d.%m.%Y}').decode('utf-8', 'replace'), collections.defaultdict(float)
+        n = len((re.search(r'xValues = \[([\d,]*)\]', s) or [0, ''])[1].split(','))
+        for name, vals in re.findall(r"name: '([^']+)', y: \[([^\]]*)\]", s):
+            v = [float(x) for x in vals.split(',') if x and x != 'null']
+            by[fuels.get(name, 'other')] += sum(v) / n
+        return d, dict(by) if n >= 22 else {}
+    return {'BG': {d: v for d, v in pool(one, each_day(a, b), 3) if v.get('nuclear') is not None and sum(v.values())}}
+
+
+def lt(a, b):
+    """Litgrid's open data, hourly since 2023; it stopped being filled during 2026. From 27 December 2026 the live figures we keep ourselves."""
+    z, m, live = zoneinfo.ZoneInfo('Europe/Vilnius'), Mean(), dt.date(2026, 12, 27)
+    if a < dt.date(2026, 10, 13):
+        for n, k in (('gamyba/106', 'wind'), ('gamyba/102', 'solar'), ('gamyba/105', 'hydro'), ('gamyba/104', 'thermal'), ('gamyba/103', 'other'), ('gamyba/101', 'storage'), ('vartojimas/203', 'load')):
+            for r in get(f'https://openapi.litgrid.eu/v1/kategorijos/{n}'):
+                d = dt.datetime.fromisoformat(r['utc']).replace(tzinfo=UTC).astimezone(z).date()
+                if a <= d <= b and r['value'] is not None:
+                    m.add(d, k, float(r['value']))
+    out = {d: v for d, v in m.days(1, 'Europe/Vilnius').items() if 'wind' in v and 'thermal' in v}
+    if b >= live:
+        out |= own('zone=LT', 'LT', 'Europe/Vilnius', 4, 8, 0)(max(a, live), b)['LT']
+    return {'LT': out}
+
+
+def off():
+    """Countries switched off in public/js/off.js."""
+    s = (OUT.parents[1] / 'js/off.js').read_text(encoding='utf-8')
+    return set(re.findall(r"'(\w+)'", re.search(r'OFF = \[(.*?)\]', s).group(1)))
+
+
 # reader, first day. Fingrid allows 10 requests a minute, hence the pause of 7 seconds.
 SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), dt.date(2018, 1, 1)), 'FR': (fr, dt.date(2018, 1, 1)), 'BE': (be, dt.date(2020, 1, 1)),
            'GB': (gb, dt.date(2018, 1, 1)), 'DK': (dk, dt.date(2018, 1, 1)), 'IE': (ie, dt.date(2023, 1, 1)),
            'FI': (own('zone=FI', 'FI', 'Europe/Helsinki', 20, 5, 7), dt.date(2018, 1, 1)), 'US': (own('country=US', 'US', 'America/New_York', 1, 8, 0), dt.date(2019, 1, 1)),
            'US-REGIONS': (us_regions, dt.date(2019, 1, 1)), 'BR': (br, dt.date(2018, 1, 1)), 'AU': (au, dt.date(2018, 1, 1)),
-           'TW': (own('zone=TW', 'TW', 'Asia/Taipei', 6, 8, 0), dt.date(2026, 12, 27))}  # Taiwan only from the day we began to store it
-FILES = {'DE': 'DE', 'LU': 'LU', 'FI': 'FI', 'US': 'US', 'US-REGIONS': 'US-TEX', 'BR': 'BR', 'AU': 'AU-NSW1', 'TW': 'TW', 'FR': 'FR', 'BE': 'BE', 'GB': 'GB-GBN', 'DK': 'DK1', 'IE': 'IE'}
+           'TW': (own('zone=TW', 'TW', 'Asia/Taipei', 6, 8, 0), dt.date(2026, 12, 27)),  # Taiwan only from the day we began to store it
+           'NO': (esett({'NO1': '10YNO_1________2', 'NO2': '10YNO_2________T', 'NO3': '10YNO_3________J', 'NO4': '10YNO_4________9', 'NO5': '10Y1001A1001A48H'}), dt.date(2018, 1, 1)),
+           'SE': (esett({'SE1': '10Y1001A1001A44P', 'SE2': '10Y1001A1001A45N', 'SE3': '10Y1001A1001A46L', 'SE4': '10Y1001A1001A47J'}), dt.date(2018, 1, 1)),
+           'EE': (ee, dt.date(2018, 1, 1)), 'PL': (pl, dt.date(2024, 6, 14)), 'CZ': (cz, dt.date(2018, 1, 1)), 'HU': (hu, dt.date(2018, 1, 1)), 'SI': (si, dt.date(2018, 1, 1)), 'BG': (bg, dt.date(2023, 1, 1)), 'LT': (lt, dt.date(2023, 1, 1)),
+           # these show only the current figures, so their history starts when we began to store them
+           'RO': (own('zone=RO', 'RO', 'Europe/Bucharest', 6, 8, 0), dt.date(2026, 12, 27)), 'MD': (own('zone=MD', 'MD', 'Europe/Chisinau', 6, 8, 0), dt.date(2026, 12, 27)),
+           'BA': (own('zone=BA', 'BA', 'Europe/Sarajevo', 1, 8, 0), dt.date(2026, 12, 27))}
+FILES = {'DE': 'DE', 'LU': 'LU', 'FI': 'FI', 'US': 'US', 'US-REGIONS': 'US-TEX', 'BR': 'BR', 'AU': 'AU-NSW1', 'TW': 'TW', 'FR': 'FR', 'BE': 'BE', 'GB': 'GB-GBN', 'DK': 'DK1', 'IE': 'IE', 'NO': 'NO1', 'SE': 'SE1',
+         **{c: c for c in ('EE', 'PL', 'CZ', 'HU', 'SI', 'BG', 'LT', 'RO', 'MD', 'BA')}}
 
 
 def load(zone):
@@ -452,6 +658,8 @@ def main(args):
     full = '--full' in args
     failed = []
     for c in [x for x in args if x in SOURCES] or list(SOURCES):
+        if c in off():
+            continue
         fn, first = SOURCES[c]
         if not full and (TODAY - first).days > 40 and not (OUT / f'{FILES[c]}.json').exists():
             continue  # needs its full history first; a few weeks alone would give misleading yearly averages

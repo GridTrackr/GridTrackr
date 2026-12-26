@@ -4,8 +4,10 @@
 //   GET /api/power?country=DK    the country total: the sum of that country's own zones (same as the zone if it has one)
 //   &from=2026-12-01T00:00Z&to=2026-12-08T00:00Z   that period instead of the last 48 hours; whole hours, up to 8 days
 //   &daily=1                     totals per day in MWh, up to 400 days, for the US regions (US-TEX and so on)
-// Every 5 minutes (cron trigger) the Worker also collects AEMO's newest Australian files and Taipower's current figures into KV (binding GT).
-import { getPower, getCountry, getDaily, collectAU, collectTW, ZONES, zonesOf } from './sources.js';
+// Every 5 minutes (cron trigger) the Worker also collects AEMO's newest Australian files and Taipower's current figures into KV (binding GT),
+// and every 10 minutes those of Romania, Moldova, Lithuania and Bosnia.
+import { getPower, getCountry, getDaily, collectAU, collectTW, collectEU, ZONES, zonesOf } from './sources.js';
+import { OFF } from '../public/js/off.js';
 
 const CACHE_SECONDS = 300;
 const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), {
@@ -28,8 +30,8 @@ function periodOf(params, days) {
 export default {
   async scheduled(event, env, ctx) {
     if (!env.GT) return;
-    // One source being down must not stop the other.
-    ctx.waitUntil(Promise.all([collectAU, collectTW].map((f) => f(env).catch((e) => console.error(f.name, e.message)))));
+    // One source being down must not stop the others.
+    ctx.waitUntil(Promise.all([collectAU, collectTW, collectEU].map((f) => f(env, OFF).catch((e) => console.error(f.name, e.message)))));
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);

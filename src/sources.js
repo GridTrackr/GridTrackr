@@ -6,57 +6,10 @@
 // Pure fetch-based code so it runs in the Worker and, for testing, in a browser.
 
 import { REGIONS as AU_REGIONS, collect as auCollect, regionRows as auRows } from './aemo.js';
-
-export const FUELS = {
-  nuclear: 'Nuclear', lignite: 'Lignite', coal: 'Hard coal', gas: 'Gas', oil: 'Oil',
-  thermal: 'Thermal (all fuels)', biomass: 'Biomass', hydro: 'Hydro', pumped_storage: 'Pumped storage',
-  wind_onshore: 'Wind onshore', wind_offshore: 'Wind offshore', wind: 'Wind', solar: 'Solar',
-  geothermal: 'Geothermal', storage: 'Batteries', other: 'Other', rest: 'All other sources',
-};
-
-const HOUR = 3600e3;
-const iso = (ms) => new Date(ms).toISOString().replace('.000Z', 'Z');
-// Local preview only: hosts that block browser requests are fetched through the dev server.
-const PROXY_HOSTS = ['api.energidataservice.dk', 'www.smartgriddashboard.com', 'data.fingrid.fi', 'nemweb.com.au'];
-const viaProxy = (url) => (globalThis.GT_DEV_PROXY && PROXY_HOSTS.includes(new URL(url).host) ? `/__proxy?u=${encodeURIComponent(url)}` : url);
-const getJson = async (url, init) => {
-  const r = await fetch(viaProxy(url), { ...init, headers: { 'user-agent': 'GridTrackr/0.1 (+https://gridtrackr.com)', accept: 'application/json', ...(init?.headers || {}) } });
-  if (!r.ok) throw Object.assign(new Error(`${new URL(url).host} answered ${r.status}`), { wait: Number(r.headers.get('retry-after')) || 0 });
-  return r.json();
-};
-
-const getRaw = async (url, kind) => {
-  const r = await fetch(viaProxy(url), { headers: { 'user-agent': 'GridTrackr/0.1 (+https://gridtrackr.com)' } });
-  if (!r.ok) throw new Error(`${new URL(url).host} answered ${r.status}`);
-  return kind === 'text' ? r.text() : r.arrayBuffer();
-};
-
-// Collect rows of [timeMs, fuel, MW] into the common shape (values with the same time and fuel are added).
-function build(rows, meta) {
-  const times = new Map();
-  const fuels = new Set();
-  for (const [ms, fuel, v] of rows) {
-    if (v === null || v === undefined || Number.isNaN(v)) continue;
-    fuels.add(fuel);
-    let o = times.get(ms);
-    if (!o) times.set(ms, (o = {}));
-    o[fuel] = (o[fuel] || 0) + v;
-  }
-  const t = [...times.keys()].sort((a, b) => a - b);
-  // drop a trailing time step where most fuels are still missing (partly published)
-  while (t.length && Object.keys(times.get(t[t.length - 1])).length < fuels.size * 0.6) t.pop();
-  const order = Object.keys(FUELS).filter((f) => fuels.has(f));
-  const load = meta.load; delete meta.load;
-  const series = {};
-  for (const f of order) series[f] = t.map((ms) => { const v = times.get(ms)[f]; return v === undefined ? null : Math.round(v * 10) / 10; });
-  return { unit: 'MW', ...meta, t: t.map(iso), series, load: load ? loadSeries(load.rows, load) : null };
-}
-function loadSeries(rows, { resolution, note }) {
-  const m = new Map();
-  for (const [ms, v] of rows) if (v !== null && v !== undefined && !Number.isNaN(v)) m.set(ms, v);
-  const t = [...m.keys()].sort((a, b) => a - b);
-  return { resolution, note, t: t.map(iso), mw: t.map((ms) => Math.round(m.get(ms) * 10) / 10) };
-}
+import { FUELS, HOUR, iso, getJson, getRaw, build, localMs } from './common.js';
+import { nordic, statnett, ee, pl, cz, hu, si, bg, stored } from './europe.js';
+import { OFF } from '../public/js/off.js';
+export { collectEU } from './europe.js';
 
 /* ---------------- Germany: SMARD (Bundesnetzagentur), 15 min ---------------- */
 const SMARD = { 1223: 'lignite', 1224: 'nuclear', 1225: 'wind_offshore', 1226: 'hydro', 1227: 'other', 1228: 'other',
@@ -221,15 +174,9 @@ async function dk(span, env, area) {
 /* ---------------- Ireland and Northern Ireland: EirGrid / SONI Smart Grid Dashboard, 15 min ---------------- */
 // Irish local time ('24-Dec-2026 00:15:00', Europe/Dublin) to UTC milliseconds.
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const dublinOffset = (ms) => {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Dublin', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
-    .formatToParts(ms).map((x) => [x.type, x.value]));
-  return Date.UTC(+p.year, p.month - 1, +p.day, +p.hour, +p.minute) - ms;
-};
 function dublin(s) {
   const [, d, mon, y, h, mi] = s.match(/(\d+)-(\w+)-(\d+) (\d+):(\d+)/);
-  const local = Date.UTC(+y, MON.indexOf(mon), +d, +h, +mi);
-  return local - dublinOffset(local - dublinOffset(local));
+  return localMs('Europe/Dublin', +y, MON.indexOf(mon) + 1, +d, +h, +mi);
 }
 async function ie({ since, until }, env, region) {
   const day = (ms) => { const d = new Date(ms); return `${String(d.getUTCDate()).padStart(2, '0')}-${MON[d.getUTCMonth()]}-${d.getUTCFullYear()}`; };
@@ -463,8 +410,8 @@ async function us({ since, until }, env, respondent) {
 // US balancing authorities in EIA-930 (the 13 EIA regions and the US48 total are left out; US48 is the country total).
 const US_BAS = {"AEC": "PowerSouth Energy Cooperative", "AECI": "Associated Electric Cooperative, Inc.", "AVA": "Avista Corporation", "AVRN": "Avangrid Renewables, LLC", "AZPS": "Arizona Public Service Company", "BANC": "Balancing Authority of Northern California", "BHBA": "Black Hills Energy", "BPAT": "Bonneville Power Administration", "CHPD": "Public Utility District No. 1 of Chelan County", "CISO": "California Independent System Operator", "CPLE": "Duke Energy Progress East", "CPLW": "Duke Energy Progress West", "DEAA": "Arlington Valley, LLC", "DOPD": "PUD No. 1 of Douglas County", "DUK": "Duke Energy Carolinas", "EEI": "Electric Energy, Inc.", "EPE": "El Paso Electric Company", "ERCO": "Electric Reliability Council of Texas, Inc.", "FMPP": "Florida Municipal Power Pool", "FPC": "Duke Energy Florida, Inc.", "FPL": "Florida Power & Light Co.", "GCPD": "Public Utility District No. 2 of Grant County, Washington", "GLHB": "GridLiance", "GRID": "Gridforce Energy Management, LLC", "GRIF": "Griffith Energy, LLC", "GVL": "Gainesville Regional Utilities", "GWA": "NaturEner Power Watch, LLC", "HGMA": "New Harquahala Generating Company, LLC", "HST": "City of Homestead", "IID": "Imperial Irrigation District", "IPCO": "Idaho Power Company", "ISNE": "ISO New England", "JEA": "JEA", "LDWP": "Los Angeles Department of Water and Power", "LGEE": "LG&E and KU Services Company as agent for Louisville Gas and Electric Company and Kentucky Utilities Company", "MISO": "Midcontinent Independent System Operator, Inc.", "NEVP": "Nevada Power Company", "NSB": "Utilities Commission of New Smyrna Beach", "NWMT": "NorthWestern Corporation", "NYIS": "New York Independent System Operator", "PACE": "PacifiCorp East", "PACW": "PacifiCorp West", "PGE": "Portland General Electric Company", "PJM": "PJM Interconnection, LLC", "PNM": "Public Service Company of New Mexico", "PSCO": "Public Service Company of Colorado", "PSEI": "Puget Sound Energy, Inc.", "SC": "South Carolina Public Service Authority", "SCEG": "Dominion Energy South Carolina, Inc.", "SCL": "Seattle City Light", "SEC": "Seminole Electric Cooperative", "SEPA": "Southeastern Power Administration", "SIKE": "Sikeston Board of Municipal Utilities", "SOCO": "Southern Company Services, Inc. - Trans", "SPA": "Southwestern Power Administration", "SRP": "Salt River Project Agricultural Improvement and Power District", "SWPP": "Southwest Power Pool", "SWPW": "Southwest Power Pool West Balancing Authority Area", "TAL": "City of Tallahassee", "TEC": "Tampa Electric Company", "TEPC": "Tucson Electric Power", "TIDC": "Turlock Irrigation District", "TPWR": "City of Tacoma, Department of Public Utilities, Light Division", "TVA": "Tennessee Valley Authority", "WACM": "Western Area Power Administration - Rocky Mountain Region", "WALC": "Western Area Power Administration - Desert Southwest Region", "WAUW": "Western Area Power Administration - Upper Great Plains West", "WWA": "NaturEner Wind Watch, LLC", "YAD": "Alcoa Power Generating, Inc. - Yadkin Division"};
 
-// Every live zone.
-export const ZONES = {
+// Every zone we can read; those in public/js/off.js are switched off.
+const ALL = {
   DE: { country: 'DE', name: 'Germany', fn: de, arg: 'DE' },
   LU: { country: 'LU', name: 'Luxembourg', fn: de, arg: 'LU' },
   'DE-LU': { country: 'DE-LU', name: 'Germany and Luxembourg (bidding zone)', fn: de, arg: 'DE-LU' }, // one price zone; not part of any country total
@@ -476,6 +423,17 @@ export const ZONES = {
   IE: { country: 'IE', name: 'Ireland', fn: ie, arg: 'ROI' },
   'GB-NIR': { country: 'GB', name: 'Northern Ireland', fn: ie, arg: 'NI' },
   FI: { country: 'FI', name: 'Finland', fn: fi },
+  ...Object.fromEntries(['NO1', 'NO2', 'NO3', 'NO4', 'NO5', 'SE1', 'SE2', 'SE3', 'SE4'].map((z) => [z, { country: z.slice(0, 2), name: `${z[0] === 'N' ? 'Norway' : 'Sweden'} ${z}`, fn: nordic, arg: z }])),
+  EE: { country: 'EE', name: 'Estonia', fn: ee },
+  LT: { country: 'LT', name: 'Lithuania', fn: stored, arg: 'LT' },
+  PL: { country: 'PL', name: 'Poland', fn: pl },
+  CZ: { country: 'CZ', name: 'Czech Republic', fn: cz },
+  HU: { country: 'HU', name: 'Hungary', fn: hu },
+  SI: { country: 'SI', name: 'Slovenia', fn: si },
+  RO: { country: 'RO', name: 'Romania', fn: stored, arg: 'RO' },
+  BG: { country: 'BG', name: 'Bulgaria', fn: bg },
+  MD: { country: 'MD', name: 'Moldova', fn: stored, arg: 'MD' },
+  BA: { country: 'BA', name: 'Bosnia and Herzegovina', fn: stored, arg: 'BA' },
   ...Object.fromEntries(Object.entries(AU_REGIONS).map(([id, name]) => [`AU-${id}`, { country: 'AU', name, fn: au, arg: id }])),
   // EIA's 13 regions, which together are the Lower 48; the single operators (balancing authorities) lie within them.
   ...Object.fromEntries(Object.entries(US_REGIONS).map(([id, [name, daily]]) => [`US-${id}`, { country: 'US', name, fn: us, arg: id, daily }])),
@@ -488,9 +446,11 @@ export const ZONES = {
   'NZ-S': { country: 'NZ', name: 'South Island', fn: nz, arg: 'S' },
   ...Object.fromEntries(Object.entries(US_BAS).map(([id, name]) => [`US-${id}`, { country: 'US', name, fn: us, arg: id, within: true }])),
 };
+export const ZONES = Object.fromEntries(Object.entries(ALL).filter(([, z]) => !OFF.includes(z.country)));
 // Countries whose operator publishes its own total; used instead of adding the zones up.
-const COUNTRY_TOTAL = { US: { fn: us, arg: 'US48' }, BR: { fn: br, arg: 'SIN' } };
-export const COUNTRY_NAMES = { DE: 'Germany', LU: 'Luxembourg', FR: 'France', GB: 'United Kingdom', BE: 'Belgium', DK: 'Denmark', IE: 'Ireland', FI: 'Finland', US: 'United States', AU: 'Australia', BR: 'Brazil', TW: 'Taiwan', NZ: 'New Zealand' };
+const COUNTRY_TOTAL = { US: { fn: us, arg: 'US48' }, BR: { fn: br, arg: 'SIN' },
+  NO: { fn: statnett, recent: 15 * 24 * HOUR } }; // only for this long back; before that the zones are complete and split by source
+export const COUNTRY_NAMES = { DE: 'Germany', LU: 'Luxembourg', FR: 'France', GB: 'United Kingdom', BE: 'Belgium', DK: 'Denmark', IE: 'Ireland', FI: 'Finland', NO: 'Norway', SE: 'Sweden', US: 'United States', AU: 'Australia', BR: 'Brazil', TW: 'Taiwan', NZ: 'New Zealand' };
 export const zonesOf = (country) => Object.keys(ZONES).filter((z) => ZONES[z].country === country && !ZONES[z].within);
 
 // The last 48 hours, or the given period: { from, to } in milliseconds.
@@ -564,8 +524,9 @@ export async function getCountry(country, env, period) {
   const zs = zonesOf(country);
   if (!zs.length) throw Object.assign(new Error('No live power data for this country yet'), { status: 404 });
   if (zs.length === 1) return { ...(await getPower(zs[0], env, period)), zones: zs };
-  if (COUNTRY_TOTAL[country]) {
-    const { fn, arg } = COUNTRY_TOTAL[country];
+  const own = COUNTRY_TOTAL[country];
+  if (own && !(own.recent && period && period.to < Date.now() - own.recent)) {
+    const { fn, arg } = own;
     const span = spanOf(period), out = trim(await fn(span, env, arg), span, period);
     return { zone: null, country, name: COUNTRY_NAMES[country] || country, aggregated: true, zones: zs, ...out,
       fuels: Object.fromEntries(Object.keys(out.series).map((f) => [f, FUELS[f]])), fetched: iso(Date.now()) };

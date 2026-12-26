@@ -4,7 +4,7 @@ import { get, countries, zonesOf } from '/js/coverage.js';
 export const FUELS = {
   nuclear: 'Nuclear', lignite: 'Lignite', coal: 'Hard coal', gas: 'Gas', oil: 'Oil', thermal: 'Thermal (all fuels)', biomass: 'Biomass', hydro: 'Hydro',
   pumped_storage: 'Pumped storage', wind_onshore: 'Wind onshore', wind_offshore: 'Wind offshore', wind: 'Wind', solar: 'Solar', geothermal: 'Geothermal',
-  storage: 'Batteries', other: 'Other', rest: 'All other sources',
+  storage: 'Batteries', renewable: 'Renewables', other: 'Other', rest: 'All other sources', total: 'All sources together',
 };
 const HOUR = 3600e3, DAY = 24 * HOUR;
 const css = getComputedStyle(document.documentElement);
@@ -28,7 +28,7 @@ function minutes(id, total, period) {
   let refreshing = false;
   return keep(key, recent ? 280e3 : Infinity, async () => {
     let d;
-    const keyed = local && ['FI', 'US', 'BR', 'TW'].includes(id.split('-')[0]); // their keys or stored data are only on the live site
+    const keyed = local && ['FI', 'US', 'BR', 'TW', 'LT', 'RO', 'MD', 'BA'].includes(id.split('-')[0]); // their keys or stored data are only on the live site
     if (local && !keyed) {
       globalThis.GT_DEV_PROXY = true;
       const m = await import('/__src/sources.js'); // local preview only: the same code the Worker runs
@@ -84,5 +84,5 @@ export function dominant(d) {
   const [k, v] = Object.entries(sums).reduce((a, b) => (b[1] > a[1] ? b : a), ['other', 0]);
   if (!v) return null;
   const fuel = k === 'coal' && (parts.lignite || 0) > (parts.coal || 0) ? 'lignite' : k;
-  return { fuel, name: { coal: 'Coal', thermal: 'Thermal', rest: 'Other' }[k] || FUELS[k], share: Math.round((v / all) * 100), color: colorOf(fuel) };
+  return { fuel, name: { coal: 'Coal', thermal: 'Thermal', rest: 'Other', total: 'Not split' }[k] || FUELS[k], share: Math.round((v / all) * 100), color: colorOf(fuel) };
 }

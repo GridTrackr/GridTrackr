@@ -5,7 +5,7 @@
   --text: #0a0a0a; --muted: #595959; --dim: #737373;
   --f-nuclear: #7c62e6; --f-lignite: #6f411b; --f-coal: #96969e; --f-gas: #ee6420; --f-oil: #8f2430; --f-thermal: #d28e05;
   --f-biomass: #86c768; --f-hydro: #2f80e0; --f-pumped_storage: #1a4c8c; --f-wind_onshore: #12b094; --f-wind_offshore: #0a6156;
-  --f-wind: #12b094; --f-solar: #efb000; --f-geothermal: #a8402c; --f-storage: #e776a8; --f-other: #767676; --f-rest: #767676;
+  --f-wind: #12b094; --f-solar: #efb000; --f-geothermal: #a8402c; --f-storage: #e776a8; --f-other: #767676; --f-rest: #767676; --f-renewable: #4fa66a; --f-total: #767676;
   --sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 }

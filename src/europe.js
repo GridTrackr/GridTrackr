@@ -1,0 +1,283 @@
+// European grid operators read since December 2026. Each reader has the same shape as those in sources.js.
+// Where an operator states no licence, `licence` says so; public/js/off.js takes a country off again.
+import { HOUR, iso, getJson, getRaw, fetchOk, build, localMs, localDay } from './common.js';
+
+const DAY = 24 * HOUR, Q = 15 * 60e3;
+const NONE = 'No licence stated by the source';
+const num = (x) => (x === null || x === undefined || x === '' || Number.isNaN(Number(x)) ? null : Number(x));
+// The calendar days (as [y, m, d]) of a time zone that a period touches.
+function daysOf(since, until, tz) {
+  const out = [], [y, m, d] = localDay(since, tz);
+  for (let k = 0; ; k++) {
+    const t = new Date(Date.UTC(y, m - 1, d + k)), day = [t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate()];
+    if (localMs(tz, ...day) >= Math.min(until, Date.now())) return out;
+    out.push(day);
+  }
+}
+const p2 = (n) => String(n).padStart(2, '0');
+
+/* ---------------- Norway and Sweden: eSett, 15 min (hourly before 2023), per bidding zone ---------------- */
+const MBA = { NO1: '10YNO_1________2', NO2: '10YNO_2________T', NO3: '10YNO_3________J', NO4: '10YNO_4________9', NO5: '10Y1001A1001A48H',
+  SE1: '10Y1001A1001A44P', SE2: '10Y1001A1001A45N', SE3: '10Y1001A1001A46L', SE4: '10Y1001A1001A47J' };
+const ESETT = { hydro: 'hydro', nuclear: 'nuclear', solar: 'solar', thermal: 'thermal', wind: 'wind_onshore', windOffshore: 'wind_offshore', energyStorage: 'storage', other: 'other' };
+// Sweden is out the next day, Norway only once its settlement is final, about two weeks later.
+// eSett allows five requests a second, so the zones of one visitor's request (span is that request's own object) take turns.
+const turns = new WeakMap();
+const inTurn = (span, fn) => { const p = (turns.get(span) || Promise.resolve()).catch(() => {}).then(fn); turns.set(span, p); return p; };
+export async function nordic(span, env, zone) {
+  const { until } = span, live = until > Date.now(), since = span.since - (live ? (zone[0] === 'N' ? 16 : 2) * DAY : 0); // so that the live view has its two days too
+  const ask = (path) => inTurn(span, async () => {
+    const url = `https://api.opendata.esett.com/${path}?${new URLSearchParams({ start: iso(since).replace('Z', '.000Z'), end: iso(until).replace('Z', '.000Z'), mba: MBA[zone] })}`;
+    for (let k = 0; ; k++) {
+      try { return await getJson(url); } catch (e) { if (k > 2 || !/429/.test(e.message)) throw e; await new Promise((ok) => setTimeout(ok, 1000 * (k + 1))); }
+    }
+  });
+  const [gen, use] = await Promise.all([ask('EXP16/Volumes'), ask('EXP15/Consumption')]);
+  // Energy per settlement period becomes power: the period is the distance to the next reading.
+  const timed = (d) => {
+    const t = d.map((r) => Date.parse(r.timestampUTC));
+    return d.map((r, i) => [t[i], Math.min(HOUR, (t[i + 1] ?? 2 * t[i] - (t[i - 1] ?? t[i] - Q)) - t[i]), r]);
+  };
+  const g = timed(gen), l = timed(use), last = live ? g.reduce((m, r) => Math.max(m, r[0]), 0) - 2 * DAY : -Infinity;
+  const rows = g.filter((r) => r[0] > last).flatMap(([ms, step, r]) => Object.entries(ESETT).filter(([k]) => k !== 'nuclear' || zone === 'SE3').map(([k, f]) => [ms, f, r[k] === null ? null : (r[k] * HOUR) / step]));
+  const res = (x) => (x[0]?.[1] === HOUR ? 'PT1H' : 'PT15M');
+  return build(rows, {
+    resolution: res(g),
+    source: { name: 'eSett Open Data', url: 'https://opendata.esett.com', licence: 'CC0 1.0', credit: 'eSett' },
+    note: `Metered production from the Nordic imbalance settlement, published ${zone[0] === 'N' ? 'about two weeks later' : 'the next day'}.`,
+    load: { rows: l.filter((r) => r[0] > last).map(([ms, step, r]) => [ms, r.total === null ? null : (-r.total * HOUR) / step]), resolution: res(l), note: 'Metered and profiled consumption.' },
+  });
+}
+
+/* ---------------- Norway as a whole: Statnett, hourly and live, not split by source ---------------- */
+export async function statnett({ since, until }) {
+  const d = await getJson(`https://driftsdata.statnett.no/restapi/ProductionConsumption/GetData?${new URLSearchParams({ FromInTicks: since, ToInTicks: Math.min(until, Date.now()), Frequency: 'Hours' })}`);
+  const at = (v) => v.map((x, i) => [d.StartPointUTC + i * d.PeriodTickMs, x]).filter((r) => r[0] >= since);
+  return build(at(d.Production).map(([ms, x]) => [ms, 'total', x]), {
+    resolution: 'PT1H', source: { name: 'Statnett', url: 'https://www.statnett.no/en/for-stakeholders-in-the-power-industry/data-from-the-power-system/', licence: NONE, credit: 'Statnett' },
+    note: 'Measured output of the larger plants plus an estimate for small ones. Split by source in the price areas, about two weeks later.',
+    load: { rows: at(d.Consumption), resolution: 'PT1H', note: 'Production plus net imports.' },
+  });
+}
+
+/* ---------------- Estonia: Elering, 15 min ---------------- */
+export async function ee({ since, until }) {
+  const q = new URLSearchParams({ start: iso(since).replace('Z', '.000Z'), end: iso(until).replace('Z', '.000Z') });
+  const d = (await getJson(`https://dashboard.elering.ee/api/system/with-plan?${q}`)).data.real;
+  const rows = [], lrows = [];
+  for (const r of d) {
+    const ms = r.timestamp * 1000, all = num(r.production), green = num(r.production_renewable);
+    lrows.push([ms, num(r.consumption)]);
+    if (all !== null && green !== null) rows.push([ms, 'renewable', green], [ms, 'rest', Math.max(0, all - green)]);
+  }
+  const res = d.length > 1 && d[1].timestamp - d[0].timestamp === 3600 ? 'PT1H' : 'PT15M';
+  return build(rows, {
+    resolution: res, source: { name: 'Elering Live', url: 'https://dashboard.elering.ee', licence: NONE, credit: 'Elering' },
+    note: 'Elering splits production into renewable and other sources only; the rest is mostly oil shale.',
+    load: { rows: lrows, resolution: res, note: 'Consumption.' },
+  });
+}
+
+/* ---------------- Poland: PSE, 15 min, since 14 June 2024 ---------------- */
+export async function pl({ since, until }) {
+  const day = (ms) => localDay(ms, 'Europe/Warsaw').map(p2).join('-');
+  const q = `$filter=business_date ge '${day(since)}' and business_date le '${day(Math.min(until, Date.now()))}'&$first=1000`.replace(/ /g, '%20').replace(/'/g, '%27');
+  const d = (await getJson(`https://api.raporty.pse.pl/api/his-wlk-cal?${q}`)).value;
+  const rows = [], lrows = [];
+  for (const r of d) {
+    const ms = Date.parse(r.dtime_utc.replace(' ', 'T') + 'Z') - Q; // stamped with the end of the quarter hour
+    if (ms < since) continue;
+    if (r.demand !== null) lrows.push([ms, r.demand]);
+    if (r.jg === null || r.jnwrb === null || r.wi === null || r.pv === null) continue;
+    rows.push([ms, 'wind', r.wi], [ms, 'solar', r.pv], [ms, 'rest', Math.max(0, r.jg + r.jnwrb - r.wi - r.pv)]);
+  }
+  return build(rows, {
+    resolution: 'PT15M', source: { name: 'PSE Raporty', url: 'https://raporty.pse.pl', licence: NONE, credit: 'PSE' },
+    note: 'PSE splits out wind and solar only; "All other sources" is everything else, mostly coal and gas.',
+    load: { rows: lrows, resolution: 'PT15M', note: 'Demand in the Polish power system.' },
+  });
+}
+
+/* ---------------- Czech Republic: ČEPS, 15 min ---------------- */
+const CEPS = { TPP: 'thermal', CCGT: 'gas', NPP: 'nuclear', HPP: 'hydro', PsPP: 'pumped_storage', AltPP: 'other', ApPP: 'other', WPP: 'wind', PVPP: 'solar' };
+export async function cz({ since, until }) {
+  const at = (ms) => { const [y, m, d, h, mi] = localDay(ms, 'Europe/Prague', true).map(p2); return `${y}-${m}-${d}T${h}:${mi}:00`; };
+  const ask = async (method, extra = '') => {
+    const body = `<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><${method} xmlns="https://www.ceps.cz/CepsData/"><dateFrom>${at(since)}</dateFrom><dateTo>${at(Math.min(until, Date.now()))}</dateTo><agregation>QH</agregation><function>AVG</function><version>RT</version>${extra}</${method}></soap:Body></soap:Envelope>`;
+    const s = await (await fetchOk('https://www.ceps.cz/_layouts/CepsData.asmx', { method: 'POST', body, headers: { 'content-type': 'text/xml; charset=utf-8', soapaction: `"https://www.ceps.cz/CepsData/${method}"` } })).text();
+    const names = Object.fromEntries([...s.matchAll(/<serie id="(\w+)" name="([^"\[]+?) *\[/g)].map((m) => [m[1], m[2]]));
+    return [...s.matchAll(/<item date="([^"]+)"([^>]*)>/g)].map((m) => [Date.parse(m[1]), Object.fromEntries([...m[2].matchAll(/(\w+)="([^"]*)"/g)].map((v) => [names[v[1]], num(v[2])]))]);
+  };
+  const [gen, load] = await Promise.all([ask('Generation', '<para1>all</para1>'), ask('Load')]);
+  return build(gen.flatMap(([ms, o]) => Object.entries(o).map(([k, v]) => [ms, CEPS[k] || 'other', v])), {
+    resolution: 'PT15M', source: { name: 'ČEPS', url: 'https://www.ceps.cz/en/all-data', licence: NONE, credit: 'ČEPS' },
+    note: 'Real-time values. Thermal is steam power plants, mostly lignite.',
+    load: { rows: load.map(([ms, o]) => [ms, o.Load ?? null]), resolution: 'PT15M', note: 'Load without pumping.' },
+  });
+}
+
+/* ---------------- Hungary: MAVIR, 15 min ---------------- */
+const MAVIR = { 'Nukleáris': 'nuclear', 'Barnakőszén': 'lignite', 'Feketekőszén': 'coal', 'Gáz': 'gas', 'Olaj': 'oil', 'Szárazföldi szél': 'wind', 'Biomassza': 'biomass', 'Szemétégető': 'other',
+  'Folyóvizes': 'hydro', 'Víztározós': 'hydro', 'Egyéb': 'other', 'Ipari PV': 'solar', 'SCTE PV': 'solar', 'HMKE PV': 'solar' };
+// The first sheet of a small Excel file, as rows of cells. An .xlsx file is a zip of XML files.
+async function sheet(buf) {
+  const v = new DataView(buf), b = new Uint8Array(buf), text = async (name) => {
+    let end = b.length - 22;
+    while (end >= 0 && v.getUint32(end, true) !== 0x06054b50) end--;
+    if (end < 0) throw new Error('MAVIR sent no spreadsheet');
+    for (let p = v.getUint32(end + 16, true), n = v.getUint16(end + 10, true); n--;) {
+      const len = v.getUint16(p + 28, true), at = v.getUint32(p + 42, true), size = v.getUint32(p + 20, true);
+      if (new TextDecoder().decode(b.subarray(p + 46, p + 46 + len)) === name) {
+        const from = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true), part = b.subarray(from, from + size);
+        return v.getUint16(p + 10, true) ? new Response(new Blob([part]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text() : new TextDecoder().decode(part);
+      }
+      p += 46 + len + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+    }
+    return '';
+  };
+  const strip = (s) => s.replace(/<[^>]+>/g, '');
+  const shared = [...(await text('xl/sharedStrings.xml')).matchAll(/<si>(.*?)<\/si>/gs)].map((m) => strip(m[1]));
+  const col = (r) => [...r.replace(/\d/g, '')].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
+  return [...(await text('xl/worksheets/sheet1.xml')).matchAll(/<row[^>]*>(.*?)<\/row>/gs)].map((r) => {
+    const out = [];
+    for (const m of r[1].matchAll(/<c ([^>]*?)(?:\/>|>(.*?)<\/c>)/gs)) out[col(m[1].match(/r="(\w+)"/)[1])] = /t="s"/.test(m[1]) ? shared[strip(m[2])] : strip(m[2] || '');
+    return out;
+  });
+}
+export async function hu({ since, until }) {
+  const q = new URLSearchParams({ exportType: 'xlsx', fromTime: since, toTime: Math.min(until, Date.now()), periodType: 'min', period: 15 });
+  const [head, ...body] = await sheet(await getRaw(`https://rtdwweb.mavir.hu/rtdwweb/webuser/chart/20002/export?${q}`));
+  const fuel = head.map((h) => Object.entries(MAVIR).find(([k]) => h?.startsWith(k))?.[1]), use = head.indexOf('Teljes terhelés');
+  const rows = [], lrows = [];
+  for (const r of body) {
+    const m = r[0]?.match(/(\d+)\.(\d+)\.(\d+) (\d+:\d+:\d+) ([+-]\d\d)(\d\d)/);
+    if (!m) continue;
+    const ms = Date.parse(`${m[1]}-${m[2]}-${m[3]}T${m[4]}${m[5]}:${m[6]}`) - Q; // stamped with the end of the quarter hour
+    lrows.push([ms, num(r[use])]);
+    fuel.forEach((f, i) => { if (f) rows.push([ms, f, num(r[i])]); });
+  }
+  return build(rows, {
+    resolution: 'PT15M', source: { name: 'MAVIR', url: 'https://www.mavir.hu', licence: NONE, credit: 'MAVIR' },
+    note: 'Operational measurements, net. Solar includes household and small plants, which MAVIR estimates.',
+    load: { rows: lrows, resolution: 'PT15M', note: 'Total system load.' },
+  });
+}
+
+/* ---------------- Slovenia: ELES, hourly ---------------- */
+export async function si({ since, until }) {
+  const url = 'https://www.eles.si/en/load-and-generation', F = 'dnn$ctr1613$View$ctl00$', tz = 'Europe/Ljubljana';
+  const first = await getRaw(url, 'text');
+  const un = (s) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  const form = Object.fromEntries([...first.matchAll(/<input type="hidden" name="([^"]+)"[^>]*?value="([^"]*)"/g)].map((m) => [m[1], un(m[2])]));
+  const shown = first.match(/pckDate" type="text"[^>]*value="([\d.]+)"/)?.[1];
+  const rows = [], lrows = [];
+  await Promise.all(daysOf(since, until, tz).map(async ([y, m, d]) => {
+    const date = `${p2(m)}.${p2(d)}.${y}`;
+    const page = date === shown ? first : await (await fetchOk(url, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ ...form, __EVENTTARGET: `${F}btn_ShowTimedData`, [`${F}pckDate`]: date }).toString() })).text();
+    // One slot per hour on the clock, so the hour skipped in spring is an empty slot.
+    const at = Array.from({ length: 24 }, (_, i) => localMs(tz, y, m, d, i)).map((ms, i) => (localDay(ms, tz, true)[3] === i ? ms : null));
+    for (const [, name, vals] of page.matchAll(/name: *"([^"]+)",\s*data: *\[([^\]]*)\]/g)) {
+      const f = { HYDRO: 'hydro', THERMO: 'thermal', NPP: 'nuclear' }[name.trim()], use = name === 'ACTUAL LOAD';
+      if (f || use) vals.split(',').forEach((x, i) => { if (at[i] && num(x) !== null) (use ? lrows.push([at[i], num(x)]) : rows.push([at[i], f, num(x)])); });
+    }
+  }));
+  return build(rows.filter((r) => r[0] >= since), {
+    resolution: 'PT1H', source: { name: 'ELES', url, licence: NONE, credit: 'ELES' },
+    note: 'Plants on the transmission grid; small solar and other local plants are not included.',
+    load: { rows: lrows.filter((r) => r[0] >= since), resolution: 'PT1H', note: 'Load on the transmission grid.' },
+  });
+}
+
+/* ---------------- Bulgaria: ESO, hourly, generation only ---------------- */
+const ESO = { 'АЕЦ': 'nuclear', 'Кондензационни ТЕЦ': 'thermal', 'Топлофикационни ТЕЦ': 'thermal', 'Заводски ТЕЦ': 'thermal', 'ВЕЦ': 'hydro', 'Малки ВЕЦ': 'hydro', 'ВяЕЦ': 'wind', 'ФЕЦ': 'solar', 'Био ЕЦ': 'biomass', 'ССЕБ - разреждане': 'storage' };
+export async function bg({ since, until }) {
+  const rows = [];
+  await Promise.all(daysOf(since, until, 'Europe/Sofia').map(async ([y, m, d]) => {
+    const page = await getRaw(`https://www.eso.bg/doc/?generation_per_day&date=${p2(d)}.${p2(m)}.${y}`, 'text');
+    const t = page.match(/xValues = \[([\d,]*)\]/)?.[1]?.split(',').map(Number) || [];
+    t.forEach((x, i) => { if (x === t[i + 1]) t[i] -= HOUR; }); // in autumn the page gives both hours from 3 to 4 the same stamp
+    for (const [, name, vals] of page.matchAll(/name: '([^']+)', y: \[([^\]]*)\]/g)) vals.split(',').forEach((x, i) => { if (t[i] >= since && num(x) !== null) rows.push([t[i], ESO[name] || 'other', num(x)]); });
+  }));
+  return build(rows, {
+    resolution: 'PT1H', source: { name: 'ESO', url: 'https://www.eso.bg/doc/?generation_per_day', licence: NONE, credit: 'ESO (Electricity System Operator, Bulgaria)' },
+    note: 'Thermal is condensing, district heating and factory plants together. ESO publishes no past load.',
+  });
+}
+
+/* ---------------- Collected by our own timer: operators that only show the current figures ---------------- */
+// Kept in KV as one entry per UTC day: { RO: { ms: { fuel: MW, load: MW } }, ... }.
+const COLLECT = {
+  async RO() { // one set of readings, refreshed every few seconds
+    const o = Object.assign({}, ...(await getJson('https://www.transelectrica.ro/sen-filter')));
+    const [, d, m, y, h, mi] = o.row1_HARTASEN_DATA.match(/(\d+)\/(\d+)\/(\d+) (\d+):(\d+)/).map(Number), ms = localMs('Europe/Bucharest', 2000 + y, m, d, h, mi);
+    const v = (k) => Math.max(0, Number(o[k]) || 0);
+    if (!v('PROD')) return {};
+    return { [Math.floor(ms / 600e3) * 600e3]: { nuclear: v('NUCL'), coal: v('CARB'), gas: v('GAZE'), hydro: v('APE'), wind: v('EOLIAN'), solar: v('FOTO'), biomass: v('BMASA'), storage: v('ISPOZ'), load: v('CONS') } };
+  },
+  async MD() { // answers only to a visitor who has opened the page
+    const page = 'https://moldelectrica.md/en/activity/system_state';
+    const r = await fetchOk(page), cookie = (r.headers.getSetCookie?.() || []).map((c) => c.split(';')[0]).join('; ');
+    const ids = (await r.text()).match(/nn=new Array\(([^)]*)\)/)[1].replace(/"/g, '').split(',');
+    const vals = (await (await fetchOk('https://moldelectrica.md/utils/load5.php', { headers: { cookie, referer: page } })).text()).split(',');
+    if (vals.length !== ids.length) throw new Error('moldelectrica.md sent no figures');
+    const v = (id) => Math.max(0, Number(vals[ids.indexOf(id)]) || 0);
+    if (!v('a1030')) return {};
+    return { [Math.floor(Date.now() / 600e3) * 600e3]: { thermal: v('a700'), hydro: v('a701'), biomass: v('a702'), solar: v('a703'), wind: v('a704'), storage: v('a1001'), load: v('a1040') } };
+  },
+  async LT() { // the current mix, and today's load every 15 minutes
+    const { intro, fuel } = (await getJson('https://www.litgrid.eu/wp-content/plugins/litgrid-system-data/api.php?action=dashboard&lang=en')).data, out = {}, tz = 'Europe/Vilnius';
+    for (const [t, , load] of intro.chart_rows) {
+      const [y, m, d, h, mi] = t.match(/\d+/g).map(Number); // months count from 0
+      if (load !== null) out[localMs(tz, y, m + 1, d, h, mi)] = { load };
+    }
+    const F = { Wind: 'wind', Sun: 'solar', Hydroelectric: 'hydro', 'Storage devices': 'storage', 'PT thermal power': 'thermal', Other: 'other' };
+    const ms = localMs(tz, ...fuel.sources[0].time.match(/\d+/g).slice(0, 5).map(Number));
+    out[ms] = { ...out[ms], ...Object.fromEntries(fuel.sources.map((s) => [F[s.title] || 'other', Math.max(0, s.value)])) };
+    return out;
+  },
+  async BA() { // today's hours, stamped with the end of the hour
+    const s = await getRaw('https://www.nosbih.ba/en/ees/graf-potrosnje/', 'text'), out = {}, [y, m, d] = localDay(Date.now(), 'Europe/Sarajevo'), start = localMs('Europe/Sarajevo', y, m, d);
+    if (new Date(Date.now() - start).getTime() < 2 * HOUR) return {}; // just after midnight the page may still show yesterday
+    for (const r of s.matchAll(/production-time">(\d+):00<.*?production-actual">([\d.]*)<.*?consumption-actual">([\d.]*)</gs)) {
+      if (Number(r[2])) out[start + (Number(r[1]) - 1) * HOUR] = { total: Number(r[2]), ...(Number(r[3]) && { load: Number(r[3]) }) };
+    }
+    return out;
+  },
+};
+export async function collectEU(env, off = []) {
+  if (new Date().getUTCMinutes() % 10 >= 5) return; // every other run
+  const days = {};
+  await Promise.all(Object.entries(COLLECT).filter(([id]) => !off.includes(id)).map(async ([id, read]) => {
+    try {
+      for (const [ms, o] of Object.entries(await read())) (((days[iso(Number(ms)).slice(0, 10)] ||= {})[id] ||= {})[ms] = Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round(v * 10) / 10])));
+    } catch (e) { console.error('collectEU', id, e.message); } // one operator being down must not stop the others
+  }));
+  for (const [day, got] of Object.entries(days)) {
+    const old = (await env.GT.get(`eu:${day}`, 'json')) || {}, before = JSON.stringify(old);
+    for (const [id, times] of Object.entries(got)) for (const [ms, o] of Object.entries(times)) (old[id] ||= {})[ms] = { ...old[id][ms], ...o };
+    if (JSON.stringify(old) !== before) await env.GT.put(`eu:${day}`, JSON.stringify(old));
+  }
+}
+const STORED = {
+  RO: ['PT10M', 'Transelectrica', 'https://www.transelectrica.ro/en/web/tel/home', 'Coal is mostly lignite.', 'Consumption.'],
+  MD: ['PT10M', 'Moldelectrica', 'https://moldelectrica.md/en/activity/system_state', 'Thermal is all heat and power plants together.', 'Consumption.'],
+  LT: ['PT15M', 'Litgrid', 'https://www.litgrid.eu/sistemos-duomenys', 'Plants on and below the transmission grid.', 'National consumption.', 'CC BY 4.0'],
+  BA: ['PT1H', 'NOSBiH', 'https://www.nosbih.ba/en/ees/graf-potrosnje/', 'NOSBiH does not split production by source.', 'Consumption.'],
+};
+export async function stored({ since, until }, env, id) {
+  if (!env?.GT) throw Object.assign(new Error('European data store not set up yet'), { status: 503 });
+  const keys = [];
+  for (let d = Math.floor(since / DAY) * DAY; d < Math.min(until, Date.now() + HOUR); d += DAY) keys.push(env.GT.get(`eu:${iso(d).slice(0, 10)}`, 'json'));
+  const rows = [], lrows = [], [resolution, name, url, note, use, licence] = STORED[id];
+  for (const day of await Promise.all(keys)) for (const [k, { load, ...o }] of Object.entries(day?.[id] || {})) {
+    const ms = Number(k);
+    if (ms < since || ms >= until) continue;
+    for (const [f, v] of Object.entries(o)) rows.push([ms, f, v]);
+    if (load) lrows.push([ms, load]);
+  }
+  return build(rows, {
+    resolution, source: { name, url, licence: licence || NONE, credit: name },
+    note: `Collected by GridTrackr since 26 December 2026. ${note}`, load: { rows: lrows, resolution, note: use },
+  });
+}

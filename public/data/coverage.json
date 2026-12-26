@@ -75,6 +75,84 @@
    "licence": "CC BY 4.0",
    "terms": "https://creativecommons.org/licenses/by/4.0/",
    "caveat": "Published about a day later. Load from November 2026."
+  },
+  "esett": {
+   "name": "eSett",
+   "url": "https://opendata.esett.com",
+   "licence": "CC0 1.0",
+   "terms": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "caveat": "Published the next day."
+  },
+  "elering": {
+   "name": "Elering",
+   "url": "https://dashboard.elering.ee",
+   "licence": "No licence stated"
+  },
+  "pse": {
+   "name": "PSE",
+   "url": "https://raporty.pse.pl",
+   "licence": "No licence stated",
+   "caveat": "Only wind and solar are split out."
+  },
+  "ceps": {
+   "name": "ČEPS",
+   "url": "https://www.ceps.cz/en/all-data",
+   "licence": "No licence stated"
+  },
+  "mavir": {
+   "name": "MAVIR",
+   "url": "https://www.mavir.hu",
+   "licence": "No licence stated"
+  },
+  "eles": {
+   "name": "ELES",
+   "url": "https://www.eles.si/en/load-and-generation",
+   "licence": "No licence stated",
+   "caveat": "Excludes small local solar."
+  },
+  "transelectrica": {
+   "name": "Transelectrica",
+   "url": "https://www.transelectrica.ro/en/web/tel/home",
+   "licence": "No licence stated",
+   "caveat": "Collected since 26 December 2026."
+  },
+  "eso": {
+   "name": "ESO",
+   "url": "https://www.eso.bg/doc/?generation_per_day",
+   "licence": "No licence stated",
+   "caveat": "No load published."
+  },
+  "moldelectrica": {
+   "name": "Moldelectrica",
+   "url": "https://moldelectrica.md/en/activity/system_state",
+   "licence": "No licence stated",
+   "caveat": "Collected since 26 December 2026."
+  },
+  "litgrid": {
+   "name": "Litgrid",
+   "url": "https://www.litgrid.eu/atviri-duomenys",
+   "licence": "CC BY 4.0",
+   "terms": "https://creativecommons.org/licenses/by/4.0/",
+   "caveat": "Live figures collected since 26 December 2026."
+  },
+  "nosbih": {
+   "name": "NOSBiH",
+   "url": "https://www.nosbih.ba/en/ees/graf-potrosnje/",
+   "licence": "No licence stated",
+   "caveat": "Not split by source. Collected since 26 December 2026."
+  },
+  "esett_no": {
+   "name": "eSett",
+   "url": "https://opendata.esett.com",
+   "licence": "CC0 1.0",
+   "terms": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "caveat": "eSett publishes about two weeks later."
+  },
+  "statnett": {
+   "name": "Statnett",
+   "url": "https://www.statnett.no/en/for-stakeholders-in-the-power-industry/data-from-the-power-system/",
+   "licence": "No licence stated",
+   "caveat": "The live total is Statnett's."
   }
  },
  "zones": {
@@ -607,6 +685,286 @@
      "emi"
     ]
    ]
+  },
+  "NO1": {
+   "name": "Norway NO1",
+   "data": [
+    [
+     "Generation by fuel",
+     "15 min",
+     "esett_no"
+    ],
+    [
+     "Load",
+     "15 min",
+     "esett_no"
+    ]
+   ]
+  },
+  "NO2": {
+   "name": "Norway NO2",
+   "data": [
+    [
+     "Generation by fuel",
+     "15 min",
+     "esett_no"
+    ],
+    [
+     "Load",
+     "15 min",
+     "esett_no"
+    ]
+   ]
+  },
+  "NO3": {
+   "name": "Norway NO3",
+   "data": [
+    [
+     "Generation by fuel",
+     "15 min",
+     "esett_no"
+    ],
+    [
+     "Load",
+     "15 min",
+     "esett_no"
+    ]
+   ]
+  },
+  "NO4": {
+   "name": "Norway NO4",
+   "data": [
+    [
+     "Generation by fuel",
+     "15 min",
+     "esett_no"
+    ],
+    [
+     "Load",
+     "15 min",
+     "esett_no"
+    ]
+   ]
+  },
+  "NO5": {
+   "name": "Norway NO5",
+   "data": [
+    [
+     "Generation by fuel",
+     "15 min",
+     "esett_no"
+    ],
+    [
+     "Load",
+     "15 min",
+     "esett_no"
+    ]
+   ]
+  },
+  "SE1": {
+   "name": "Sweden SE1",
+   "data": [
+    [
+     "Generation by fuel",
+     "15 min",
+     "esett"
+    ],
+    [
+     "Load",
+     "15 min",
+     "esett"
+    ]
+   ]
+  },
+  "SE2": {
+   "name": "Sweden SE2",
+   "data": [
+    [
+     "Generation by fuel",
+     "15 min",
+     "esett"
+    ],
+    [
+     "Load",
+     "15 min",
+     "esett"
+    ]
+   ]
+  },
+  "SE3": {
+   "name": "Sweden SE3",
+   "data": [
+    [
+     "Generation by fuel",
+     "15 min",
+     "esett"
+    ],
+    [
+     "Load",
+     "15 min",
+     "esett"
+    ]
+   ]
+  },
+  "SE4": {
+   "name": "Sweden SE4",
+   "data": [
+    [
+     "Generation by fuel",
+     "15 min",
+     "esett"
+    ],
+    [
+     "Load",
+     "15 min",
+     "esett"
+    ]
+   ]
+  },
+  "EE": {
+   "name": "Estonia",
+   "data": [
+    [
+     "Generation (renewable, other)",
+     "15 min",
+     "elering"
+    ],
+    [
+     "Load",
+     "15 min",
+     "elering"
+    ]
+   ]
+  },
+  "LT": {
+   "name": "Lithuania",
+   "data": [
+    [
+     "Generation by fuel",
+     "15 min",
+     "litgrid"
+    ],
+    [
+     "Load",
+     "15 min",
+     "litgrid"
+    ]
+   ]
+  },
+  "PL": {
+   "name": "Poland",
+   "data": [
+    [
+     "Generation (wind, solar, other)",
+     "15 min",
+     "pse"
+    ],
+    [
+     "Load",
+     "15 min",
+     "pse"
+    ]
+   ]
+  },
+  "CZ": {
+   "name": "Czech Republic",
+   "data": [
+    [
+     "Generation by fuel",
+     "15 min",
+     "ceps"
+    ],
+    [
+     "Load",
+     "15 min",
+     "ceps"
+    ]
+   ]
+  },
+  "HU": {
+   "name": "Hungary",
+   "data": [
+    [
+     "Generation by fuel",
+     "15 min",
+     "mavir"
+    ],
+    [
+     "Load",
+     "15 min",
+     "mavir"
+    ]
+   ]
+  },
+  "SI": {
+   "name": "Slovenia",
+   "data": [
+    [
+     "Generation by fuel",
+     "1 hour",
+     "eles"
+    ],
+    [
+     "Load",
+     "1 hour",
+     "eles"
+    ]
+   ]
+  },
+  "RO": {
+   "name": "Romania",
+   "data": [
+    [
+     "Generation by fuel",
+     "10 min",
+     "transelectrica"
+    ],
+    [
+     "Load",
+     "10 min",
+     "transelectrica"
+    ]
+   ]
+  },
+  "BG": {
+   "name": "Bulgaria",
+   "data": [
+    [
+     "Generation by fuel",
+     "1 hour",
+     "eso"
+    ]
+   ]
+  },
+  "MD": {
+   "name": "Moldova",
+   "data": [
+    [
+     "Generation by fuel",
+     "10 min",
+     "moldelectrica"
+    ],
+    [
+     "Load",
+     "10 min",
+     "moldelectrica"
+    ]
+   ]
+  },
+  "BA": {
+   "name": "Bosnia and Herzegovina",
+   "data": [
+    [
+     "Generation (total)",
+     "1 hour",
+     "nosbih"
+    ],
+    [
+     "Load",
+     "1 hour",
+     "nosbih"
+    ]
+   ]
   }
  },
  "countries": {
@@ -710,6 +1068,88 @@
    "zones": [
     "NZ-N",
     "NZ-S"
+   ]
+  },
+  "NO": {
+   "name": "Norway",
+   "zones": [
+    "NO1",
+    "NO2",
+    "NO3",
+    "NO4",
+    "NO5"
+   ],
+   "total": [
+    "statnett"
+   ]
+  },
+  "SE": {
+   "name": "Sweden",
+   "zones": [
+    "SE1",
+    "SE2",
+    "SE3",
+    "SE4"
+   ]
+  },
+  "EE": {
+   "name": "Estonia",
+   "zones": [
+    "EE"
+   ]
+  },
+  "LT": {
+   "name": "Lithuania",
+   "zones": [
+    "LT"
+   ]
+  },
+  "PL": {
+   "name": "Poland",
+   "zones": [
+    "PL"
+   ]
+  },
+  "CZ": {
+   "name": "Czech Republic",
+   "zones": [
+    "CZ"
+   ]
+  },
+  "HU": {
+   "name": "Hungary",
+   "zones": [
+    "HU"
+   ]
+  },
+  "SI": {
+   "name": "Slovenia",
+   "zones": [
+    "SI"
+   ]
+  },
+  "RO": {
+   "name": "Romania",
+   "zones": [
+    "RO"
+   ]
+  },
+  "BG": {
+   "name": "Bulgaria",
+   "zones": [
+    "BG"
+   ]
+  },
+  "MD": {
+   "name": "Moldova",
+   "zones": [
+    "MD"
+   ]
+  },
+  "BA": {
+   "name": "Bosnia and Herzegovina",
+   "zones": [
+    "BA"
    ]
   }
  }

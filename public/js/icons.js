@@ -18,6 +18,7 @@ const SHAPES = {
   solar: '<circle cx="12" cy="12" r="4.200"/><path d="M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400"/>',
   geothermal: '<path d="M3 20.500h18"/><path d="M7 16.500c-2-2.500 2-4 0-6.500M12 16.500c-2.500-3.800 2.500-6.700 0-11M17 16.500c-2-2.500 2-4 0-6.500"/>',
   storage: '<rect x="2.500" y="7" width="16.500" height="10" rx="2"/><path d="M21.500 10.500v3M6.500 10.500v3M10.500 10.500v3"/>',
-  other: DOTS, rest: DOTS,
+  renewable: '<path d="M12 21v-9"/><path d="M12 14C6.500 14 4 11 4 6c5 0 8 2.500 8 8z"/><path d="M12 11c0-4.500 2.500-7 8-7 0 5-2.500 7.500-8 7.500"/>',
+  other: DOTS, rest: DOTS, total: DOTS,
 };
 export const icon = (fuel) => `<svg class="fi" viewBox="0 0 24 24" aria-hidden="true">${SHAPES[fuel] || DOTS}</svg>`;

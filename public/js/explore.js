@@ -1,9 +1,9 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
-import { makeMap, zoomFor } from '/js/map.js?v=17';
-import { power, dominant, colorOf, FUELS } from '/js/power.js?v=5';
+import { makeMap, zoomFor } from '/js/map.js?v=18';
+import { power, dominant, colorOf, FUELS } from '/js/power.js?v=6';
 import { makePeriod, bins, total, native, nameOf } from '/js/period.js?v=7';
-import { icon } from '/js/icons.js?v=1';
+import { icon } from '/js/icons.js?v=2';
 
 const panel = document.getElementById('panel');
 let selected = null; // country id
@@ -26,7 +26,7 @@ function detail(id, z) {
   const byZone = multi && zs.includes(z);
   zone = multi ? (byZone ? z : id) : zs[0];
   const total = multi && !byZone;
-  const srcs = [...new Set((total ? zs : [zone]).flatMap((k) => cov.zones[k].data.map((r) => r[2])))].map((k) => cov.sources[k]);
+  const srcs = [...new Set([...((total && countries[id].total) || []), ...(total ? zs : [zone]).flatMap((k) => cov.zones[k].data.map((r) => r[2]))])].map((k) => cov.sources[k]);
   if (byZone) split = true; else if (!multi) split = false;
   const toggle = multi ? `<button class="switch" id="split" role="switch" aria-checked="${split}">Show zones<i></i></button>` : '';
   const tabs = !split ? '' : zs.length > 5
@@ -36,7 +36,7 @@ function detail(id, z) {
     <div class="tools"><h1>${esc(byZone ? label(z) : countries[id].name)}</h1><select id="step" aria-label="Time step">${now.menu(finest())}</select></div>
     ${toggle}${tabs}
     <div class="live" id="live"><div class="wait">Loading</div></div>
-    <p class="fine">${srcs.map((x) => { const by = `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>`; return x.credit ? `Source: ${by}. ${esc(x.credit)}.` : `Source: ${by}, ${x.terms ? `<a href="${esc(x.terms)}" target="_blank" rel="noopener license">${esc(x.licence)}</a>` : esc(x.licence)}.`; }).join(' ')} ${srcs.map((x) => esc(x.caveat || '')).join(' ')}</p>`;
+    <p class="fine">${srcs.map((x) => { const by = `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>`; return x.credit ? `Source: ${by}. ${esc(x.credit)}.` : x.licence === 'No licence stated' ? `Source: ${by}.` : `Source: ${by}, ${x.terms ? `<a href="${esc(x.terms)}" target="_blank" rel="noopener license">${esc(x.licence)}</a>` : esc(x.licence)}.`; }).join(' ')} ${srcs.map((x) => esc(x.caveat || '')).join(' ')}</p>`;
   document.getElementById('step').addEventListener('change', (e) => now.pick(e.target.value));
   panel.querySelectorAll('[data-zone]').forEach((b) => b.addEventListener('click', () => openZone(b.dataset.zone)));
   document.getElementById('zsel')?.addEventListener('change', (e) => openZone(e.target.value));
