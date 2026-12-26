@@ -627,6 +627,7 @@ def hu(a, b):
                 for k, v in by.items():
                     m.add(d, k, v)
         x = y + DAY
+        time.sleep(5)
     return {'HU': {d: v for d, v in m.days(1, 'Europe/Budapest').items() if 'nuclear' in v}}
 
 
