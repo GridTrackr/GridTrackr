@@ -1,20 +1,34 @@
-// Generation by fuel type, at each source's finest resolution, normalised to one shape:
-// { country, unit: 'MW', resolution, t: [ISO UTC], series: { fuel: [MW|null] }, source, note }
+// Generation by fuel type and load per zone (bidding zone in Europe, balancing authority in the US),
+// at each source's finest resolution, normalised to one shape:
+// { zone, country, unit: 'MW', resolution, t: [ISO UTC], series: { fuel: [MW|null] }, load, source, note }
+// Zones are kept apart. A country total is offered on top, as the sum of that country's own zones
+// (getCountry); zones of different countries are never added together.
 // Pure fetch-based code so it runs in the Worker and, for testing, in a browser.
+
+import { REGIONS as AU_REGIONS, collect as auCollect, regionRows as auRows } from './aemo.js';
 
 export const FUELS = {
   nuclear: 'Nuclear', lignite: 'Lignite', coal: 'Hard coal', gas: 'Gas', oil: 'Oil',
   thermal: 'Thermal (all fuels)', biomass: 'Biomass', hydro: 'Hydro', pumped_storage: 'Pumped storage',
   wind_onshore: 'Wind onshore', wind_offshore: 'Wind offshore', wind: 'Wind', solar: 'Solar',
-  geothermal: 'Geothermal', storage: 'Batteries', other: 'Other',
+  geothermal: 'Geothermal', storage: 'Batteries', other: 'Other', rest: 'All other sources',
 };
 
 const HOUR = 3600e3;
 const iso = (ms) => new Date(ms).toISOString().replace('.000Z', 'Z');
+// Local preview only: hosts that block browser requests are fetched through the dev server.
+const PROXY_HOSTS = ['api.energidataservice.dk', 'www.smartgriddashboard.com', 'data.fingrid.fi', 'nemweb.com.au'];
+const viaProxy = (url) => (globalThis.GT_DEV_PROXY && PROXY_HOSTS.includes(new URL(url).host) ? `/__proxy?u=${encodeURIComponent(url)}` : url);
 const getJson = async (url, init) => {
-  const r = await fetch(url, { ...init, headers: { 'user-agent': 'GridTrackr/0.1 (+https://gridtrackr.com)', accept: 'application/json', ...(init?.headers || {}) } });
+  const r = await fetch(viaProxy(url), { ...init, headers: { 'user-agent': 'GridTrackr/0.1 (+https://gridtrackr.com)', accept: 'application/json', ...(init?.headers || {}) } });
   if (!r.ok) throw new Error(`${new URL(url).host} answered ${r.status}`);
   return r.json();
+};
+
+const getRaw = async (url, kind) => {
+  const r = await fetch(viaProxy(url), { headers: { 'user-agent': 'GridTrackr/0.1 (+https://gridtrackr.com)' } });
+  if (!r.ok) throw new Error(`${new URL(url).host} answered ${r.status}`);
+  return kind === 'text' ? r.text() : r.arrayBuffer();
 };
 
 // Collect rows of [timeMs, fuel, MW] into the common shape (values with the same time and fuel are added).
@@ -49,20 +63,21 @@ const SMARD = { 1223: 'lignite', 1224: 'nuclear', 1225: 'wind_offshore', 1226: '
   4066: 'biomass', 4067: 'wind_onshore', 4068: 'solar', 4069: 'coal', 4070: 'pumped_storage', 4071: 'gas' };
 async function de(since) {
   const base = 'https://www.smard.de/app/chart_data';
-  const idx = await getJson(`${base}/4071/DE/index_quarterhour.json`);
+  const R = 'DE-LU'; // the bidding zone: Germany and Luxembourg
+  const idx = await getJson(`${base}/4071/${R}/index_quarterhour.json`);
   const ts = idx.timestamps.filter((x) => x >= since - 7 * 24 * HOUR).slice(-2);
   const rows = [], lrows = [];
   const all = { ...SMARD, 410: 'LOAD' };
   await Promise.all(Object.entries(all).flatMap(([id, fuel]) => ts.map(async (stamp) => {
     let d;
-    try { d = await getJson(`${base}/${id}/DE/${id}_DE_quarterhour_${stamp}.json`); } catch { return; } // e.g. nuclear, which ended in April 2023
+    try { d = await getJson(`${base}/${id}/${R}/${id}_${R}_quarterhour_${stamp}.json`); } catch { return; } // e.g. nuclear, which ended in April 2023
     for (const [ms, v] of d.series) if (ms >= since && v !== null) (fuel === 'LOAD' ? lrows.push([ms, v * 4]) : rows.push([ms, fuel, v * 4])); // MWh per 15 min -> MW
   })));
   return build(rows, {
-    country: 'DE', resolution: 'PT15M',
+    resolution: 'PT15M',
     source: { name: 'SMARD (Bundesnetzagentur)', url: 'https://www.smard.de', licence: 'CC BY 4.0', credit: 'Bundesnetzagentur | SMARD.de' },
-    note: 'Net generation fed into the grid, converted from MWh per quarter hour to MW.',
-    load: { rows: lrows, resolution: 'PT15M', note: 'Total grid load (Netzlast).' },
+    note: 'Bidding zone DE-LU (Germany and Luxembourg). Net generation fed into the grid, converted from MWh per quarter hour to MW.',
+    load: { rows: lrows, resolution: 'PT15M', note: 'Total grid load (Netzlast), DE-LU.' },
   });
 }
 
@@ -86,7 +101,7 @@ async function fr(since) {
     else rows.push([ms, 'wind_onshore', r.eolien]);
   }
   return build(rows, {
-    country: 'FR', resolution: 'PT15M',
+    resolution: 'PT15M',
     source: { name: 'éCO2mix, RTE via ODRÉ', url: 'https://odre.opendatasoft.com/explore/dataset/eco2mix-national-tr/', licence: 'Licence Ouverte 2.0', credit: 'RTE / ODRÉ' },
     note: 'Real-time data, later replaced by consolidated figures.',
     load: { rows: lrows, resolution: 'PT15M', note: 'Consumption, mainland France.' },
@@ -104,7 +119,7 @@ async function gb(since) {
   const dem = await getJson(`https://data.elexon.co.uk/bmrs/api/v1/demand/outturn/stream?settlementDateFrom=${day(since)}&settlementDateTo=${day(Date.now())}`);
   const lrows = dem.filter((r) => Date.parse(r.startTime) >= since).map((r) => [Date.parse(r.startTime), r.initialDemandOutturn]);
   return build(rows, {
-    country: 'GB', resolution: 'PT5M',
+    resolution: 'PT5M',
     source: { name: 'Elexon BMRS (FUELINST)', url: 'https://bmrs.elexon.co.uk', licence: 'BMRS licence', credit: 'Elexon' },
     note: 'Transmission-connected generation. Solar and small wind on local networks are not included.',
     load: { rows: lrows, resolution: 'PT30M', note: 'Initial national demand outturn (INDO); demand met by local solar and wind is not included.' },
@@ -123,7 +138,7 @@ async function be(since) {
   const ld = await getJson(`https://opendata.elia.be/api/explore/v2.1/catalog/datasets/ods003/exports/json?${lq}`);
   const lrows = ld.map((r) => [Date.parse(r.datetime), r.eliagridload]);
   return build(rows, {
-    country: 'BE', resolution: 'PT15M',
+    resolution: 'PT15M',
     source: { name: 'Elia Open Data (ods201)', url: 'https://opendata.elia.be/explore/dataset/ods201/', licence: 'CC BY 4.0', credit: 'Elia' },
     note: 'Published with a delay of a few hours.',
     load: { rows: lrows, resolution: 'PT15M', note: 'Load on the Elia grid.' },
@@ -131,54 +146,232 @@ async function be(since) {
 }
 
 /* ---------------- Denmark: Energinet Energi Data Service, 5 min ---------------- */
-async function dk(since) {
+// One request returns both price areas; it is shared by DK1 and DK2 for a few minutes so Energinet sees half the traffic.
+const dkShared = { at: 0, since: 0, p: null };
+function dkFetch(since) {
+  if (dkShared.p && dkShared.since === since && Date.now() - dkShared.at < 4 * 60e3) return dkShared.p;
   const q = new URLSearchParams({ start: iso(since).slice(0, 16), timezone: 'UTC', limit: '0', sort: 'Minutes5UTC asc',
     columns: 'Minutes5UTC,PriceArea,ProductionLt100MW,ProductionGe100MW,OffshoreWindPower,OnshoreWindPower,SolarPower,ExchangeGreatBelt,ExchangeGermany,ExchangeNetherlands,ExchangeGreatBritain,ExchangeNorway,ExchangeSweden,BornholmSE4' });
-  const d = await getJson(`https://api.energidataservice.dk/dataset/ElectricityProdex5MinRealtime?${q}`);
+  const p = getJson(`https://api.energidataservice.dk/dataset/ElectricityProdex5MinRealtime?${q}`);
+  Object.assign(dkShared, { at: Date.now(), since, p });
+  p.catch(() => { if (dkShared.p === p) dkShared.p = null; });
+  return p;
+}
+async function dk(since, env, area) {
+  const d = await dkFetch(since);
   const rows = [], lrows = [];
   const X = ['ExchangeGreatBelt', 'ExchangeGermany', 'ExchangeNetherlands', 'ExchangeGreatBritain', 'ExchangeNorway', 'ExchangeSweden', 'BornholmSE4'];
   const P = ['ProductionGe100MW', 'ProductionLt100MW', 'OffshoreWindPower', 'OnshoreWindPower', 'SolarPower'];
   for (const r of d.records) {
+    if (r.PriceArea !== area) continue;
     const ms = Date.parse(r.Minutes5UTC + 'Z');
     if (P.every((k) => r[k] !== null)) lrows.push([ms, P.concat(X).reduce((a, k) => a + (r[k] ?? 0), 0)]);
     rows.push([ms, 'thermal', (r.ProductionGe100MW ?? 0) + (r.ProductionLt100MW ?? 0)], [ms, 'wind_offshore', r.OffshoreWindPower],
       [ms, 'wind_onshore', r.OnshoreWindPower], [ms, 'solar', r.SolarPower]);
   }
   return build(rows, {
-    country: 'DK', resolution: 'PT5M',
+    resolution: 'PT5M',
     source: { name: 'Energi Data Service (Energinet)', url: 'https://www.energidataservice.dk/tso-electricity/ElectricityProdex5MinRealtime', licence: 'CC BY 4.0', credit: 'Energinet' },
-    note: 'DK1 and DK2 added together. In this real-time dataset, thermal plants are not split by fuel.',
-    load: { rows: sumByTime(lrows), resolution: 'PT5M', note: 'Calculated as production plus net imports (DK1 + DK2).' },
+    note: 'In this real-time dataset, thermal plants are not split by fuel.',
+    load: { rows: lrows, resolution: 'PT5M', note: `Calculated as production plus net imports in ${area}.` },
   });
 }
 
-function sumByTime(rows) { const m = new Map(); for (const [ms, v] of rows) m.set(ms, (m.get(ms) || 0) + v); return [...m.entries()]; }
+/* ---------------- Ireland and Northern Ireland: EirGrid / SONI Smart Grid Dashboard, 15 min ---------------- */
+// Irish local time ('24-Dec-2026 00:15:00', Europe/Dublin) to UTC milliseconds.
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dublinOffset = (ms) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Dublin', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+    .formatToParts(ms).map((x) => [x.type, x.value]));
+  return Date.UTC(+p.year, p.month - 1, +p.day, +p.hour, +p.minute) - ms;
+};
+function dublin(s) {
+  const [, d, mon, y, h, mi] = s.match(/(\d+)-(\w+)-(\d+) (\d+):(\d+)/);
+  const local = Date.UTC(+y, MON.indexOf(mon), +d, +h, +mi);
+  return local - dublinOffset(local - dublinOffset(local));
+}
+async function ie(since, env, region) {
+  const day = (ms) => { const d = new Date(ms); return `${String(d.getUTCDate()).padStart(2, '0')}-${MON[d.getUTCMonth()]}-${d.getUTCFullYear()}`; };
+  // A request for today alone is fresher than a multi-day one, so earlier days and today are asked for separately.
+  const ask = (from, to) => getJson(`https://www.smartgriddashboard.com/api/chart/?${new URLSearchParams({ region, chartType: 'default', dateRange: 'day', dateFrom: day(from), dateTo: day(to), areas: 'demandactual,generationactual,windactual,solaractual' })}`);
+  const now = Date.now();
+  const [past, today] = await Promise.all([ask(since - 86400e3, now - 86400e3), ask(now, now)]);
+  const by = new Map();
+  for (const r of [...(past.Rows || []), ...(today.Rows || [])]) {
+    if (r.Value === null || r.Value === undefined) continue;
+    const ms = dublin(r.EffectiveTime); if (ms < since) continue;
+    if (!by.has(ms)) by.set(ms, {});
+    by.get(ms)[r.FieldName] = r.Value;
+  }
+  const rows = [], lrows = [];
+  for (const [ms, o] of by) {
+    if (o.SYSTEM_DEMAND !== undefined) lrows.push([ms, o.SYSTEM_DEMAND]);
+    if (o.GEN_EXP === undefined || o.WIND_ACTUAL === undefined || o.SOLAR_ACTUAL === undefined) continue;
+    rows.push([ms, 'wind', o.WIND_ACTUAL], [ms, 'solar', o.SOLAR_ACTUAL], [ms, 'rest', Math.max(0, o.GEN_EXP - o.WIND_ACTUAL - o.SOLAR_ACTUAL)]);
+  }
+  const op = region === 'NI' ? 'SONI' : 'EirGrid';
+  return build(rows, {
+    resolution: 'PT15M',
+    source: { name: `Smart Grid Dashboard (${op})`, url: 'https://www.smartgriddashboard.com', licence: 'Open Data Licence', credit: op },
+    note: `${region === 'NI' ? 'Northern Ireland' : 'Republic of Ireland'}, part of the all-island market (SEM). The dashboard splits out wind and solar only; "All other sources" is total generation minus wind and solar.`,
+    load: { rows: lrows, resolution: 'PT15M', note: 'System demand.' },
+  });
+}
+
+/* ---------------- Finland: Fingrid Open Data, 3 min (needs a free Fingrid API key) ---------------- */
+const FINGRID = { 181: 'wind', 188: 'nuclear', 191: 'hydro', 201: 'thermal', 202: 'thermal', 205: 'other' };
+async function fi(since, env) {
+  if (!env?.FINGRID_KEY) throw Object.assign(new Error('Fingrid API key not set yet'), { status: 503 });
+  const q = new URLSearchParams({ datasets: '181,188,191,193,201,202,205', startTime: iso(since), endTime: iso(Date.now()), format: 'json', oneRowPerTimePeriod: 'false', pageSize: '20000', locale: 'en' });
+  const d = await getJson(`https://data.fingrid.fi/api/data?${q}`, { headers: { 'x-api-key': env.FINGRID_KEY } });
+  const rows = [], lrows = [];
+  for (const r of d.data || []) {
+    const ms = Date.parse(r.startTime);
+    if (r.datasetId === 193) lrows.push([ms, r.value]); else if (FINGRID[r.datasetId]) rows.push([ms, FINGRID[r.datasetId], r.value]);
+  }
+  return build(rows, {
+    resolution: 'PT3M',
+    source: { name: 'Fingrid Open Data', url: 'https://data.fingrid.fi', licence: 'CC BY 4.0', credit: 'Fingrid' },
+    note: 'Real-time measurements. Thermal is combined heat and power (district heating and industry); solar is not measured in real time.',
+    load: { rows: lrows, resolution: 'PT3M', note: 'Electricity consumption in Finland.' },
+  });
+}
+
+/* ---------------- Australia: AEMO NEMWEB, 5 min, per NEM region ---------------- */
+// The live site reads a store the Worker fills every 5 minutes (collectAU, KV binding GT).
+// The local preview has no store, so it collects the last 6 hours straight from NEMWEB.
+const auShared = { at: 0, p: null, state: null };
+function auState(env) {
+  if (auShared.p && Date.now() - auShared.at < 60e3) return auShared.p;
+  let p;
+  if (env?.GT) p = env.GT.get('au:nem', 'json');
+  else if (globalThis.GT_DEV_PROXY) p = auCollect(auShared.state, getRaw, auShared.state ? 4 : 72).then(({ state }) => (auShared.state = state));
+  else return Promise.reject(Object.assign(new Error('Australian data store not set up yet'), { status: 503 }));
+  Object.assign(auShared, { at: Date.now(), p });
+  p.catch(() => { if (auShared.p === p) auShared.p = null; });
+  return p;
+}
+export async function collectAU(env) {
+  const { state, added } = await auCollect(await env.GT.get('au:nem', 'json'), getRaw, 8);
+  if (added) await env.GT.put('au:nem', JSON.stringify(state));
+  return added;
+}
+async function au(since, env, region) {
+  const { rows, lrows } = auRows(await auState(env), region, since);
+  if (!rows.length) throw Object.assign(new Error('Australian data is still being collected, not set up yet'), { status: 503 });
+  return build(rows, {
+    resolution: 'PT5M',
+    source: { name: 'AEMO NEMWEB', url: 'https://nemweb.com.au', licence: 'AEMO copyright permissions: any purpose, with credit', credit: 'Australian Energy Market Operator (AEMO)' },
+    note: `${AU_REGIONS[region]}. Output of grid-connected plants (AEMO dispatch SCADA), by the fuel AEMO lists for each unit. Rooftop solar is not included; batteries show net output. AEMO does not endorse GridTrackr.`,
+    load: { rows: lrows, resolution: 'PT5M', note: 'Operational demand (TOTALDEMAND); demand met by rooftop solar is not included.' },
+  });
+}
 
 /* ---------------- United States: EIA-930, hourly (needs a free EIA API key) ---------------- */
 const EIA = { COL: 'coal', NG: 'gas', NUC: 'nuclear', OIL: 'oil', WAT: 'hydro', PS: 'pumped_storage', SUN: 'solar', SNB: 'solar', WND: 'wind', GEO: 'geothermal', BAT: 'storage', OTH: 'other' };
-async function us(since, env) {
-  if (!env?.EIA_KEY) throw Object.assign(new Error('EIA API key not set yet'), { status: 503 });
-  const q = new URLSearchParams({ api_key: env.EIA_KEY, frequency: 'hourly', 'data[0]': 'value', 'facets[respondent][]': 'US48',
-    start: iso(since).slice(0, 13), 'sort[0][column]': 'period', 'sort[0][direction]': 'asc', length: '5000' });
+async function us(since, env, respondent) {
+  // Local preview only: EIA's shared DEMO_KEY (low rate limit). The live site needs the EIA_KEY secret.
+  const key = env?.EIA_KEY || (globalThis.GT_DEV_PROXY ? 'DEMO_KEY' : null);
+  if (!key) throw Object.assign(new Error('EIA API key not set yet'), { status: 503 });
+  const q = new URLSearchParams({ api_key: key, frequency: 'hourly', 'data[0]': 'value', 'facets[respondent][]': respondent,
+    start: iso(since - 48 * HOUR).slice(0, 13), 'sort[0][column]': 'period', 'sort[0][direction]': 'asc', length: '5000' });
   const d = await getJson(`https://api.eia.gov/v2/electricity/rto/fuel-type-data/data/?${q}`);
   const rows = d.response.data.map((r) => [Date.parse(r.period + ':00Z'), EIA[r.fueltype] || 'other', Number(r.value)]);
   q.set('facets[type][]', 'D');
   const ld = await getJson(`https://api.eia.gov/v2/electricity/rto/region-data/data/?${q}`);
   const lrows = ld.response.data.map((r) => [Date.parse(r.period + ':00Z'), Number(r.value)]);
   return build(rows, {
-    country: 'US', resolution: 'PT1H',
+    resolution: 'PT1H',
     source: { name: 'U.S. EIA Hourly Electric Grid Monitor (EIA-930)', url: 'https://www.eia.gov/electricity/gridmonitor/', licence: 'Public domain', credit: 'U.S. Energy Information Administration' },
-    note: 'Lower 48 states.',
-    load: { rows: lrows, resolution: 'PT1H', note: 'Demand, lower 48 states.' },
+    note: `${respondent === 'US48' ? 'EIA total for the Lower 48 states (Alaska and Hawaii are not in EIA-930).' : `EIA-930 balancing authority ${respondent}.`} Generation by fuel is published about a day after demand, so this chart covers four days.`,
+    load: { rows: lrows, resolution: 'PT1H', note: 'Demand.' },
   });
 }
 
-export const SOURCES = { DE: de, FR: fr, GB: gb, BE: be, DK: dk, US: us };
+// US balancing authorities in EIA-930 (the 13 EIA regions and the US48 total are left out; US48 is the country total).
+const US_BAS = {"AEC": "PowerSouth Energy Cooperative", "AECI": "Associated Electric Cooperative, Inc.", "AVA": "Avista Corporation", "AVRN": "Avangrid Renewables, LLC", "AZPS": "Arizona Public Service Company", "BANC": "Balancing Authority of Northern California", "BHBA": "Black Hills Energy", "BPAT": "Bonneville Power Administration", "CHPD": "Public Utility District No. 1 of Chelan County", "CISO": "California Independent System Operator", "CPLE": "Duke Energy Progress East", "CPLW": "Duke Energy Progress West", "DEAA": "Arlington Valley, LLC", "DOPD": "PUD No. 1 of Douglas County", "DUK": "Duke Energy Carolinas", "EEI": "Electric Energy, Inc.", "EPE": "El Paso Electric Company", "ERCO": "Electric Reliability Council of Texas, Inc.", "FMPP": "Florida Municipal Power Pool", "FPC": "Duke Energy Florida, Inc.", "FPL": "Florida Power & Light Co.", "GCPD": "Public Utility District No. 2 of Grant County, Washington", "GLHB": "GridLiance", "GRID": "Gridforce Energy Management, LLC", "GRIF": "Griffith Energy, LLC", "GVL": "Gainesville Regional Utilities", "GWA": "NaturEner Power Watch, LLC", "HGMA": "New Harquahala Generating Company, LLC", "HST": "City of Homestead", "IID": "Imperial Irrigation District", "IPCO": "Idaho Power Company", "ISNE": "ISO New England", "JEA": "JEA", "LDWP": "Los Angeles Department of Water and Power", "LGEE": "LG&E and KU Services Company as agent for Louisville Gas and Electric Company and Kentucky Utilities Company", "MISO": "Midcontinent Independent System Operator, Inc.", "NEVP": "Nevada Power Company", "NSB": "Utilities Commission of New Smyrna Beach", "NWMT": "NorthWestern Corporation", "NYIS": "New York Independent System Operator", "PACE": "PacifiCorp East", "PACW": "PacifiCorp West", "PGE": "Portland General Electric Company", "PJM": "PJM Interconnection, LLC", "PNM": "Public Service Company of New Mexico", "PSCO": "Public Service Company of Colorado", "PSEI": "Puget Sound Energy, Inc.", "SC": "South Carolina Public Service Authority", "SCEG": "Dominion Energy South Carolina, Inc.", "SCL": "Seattle City Light", "SEC": "Seminole Electric Cooperative", "SEPA": "Southeastern Power Administration", "SIKE": "Sikeston Board of Municipal Utilities", "SOCO": "Southern Company Services, Inc. - Trans", "SPA": "Southwestern Power Administration", "SRP": "Salt River Project Agricultural Improvement and Power District", "SWPP": "Southwest Power Pool", "SWPW": "Southwest Power Pool West Balancing Authority Area", "TAL": "City of Tallahassee", "TEC": "Tampa Electric Company", "TEPC": "Tucson Electric Power", "TIDC": "Turlock Irrigation District", "TPWR": "City of Tacoma, Department of Public Utilities, Light Division", "TVA": "Tennessee Valley Authority", "WACM": "Western Area Power Administration - Rocky Mountain Region", "WALC": "Western Area Power Administration - Desert Southwest Region", "WAUW": "Western Area Power Administration - Upper Great Plains West", "WWA": "NaturEner Wind Watch, LLC", "YAD": "Alcoa Power Generating, Inc. - Yadkin Division"};
 
-export async function getGeneration(country, env, hours = 48) {
-  const fn = SOURCES[country];
-  if (!fn) throw Object.assign(new Error('No live generation data for this country yet'), { status: 404 });
+// Every live zone.
+export const ZONES = {
+  'DE-LU': { country: 'DE', name: 'Germany and Luxembourg', fn: de },
+  FR: { country: 'FR', name: 'France (mainland)', fn: fr },
+  'GB-GBN': { country: 'GB', name: 'Great Britain', fn: gb },
+  BE: { country: 'BE', name: 'Belgium', fn: be },
+  DK1: { country: 'DK', name: 'Denmark West', fn: dk, arg: 'DK1' },
+  DK2: { country: 'DK', name: 'Denmark East', fn: dk, arg: 'DK2' },
+  IE: { country: 'IE', name: 'Ireland', fn: ie, arg: 'ROI' },
+  'GB-NIR': { country: 'GB', name: 'Northern Ireland', fn: ie, arg: 'NI' },
+  FI: { country: 'FI', name: 'Finland', fn: fi },
+  ...Object.fromEntries(Object.entries(AU_REGIONS).map(([id, name]) => [`AU-${id}`, { country: 'AU', name, fn: au, arg: id }])),
+  ...Object.fromEntries(Object.entries(US_BAS).map(([id, name]) => [`US-${id}`, { country: 'US', name, fn: us, arg: id }])),
+};
+// Countries whose operator publishes its own total; used instead of adding the zones up.
+const COUNTRY_TOTAL = { US: { fn: us, arg: 'US48' } };
+export const COUNTRY_NAMES = { DE: 'Germany', FR: 'France', GB: 'United Kingdom', BE: 'Belgium', DK: 'Denmark', IE: 'Ireland', FI: 'Finland', US: 'United States', AU: 'Australia' };
+export const zonesOf = (country) => Object.keys(ZONES).filter((z) => ZONES[z].country === country);
+
+export async function getPower(zone, env, hours = 48) {
+  const z = ZONES[zone];
+  if (!z) throw Object.assign(new Error('No live power data for this zone yet'), { status: 404 });
   const since = Math.floor((Date.now() - hours * HOUR) / (15 * 60e3)) * 15 * 60e3;
-  const out = await fn(since, env);
-  return { ...out, fuels: Object.fromEntries(Object.keys(out.series).map((f) => [f, FUELS[f]])), fetched: iso(Date.now()) };
+  const out = await z.fn(since, env, z.arg);
+  return { zone, country: z.country, name: z.name, ...out, fuels: Object.fromEntries(Object.keys(out.series).map((f) => [f, FUELS[f]])), fetched: iso(Date.now()) };
+}
+
+/* ---------------- Country total: the sum of a country's own zones ---------------- */
+const STEP = { PT3M: 3 * 60e3, PT5M: 5 * 60e3, PT15M: 15 * 60e3, PT30M: 30 * 60e3, PT1H: HOUR };
+const coarsest = (rs) => rs.reduce((a, b) => (STEP[b] > STEP[a] ? b : a));
+// Average one series onto a coarser time step (unchanged when the step is the same).
+function onStep(t, vals, step) {
+  const s = new Map();
+  t.forEach((ts, i) => {
+    const v = vals[i]; if (v === null || v === undefined) return;
+    const k = Math.floor(Date.parse(ts) / step) * step;
+    const o = s.get(k) || [0, 0]; o[0] += v; o[1] += 1; s.set(k, o);
+  });
+  return new Map([...s].map(([k, [a, n]]) => [k, a / n]));
+}
+// Add the zones up at time steps that every zone has; a fuel a zone doesn't have counts as zero there.
+function sumZones(parts, res) {
+  const step = STEP[res];
+  const per = parts.map((p) => Object.fromEntries(Object.entries(p.series).map(([f, v]) => [f, onStep(p.t, v, step)])));
+  const have = per.map((m) => { const s = new Set(); for (const b of Object.values(m)) for (const k of b.keys()) s.add(k); return s; });
+  const T = [...have[0]].filter((k) => have.every((h) => h.has(k))).sort((a, b) => a - b);
+  const fuels = Object.keys(FUELS).filter((f) => per.some((m) => m[f]));
+  const series = {};
+  for (const f of fuels) series[f] = T.map((k) => {
+    let sum = 0;
+    for (const m of per) { if (!m[f]) continue; const v = m[f].get(k); if (v === undefined) return null; sum += v; }
+    return Math.round(sum * 10) / 10;
+  });
+  return { T, series };
+}
+export async function getCountry(country, env, hours = 48) {
+  const zs = zonesOf(country);
+  if (!zs.length) throw Object.assign(new Error('No live power data for this country yet'), { status: 404 });
+  if (zs.length === 1) return { ...(await getPower(zs[0], env, hours)), zones: zs };
+  if (COUNTRY_TOTAL[country]) {
+    const { fn, arg } = COUNTRY_TOTAL[country];
+    const since = Math.floor((Date.now() - hours * HOUR) / (15 * 60e3)) * 15 * 60e3;
+    const out = await fn(since, env, arg);
+    return { zone: null, country, name: COUNTRY_NAMES[country] || country, aggregated: true, zones: zs, ...out,
+      fuels: Object.fromEntries(Object.keys(out.series).map((f) => [f, FUELS[f]])), fetched: iso(Date.now()) };
+  }
+  const parts = await Promise.all(zs.map((z) => getPower(z, env, hours)));
+  const res = coarsest(parts.map((p) => p.resolution));
+  const { T, series } = sumZones(parts, res);
+  let load = null;
+  if (parts.every((p) => p.load)) {
+    const lres = coarsest(parts.map((p) => p.load.resolution));
+    const l = sumZones(parts.map((p) => ({ t: p.load.t, series: { other: p.load.mw } })), lres);
+    load = { resolution: lres, note: `Sum of the zones' load. ${parts[0].load.note.replace(/ in [A-Z0-9-]+\.$/, '.')}`, t: l.T.map(iso), mw: l.series.other };
+  }
+  const srcs = [...new Map(parts.map((p) => [p.source.name, p.source])).values()];
+  return {
+    zone: null, country, name: COUNTRY_NAMES[country] || country, aggregated: true, zones: zs,
+    unit: 'MW', resolution: res, t: T.map(iso), series, load,
+    source: srcs.length === 1 ? srcs[0] : { name: srcs.map((x) => x.name).join(' + '), url: srcs[0].url, licence: srcs.map((x) => x.licence).join(' + '), credit: srcs.map((x) => x.credit).join(', ') },
+    note: `Country total: ${zs.join(' + ')}, added at each ${{ PT3M: '3-minute', PT5M: '5-minute', PT15M: '15-minute', PT30M: '30-minute', PT1H: 'hourly' }[res] || res} step. ${parts[0].note}`,
+    fuels: Object.fromEntries(Object.keys(series).map((f) => [f, FUELS[f]])), fetched: iso(Date.now()),
+  };
 }

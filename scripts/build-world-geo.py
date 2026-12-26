@@ -29,6 +29,10 @@ NUM2 = {
     '643': 'RU', '554': 'NZ', '818': 'EG', '012': 'DZ', '566': 'NG', '682': 'SA', '364': 'IR', '512': 'OM',
 }
 
+# Parts of a country the grid data does not cover get their own shape, so the map does not light them up.
+# id: (lon min, lat min, lon max, lat max) of the covered part, name of the rest
+SPLIT = {'US': ((-126, 24, -66, 50), 'Alaska and Hawaii (US)'), 'FR': ((-6, 41, 10, 52), 'Overseas France')}
+
 
 def project(lon, lat):
     lam, phi = math.radians(lon), math.radians(lat)
@@ -101,7 +105,7 @@ def main(src, dst):
         d, last = [], None
         for lon, lat in r:
             p = project(lon, lat)
-            if last and abs(p[0] - last[0]) < 0.5 and abs(p[1] - last[1]) < 0.5:
+            if last and abs(p[0] - last[0]) < 0.18 and abs(p[1] - last[1]) < 0.18:
                 continue
             d.append(p)
             last = p
@@ -112,7 +116,11 @@ def main(src, dst):
         area = 0.0
         for (x1, y1), (x2, y2) in zip(d, d[1:] + d[:1]):
             area += x1 * y2 - x2 * y1
-        s = 'M' + 'L'.join(f'{x:.1f},{y:.1f}' for x, y in d) + 'Z'
+        # relative steps in 1/100 px keep the file small
+        q = [(round(x * 100), round(y * 100)) for x, y in d]
+        num = lambda v: f'{v / 100:.2f}'.rstrip('0').rstrip('.').replace('0.', '.', 1) if abs(v) < 100 else f'{v / 100:.2f}'.rstrip('0').rstrip('.')
+        steps = [num(x2 - x1) + (',' if y2 >= y1 else '') + num(y2 - y1) for (x1, y1), (x2, y2) in zip(q, q[1:]) if (x1, y1) != (x2, y2)]
+        s = f'M{q[0][0] / 100},{q[0][1] / 100}l' + ' '.join(steps) + 'z'
         return s, abs(area) / 2, d
 
     out = []
@@ -122,8 +130,15 @@ def main(src, dst):
         if name == 'Antarctica' or g.get('type') not in ('Polygon', 'MultiPolygon'):
             continue
         polys = g['arcs'] if g['type'] == 'MultiPolygon' else [g['arcs']]
-        parts, best = [], (0, None)
+        parts, best, rest = [], (0, None), []
+        cid = NUM2.get(num, f'n{num}' if num else name)
         for poly in polys:
+            if cid in SPLIT:
+                (x0, y0, x1, y1), _ = SPLIT[cid]
+                lon, lat = ring(poly[0])[0]
+                if not (x0 <= lon <= x1 and y0 <= lat <= y1):
+                    rest += [res[0] for q in poly for piece in split_antimeridian(ring(q)) if (res := ring_path(piece))[0]]
+                    continue
             for k, r in enumerate(poly):
                 for piece in split_antimeridian(ring(r)):
                     res = ring_path(piece)
@@ -138,7 +153,8 @@ def main(src, dst):
         pts = best[1]
         cx = sum(p[0] for p in pts) / len(pts)
         cy = sum(p[1] for p in pts) / len(pts)
-        cid = NUM2.get(num, f'n{num}' if num else name)
+        if rest:
+            out.append({'id': f'{cid}-rest', 'name': SPLIT[cid][1], 'd': ''.join(rest), 'c': [0, 0]})
         prev = next((o for o in out if o['id'] == cid), None)
         if prev:  # same ISO code twice (e.g. small territories): merge into one shape
             prev['d'] += ''.join(parts)

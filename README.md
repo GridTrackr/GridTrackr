@@ -4,8 +4,8 @@ Live at https://gridtrackr.com
 
 A world map of live power generation by fuel and load, straight from grid operators, cleaned into one format with the source and licence on every series. Datasets and countries are added one at a time as we get access.
 
-- **Page** `public/index.html`, `public/js/home.js`, `public/css/home.css`: the map lights up countries in `public/data/coverage.json`; click one for its last 48 hours of generation and load.
-- **API** `src/worker.js` serves `GET /api/power?country=DE` (generation by fuel and load, last 48 h, finest resolution, cached 5 minutes). Fetchers for each source are in `src/sources.js`.
+- **Page** `public/index.html`, `public/js/home.js`, `public/css/home.css`: the map lights up countries in `public/data/coverage.json`; click one for its last 48 hours of generation and load. Map shading is the wind and solar share of the latest reading. The design is black on white in Inter; colour is used only for the map shading and the fuels.
+- **API** `src/worker.js` serves `GET /api/power?zone=DK1` (one zone) and `?country=DK` (all its zones added together): generation by fuel and load, last 48 h, finest resolution, cached 5 minutes. Fetchers for each source are in `src/sources.js`.
 - **Map shapes** `public/data/world-geo.json`, built with `python -I scripts/build-world-geo.py countries-50m.json public/data/world-geo.json` (Natural Earth via world-atlas).
 
 ## Local preview

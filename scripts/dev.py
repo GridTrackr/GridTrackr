@@ -9,10 +9,14 @@ import http.server
 import json
 import os
 import sys
+import urllib.parse
+import urllib.request
 
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 pub, src = os.path.join(root, 'public'), os.path.join(root, 'src')
 port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
+# Data sources the preview may fetch on the page's behalf (some, like Energinet, block browser requests).
+PROXY_HOSTS = {'api.energidataservice.dk', 'www.smartgriddashboard.com', 'data.fingrid.fi', 'nemweb.com.au'}
 
 RELOAD = b"""<script>
 (() => {
@@ -57,6 +61,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return super().translate_path(path)
 
     def do_GET(self):
+        if self.path.startswith('/__proxy?'):
+            return self._proxy(urllib.parse.parse_qs(self.path.split('?', 1)[1]).get('u', [''])[0])
         if self.path.split('?', 1)[0] == '/__mtime':
             css, other = stamps()
             return self._send(json.dumps({'css': css, 'other': other}).encode(), 'application/json')
@@ -69,8 +75,19 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._send(html, 'text/html; charset=utf-8')
         return super().do_GET()
 
-    def _send(self, body, ctype):
-        self.send_response(200)
+    def _proxy(self, url):
+        u = urllib.parse.urlparse(url)
+        if u.scheme != 'https' or u.hostname not in PROXY_HOSTS:
+            return self._send(b'{"error":"host not allowed"}', 'application/json', 403)
+        req = urllib.request.Request(url, headers={'User-Agent': 'GridTrackr-dev/0.1', 'Accept': 'application/json'})
+        try:
+            with urllib.request.urlopen(req, timeout=40) as r:
+                return self._send(r.read(), 'application/json', r.status)
+        except urllib.error.HTTPError as e:
+            return self._send(e.read(), 'application/json', e.code)
+
+    def _send(self, body, ctype, status=200):
+        self.send_response(status)
         self.send_header('Content-Type', ctype)
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
