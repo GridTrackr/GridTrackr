@@ -16,6 +16,7 @@ jobs:
       - name: Read the last 40 days from every source
         id: read
         run: python3 scripts/history.py
+        timeout-minutes: 30 # each source is saved as it finishes, so a slow one cannot hold back the rest
         continue-on-error: true # a source that is down is picked up the next day; the others are still saved
       - name: Save
         run: |

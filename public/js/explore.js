@@ -97,7 +97,7 @@ function ticks(t0, t1) {
   if (len <= 800 * day) return every((k) => new Date(y, m + k * 2, 1), { month: 'short' });
   return every((k) => new Date(y + k * (len > 3000 * day ? 2 : 1), 0, 1), { year: 'numeric' });
 }
-async function draw() {
+async function draw(tries = 3) {
   const box = document.getElementById('live'), id = zone, mine = span;
   if (!box || !id) return;
   box.classList.add('busy');
@@ -108,7 +108,9 @@ async function draw() {
     box.classList.remove('busy');
     if (mine.kind === 'live' && box.dataset.shows === `${id} live`) return; // keep a chart that is already up
     const total = id === selected && multi(id);
-    box.innerHTML = `<div class="wait">${total && !/key|set up/i.test(e.message) ? 'Not every zone has data for this period, so there is no total. Try By zone.' : /answered 404/.test(e.message) ? 'No data for this period yet.' : /key|set up/i.test(e.message) ? 'Data for this market is being connected.' : 'The source did not answer just now. Try again in a minute.'}</div>`;
+    const busy = ['day', 'week'].includes(mine.kind) && tries > 0 && !/key|set up|answered 404/i.test(e.message); // the source is slow or limits us: ask again by itself
+    if (busy) setTimeout(() => { if (!old()) draw(tries - 1); }, 15e3);
+    box.innerHTML = `<div class="wait">${busy ? 'The source is slow to answer. Trying again.' : total && !/key|set up/i.test(e.message) ? 'Not every zone has data for this period, so there is no total. Try By zone.' : /answered 404/.test(e.message) ? 'No data for this period yet.' : /key|set up/i.test(e.message) ? 'Data for this market is being connected.' : 'The source did not answer just now. Try again in a minute.'}</div>`;
     return;
   }
   if (old()) return;

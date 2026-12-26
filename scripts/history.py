@@ -235,6 +235,7 @@ def ie(a, b):
 # reader, first day: Germany and Luxembourg became one zone in October 2018
 SOURCES = {'DE': (de, dt.date(2018, 10, 1)), 'FR': (fr, dt.date(2018, 1, 1)), 'BE': (be, dt.date(2020, 1, 1)),
            'GB': (gb, dt.date(2018, 1, 1)), 'DK': (dk, dt.date(2018, 1, 1)), 'IE': (ie, dt.date(2023, 1, 1))}
+FILES = {'DE': 'DE-LU', 'FR': 'FR', 'BE': 'BE', 'GB': 'GB-GBN', 'DK': 'DK1', 'IE': 'IE'}
 
 
 def load(zone):
@@ -265,10 +266,10 @@ def main(args):
     failed = []
     for c in [x for x in args if x in SOURCES] or list(SOURCES):
         fn, first = SOURCES[c]
+        if not full and not (OUT / f'{FILES[c]}.json').exists():
+            continue  # needs its full history first; a few weeks alone would give misleading yearly averages
         try:
             for zone, days in fn(first if full else max(first, TODAY - 40 * DAY), TODAY - DAY).items():
-                if not full and not (OUT / f'{zone}.json').exists():
-                    continue  # needs its full history first; a few weeks alone would give misleading yearly averages
                 save(zone, {**({} if full else load(zone)), **days})
         except Exception as e:  # one source being down must not stop the others
             failed.append(c)

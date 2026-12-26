@@ -21,7 +21,7 @@ const PROXY_HOSTS = ['api.energidataservice.dk', 'www.smartgriddashboard.com', '
 const viaProxy = (url) => (globalThis.GT_DEV_PROXY && PROXY_HOSTS.includes(new URL(url).host) ? `/__proxy?u=${encodeURIComponent(url)}` : url);
 const getJson = async (url, init) => {
   const r = await fetch(viaProxy(url), { ...init, headers: { 'user-agent': 'GridTrackr/0.1 (+https://gridtrackr.com)', accept: 'application/json', ...(init?.headers || {}) } });
-  if (!r.ok) throw new Error(`${new URL(url).host} answered ${r.status}`);
+  if (!r.ok) throw Object.assign(new Error(`${new URL(url).host} answered ${r.status}`), { wait: Number(r.headers.get('retry-after')) || 0 });
   return r.json();
 };
 
@@ -167,10 +167,10 @@ function dkFetch({ since, until }) {
   if (dkShared.p && dkShared.key === key && Date.now() - dkShared.at < 4 * 60e3) return dkShared.p;
   const q = new URLSearchParams({ start: iso(since).slice(0, 16), end: iso(until).slice(0, 16), timezone: 'UTC', limit: '0', sort: 'Minutes5UTC asc',
     columns: 'Minutes5UTC,PriceArea,ProductionLt100MW,ProductionGe100MW,OffshoreWindPower,OnshoreWindPower,SolarPower,ExchangeGreatBelt,ExchangeGermany,ExchangeNetherlands,ExchangeGreatBritain,ExchangeNorway,ExchangeSweden,BornholmSE4' });
-  // Energinet limits requests per address, and Cloudflare's addresses are shared: wait and try again when refused.
+  // Energinet limits requests per address, and Cloudflare's addresses are shared: when refused, wait as long as it asks (up to 30 s).
   const ask = (tries) => getJson(`https://api.energidataservice.dk/dataset/ElectricityProdex5MinRealtime?${q}`)
-    .catch(async (e) => { if (!tries || !/429/.test(e.message)) throw e; await new Promise((ok) => setTimeout(ok, (4 - tries) * 1500)); return ask(tries - 1); });
-  const p = ask(3);
+    .catch(async (e) => { if (!tries || !/429/.test(e.message)) throw e; await new Promise((ok) => setTimeout(ok, Math.min(30, e.wait + 1 || 3) * 1000)); return ask(tries - 1); });
+  const p = ask(2);
   Object.assign(dkShared, { at: Date.now(), key, p });
   p.catch(() => { if (dkShared.p === p) dkShared.p = null; });
   return p;
@@ -212,11 +212,17 @@ async function ie({ since, until }, env, region) {
   const day = (ms) => { const d = new Date(ms); return `${String(d.getUTCDate()).padStart(2, '0')}-${MON[d.getUTCMonth()]}-${d.getUTCFullYear()}`; };
   // A request for today alone is fresher than a multi-day one, so earlier days and today are asked for separately.
   const get = (from, to, areas) => getJson(`https://www.smartgriddashboard.com/api/chart/?${new URLSearchParams({ region, chartType: 'default', dateRange: 'day', dateFrom: day(from), dateTo: day(to), areas })}`);
-  // The dashboard silently leaves out a measurement it could not fetch in time: ask once more for what is missing.
+  // The dashboard silently leaves out a measurement it could not fetch in time: ask for each missing one on its own, up to three times.
   const ask = async (from, to) => {
     const d = await get(from, to, 'demandactual,generationactual,windactual,solaractual'), rows = d.Rows || [], has = new Set(rows.map((r) => r.FieldName));
     const missing = Object.entries({ SYSTEM_DEMAND: 'demandactual', GEN_EXP: 'generationactual', WIND_ACTUAL: 'windactual' }).filter(([f]) => !has.has(f)).map(([, a]) => a);
-    if (missing.length) rows.push(...((await get(from, to, missing.join(',')).catch(() => ({}))).Rows || []));
+    await Promise.all(missing.map(async (area) => {
+      for (let k = 0; k < 3; k++) {
+        if (k) await new Promise((ok) => setTimeout(ok, k * 3000));
+        const more = (await get(from, to, area).catch(() => ({}))).Rows || [];
+        if (more.length) { rows.push(...more); return; }
+      }
+    }));
     return { Rows: rows };
   };
   const now = Date.now(), live = until > now - 86400e3;
