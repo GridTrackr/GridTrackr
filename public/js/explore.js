@@ -62,14 +62,11 @@ let round = 0;
 // Each country in the colour of its largest source over the period; zones get their own once they are being looked at.
 function colour() {
   if (!view) return;
-  const mine = ++round, seen = new Map();
-  const key = document.getElementById('key');
+  const mine = ++round;
   const paint = (target, id, total) => power(id, total, span).then(dominant, () => null).then((top) => {
     if (mine !== round) return;
     if (!top && total) { for (const z of zonesOf(id)) paint({ country: id, zone: z }, z, false); return; } // no total without every zone: show the ones there are
     view.paint(target, top?.color || NEUTRAL);
-    if (top) seen.set(top.name, top.color);
-    key.innerHTML = '<li class="title">Main source</li>' + [...seen].sort().map(([n, c]) => `<li><i style="background:${c}"></i>${esc(n)}</li>`).join('');
   });
   for (const id of Object.keys(countries)) {
     if (countries[id].soon) continue;
