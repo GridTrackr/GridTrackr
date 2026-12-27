@@ -8,8 +8,8 @@ const LAND = /^(background|water|landcover_glacier|landcover_ice_shelf|boundary_
 const NAMES = /^label_country_/;
 // The basemap writes Australia's name in the middle of the continent, beside the part we cover, so it gets its place here.
 const PLACED = { AU: [145.5, -25] };
-const placed = (split) => Object.entries(PLACED).filter(([id]) => id !== split).map(([id, coordinates]) => ({ type: 'Feature', properties: { name: cov.countries[id].name }, geometry: { type: 'Point', coordinates } }));
-const others = (split) => ['!', ['in', ['get', 'iso_a2'], ['literal', [...Object.keys(PLACED), split].filter(Boolean)]]];
+const placed = (split = []) => Object.entries(PLACED).filter(([id]) => !split.includes(id)).map(([id, coordinates]) => ({ type: 'Feature', properties: { name: cov.countries[id].name }, geometry: { type: 'Point', coordinates } }));
+const others = (split = []) => ['!', ['in', ['get', 'iso_a2'], ['literal', [...Object.keys(PLACED), ...split]]]];
 
 // dots.json keeps the land as rows of evenly spaced dots: the row's height, then runs of first dot and count.
 const landDots = ({ cols, rows }) => rows.flatMap(([y, ...runs]) => {
@@ -65,9 +65,9 @@ export async function makeMap(wrap, { names, target, pick, detail = true, info =
     { id: 'edge', type: 'line', source: 'areas', maxzoom: close, paint: { 'line-color': '#ffffff', 'line-width': 4, 'line-opacity': fade(1, 0) } },
     { id: 'areas', type: 'fill', source: 'areas',
     paint: { 'fill-color': ['to-color', ['feature-state', 'color'], '#cfd5d8'], 'fill-opacity': when('hover', 0.78, when('dim', 0.3, 1)) } }); // coloured by paint()
-  // White borders around the zones of a country that is split up, filled in by split().
+  // White borders around the zones of the countries that are split up, filled in by split().
   style.sources.splits = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
-  style.layers.splice(style.layers.findIndex((l) => l.id === 'water'), 0, { id: 'splits', type: 'line', source: 'splits', paint: { 'line-color': '#ffffff', 'line-width': 2.5 } });
+  style.layers.splice(style.layers.findIndex((l) => l.id === 'water'), 0, { id: 'splits', type: 'line', source: 'splits', paint: { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 2, 0.8, 5, 2.5] } });
   style.sources.zonenames = { type: 'geojson', data: { type: 'FeatureCollection', features: names ? placed() : [] } };
   style.layers.push({ id: 'zonenames', type: 'symbol', source: 'zonenames', layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 13, 'text-max-width': 7 },
     paint: { 'text-color': '#ffffff', 'text-halo-color': 'rgba(10,10,10,0.55)', 'text-halo-width': 1 } });
@@ -75,7 +75,7 @@ export async function makeMap(wrap, { names, target, pick, detail = true, info =
   map.addControl(new maplibregl.AttributionControl({ compact: true }), info); // who made the map, behind a small button
   wrap.querySelector('.maplibregl-ctrl-attrib').classList.add('maplibregl-compact'); // closed from the start: MapLibre only opens it while adding this class itself
   map.touchZoomRotate.disableRotation();
-  let hovered = [], shown = null;
+  let hovered = [], shown = '';
   const setState = (ids, state) => ids.forEach((id) => map.setFeatureState({ source: 'areas', id }, state));
   const shapes = (t) => areas.filter((a) => (t.zone ? a.properties.zone === t.zone : a.properties.country === t.country)).map((a) => a.properties.zone);
   const hover = (e) => {
@@ -91,13 +91,13 @@ export async function makeMap(wrap, { names, target, pick, detail = true, info =
     map,
     // Colour a country, or one zone of it.
     paint(t, color) { setState(shapes(t), { color }); },
-    // Draw the borders between the zones of one country; null for none.
+    // Draw the borders between the zones of these countries.
     // A zone can be made of several regions: an edge found twice within one zone lies inside it and is left out.
-    split(id) {
-      if (id === shown) return;
-      shown = id;
+    split(ids) {
+      if (ids.join() === shown) return;
+      shown = ids.join();
       const lines = [], zones = [];
-      for (const a of areas) if (a.properties.country === id) {
+      for (const a of areas) if (ids.includes(a.properties.country)) {
         zones.push({ type: 'Feature', properties: { name: zoneName(a.properties.zone) }, geometry: { type: 'Point', coordinates: middle(a.geometry.coordinates) } });
         const edges = new Map();
         for (const poly of a.geometry.coordinates) for (const ring of poly) for (let i = 1; i < ring.length; i++) {
@@ -107,8 +107,8 @@ export async function makeMap(wrap, { names, target, pick, detail = true, info =
         let last = null; // join edges that follow each other into one line
         for (const e of edges.values()) if (e) { if (last && String(last.at(-1)) === String(e[0])) last.push(e[1]); else lines.push((last = [...e])); }
       }
-      map.getSource('zonenames').setData({ type: 'FeatureCollection', features: names ? [...placed(id), ...zones] : zones });
-      for (const [layer, filter] of named) map.setFilter(layer, ['all', filter, others(id)]);
+      map.getSource('zonenames').setData({ type: 'FeatureCollection', features: names ? [...placed(ids), ...zones] : zones });
+      for (const [layer, filter] of named) map.setFilter(layer, ['all', filter, others(ids)]);
       map.getSource('splits').setData({ type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: lines } });
     },
     // Let one country or zone stand out from the rest; null clears it.

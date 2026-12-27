@@ -1,6 +1,6 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
-import { makeMap, zoomFor } from '/js/map.js?v=20';
+import { makeMap, zoomFor } from '/js/map.js?v=21';
 import { power, dominant, colorOf, FUELS, OTHER, inside } from '/js/power.js?v=12';
 import { makePeriod, bins, total, native, nameOf } from '/js/period.js?v=8';
 import { icon } from '/js/icons.js?v=3';
@@ -8,11 +8,13 @@ import { icon } from '/js/icons.js?v=3';
 const panel = document.getElementById('panel');
 let selected = null; // country id
 let zone = null; // what the charts show: a zone id, or the country id for a country total
-let split = false; // the open country is shown as its zones, each on its own
+let split = false; // the switch in the top bar: every country that has zones is shown as those zones
+try { split = localStorage.getItem('zones') === 'on'; } catch {}
+const zones = document.getElementById('split');
 let view = null; // the map, once it has loaded
 const stage = document.getElementById('map');
 const home = () => ({ center: [10, 50], zoom: zoomFor(small() ? 62 : 100, stage.clientWidth) });
-const mark = () => { view?.mark(selected && { country: selected, ...(split && zone !== selected && { zone }) }); view?.split(split ? selected : null); };
+const mark = () => { zones.setAttribute('aria-checked', split); view?.mark(selected && { country: selected, ...(split && zone !== selected && { zone }) }); view?.split(split ? Object.keys(countries).filter(multi) : []); };
 const frame = (ms) => view?.frame(selected, small() ? 32 : { top: 70, bottom: 130, right: 70, left: 490 }, ms); // clear of the panel
 
 
@@ -20,19 +22,18 @@ const frame = (ms) => view?.frame(selected, small() ? 32 : { top: 70, bottom: 13
 function openZone(k) { detail(selected, k); history.replaceState(null, '', `#${k}`); }
 function detail(id, z) {
   const zs = zonesOf(id);
-  const multi = zs.length > 1;
-  const byZone = multi && zs.includes(z);
-  zone = multi ? (byZone ? z : id) : zs[0];
-  const total = multi && !byZone;
+  const many = zs.length > 1;
+  const byZone = many && zs.includes(z);
+  zone = many ? (byZone ? z : id) : zs[0];
+  const total = many && !byZone;
   const srcs = [...new Set([...((total && countries[id].total) || []), ...(total ? zs : [zone]).flatMap((k) => cov.zones[k].data.map((r) => r[2]))])].map((k) => cov.sources[k]);
-  if (byZone) split = true; else if (!multi) split = false;
-  const toggle = multi ? `<button class="switch" id="split" role="switch" aria-checked="${split}">Show zones<i></i></button>` : '';
-  const tabs = !split ? '' : zs.length > 5
+  if (byZone) split = true; // a link straight to a zone
+  const tabs = !split || !many ? '' : zs.length > 5
     ? `<select class="zsel" id="zsel" aria-label="Zone"><option value="${id}">All zones</option>${[...zs].sort((a, b) => cov.zones[a].name.localeCompare(cov.zones[b].name)).map((k) => `<option value="${k}"${k === zone ? ' selected' : ''}>${esc(cov.zones[k].name)}${cov.zones[k].op ? ` (${esc(cov.zones[k].op)})` : ''}</option>`).join('')}</select>`
     : `<div class="seg" role="group" aria-label="Zone"><button data-zone="${id}" aria-pressed="${total}">All</button>${zs.map((k) => `<button data-zone="${k}" aria-pressed="${k === zone}" title="${esc(cov.zones[k].name)}">${esc(label(k))}</button>`).join('')}</div>`;
   panel.innerHTML = `
     <h1>${esc(byZone ? label(z) : countries[id].name)}</h1>
-    ${toggle}${tabs}
+    ${tabs}
     <div class="live" id="live"><div class="wait">Loading</div></div>
     <p class="fine">Source<span id="many">${srcs.length > 1 ? 's' : ''}</span>: ${srcs.map((x) => {
     const licence = x.credit || x.licence === 'No licence stated' ? '' : x.terms ? ` (<a href="${esc(x.terms)}" target="_blank" rel="noopener license">${esc(x.licence)}</a>)` : ` (${esc(x.licence)})`;
@@ -40,13 +41,16 @@ function detail(id, z) {
   }).join(', ')}<span id="est"></span>.${srcs.filter((x) => x.credit).map((x) => ` ${esc(x.credit)}.`).join('')}</p>`;
   panel.querySelectorAll('[data-zone]').forEach((b) => b.addEventListener('click', () => openZone(b.dataset.zone)));
   document.getElementById('zsel')?.addEventListener('change', (e) => openZone(e.target.value));
-  document.getElementById('split')?.addEventListener('click', () => { split = !split; openZone(id); document.getElementById('split').focus({ preventScroll: true }); });
   mark();
   colour();
   draw();
 }
+zones.addEventListener('click', () => {
+  split = !split;
+  try { localStorage.setItem('zones', split ? 'on' : 'off'); } catch {}
+  if (selected && multi(selected)) openZone(selected); else { mark(); colour(); }
+});
 function select(id, z) {
-  if (id !== selected) split = false;
   selected = countries[id] ? id : null;
   document.body.classList.toggle('open', Boolean(selected));
   view?.map.resize();
@@ -63,7 +67,7 @@ const now = makePeriod(document.getElementById('dock'), (s) => { span = s; colou
 let span = now();
 const NEUTRAL = '#cfd5d8';
 let round = 0;
-// Each country in the colour of its largest source over the period; zones get their own once they are being looked at.
+// Each country in the colour of its largest source over the period; or each zone in its own when zones are switched on.
 function colour() {
   if (!view) return;
   const mine = ++round;
@@ -74,7 +78,7 @@ function colour() {
   });
   for (const id of Object.keys(countries)) {
     if (countries[id].soon) continue;
-    if (id === selected && split) for (const z of zonesOf(id)) paint({ country: id, zone: z }, z, false);
+    if (split && multi(id)) for (const z of zonesOf(id)) paint({ country: id, zone: z }, z, false);
     else paint({ country: id }, multi(id) ? id : zonesOf(id)[0], multi(id));
   }
 }
@@ -229,17 +233,26 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
       return `${row(fuels[k], v, fuels[k] === 'other' ? OTHER[selected] : '')}${pos(v) && made[k] ? made[k].shares.map(([f, part]) => row(f, v * part, `Estimated from ${made[k].source}, ${made[k].when}`, true)).join('') : ''}`;
     }).join('');
   };
-  // The box beside the finger or mouse: every fuel with its amount on the first chart, the load on the second.
+  // The box beside the finger or mouse: the fuel pointed at with its amount, the total above the colours, and the load on the second chart.
   const tips = [...box.querySelectorAll('.tip')], hide = () => tips.forEach((t) => { t.hidden = true; });
-  const tell = (c, i, j) => {
-    const u = scale(top, long), line1 = (name, v, color) => `<div>${color ? `<i style="background:${color}"></i>` : ''}<span>${name}</span><b>${u.num(v)} ${u.name}</b></div>`;
-    const rows = order.filter((k) => /[1-9]/.test(u.num(pos(G0.cols[k][i])))).map((k) => line1(esc(FUELS[fuels[k]] || fuels[k]), G0.cols[k][i], colorOf(fuels[k])));
-    const tip = tips[c], px = c ? x(LT[j]) : x(T[i]);
+  // Which fuel lies under a point on the first chart, or -1 above them all. Between two readings the areas run straight from one to the other.
+  const under = (px, py, i) => {
+    let s = stack[i];
+    if (!bars) {
+      const k = Math.max(0, Math.min(n - 2, T.findLastIndex((t) => x(t) <= px))), part = Math.max(0, Math.min(1, (px - x(T[k])) / (x(T[k + 1]) - x(T[k]))));
+      if (n > 1) s = stack[k].map((v, f) => v + (stack[k + 1][f] - v) * part);
+    }
+    return s.findIndex((v, f) => v > (f ? s[f - 1] : 0) && py >= G.y(v));
+  };
+  const tell = (c, i, j, px, py, touch) => {
+    const u = scale(top, long), f = c ? -1 : under(px, py, i), tip = tips[c];
+    const [label, v] = c ? ['Load', LV[j]] : f < 0 ? ['Generation', stack[i].at(-1)] : [esc(FUELS[fuels[f]] || fuels[f]), G0.cols[f][i]];
     hide();
-    tip.innerHTML = c ? `<p>${when(L0, j, d.load.resolution)}</p>${line1('Load', LV[j])}` : `<p>${when(G0, i, d.resolution)}</p>${rows.join('')}${rows.length === 1 ? '' : `<div class="sum"><span>Generation</span><b>${u.num(stack[i].at(-1))} ${u.name}</b></div>`}`;
+    tip.innerHTML = `<p>${c ? when(L0, j, d.load.resolution) : when(G0, i, d.resolution)}</p><div>${f < 0 ? '' : `<i style="background:${colorOf(fuels[f])}"></i>`}<span>${label}</span><b>${u.num(v)} ${u.name}</b></div>`;
     tip.hidden = false;
-    const at0 = (px / W) * tip.parentNode.clientWidth, w = tip.offsetWidth, room = tip.parentNode.clientWidth - w;
-    tip.style.left = `${Math.max(0, Math.min(room, at0 + 12 + w <= room + w ? at0 + 12 : at0 - 12 - w))}px`;
+    const wide = tip.parentNode.clientWidth, by = wide / W, at0 = (c ? x(LT[j]) : x(T[i])) * by, w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = `${Math.max(0, at0 + 12 + w <= wide ? at0 + 12 : at0 - 12 - w)}px`;
+    tip.style.top = `${touch ? 0 : Math.max(0, Math.min(tip.parentNode.clientHeight - h, py * by - h / 2))}px`; // on a touch screen out of the finger's way
   };
   const at = (i, j) => { const f = known(i), col = (x) => G0.cols.map((c) => c[x]); put(col(i), LV[j], when(G0, i, d.resolution), L && when(L0, j, d.load.resolution), long, col(f), f === i ? '' : when(G0, f, d.resolution)); };
   if (sumL) { const got = total(keep.map((i) => d.load.t[i]), [], d.load.resolution); sumL.hours = got.hours; sumL.n = got.n; }
@@ -253,10 +266,10 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   if (using) menu.focus({ preventScroll: true }); // only once the table is filled, or the page would be too short for a moment and jump
   charts.forEach((ch, c) => { // pointing at either chart reads both at the same moment
     const read = (e) => {
-      const px = new DOMPoint(e.clientX, e.clientY).matrixTransform(ch.getScreenCTM().inverse()).x;
+      const { x: px, y: py } = new DOMPoint(e.clientX, e.clientY).matrixTransform(ch.getScreenCTM().inverse());
       const i = near(T, t0 + ((px - P.l) / (W - P.l - P.r)) * (t1 - t0));
       const j = L ? near(LT, T[i]) : null;
-      line(x(T[i])); at(i, j); tell(c, i, j);
+      line(x(T[i])); at(i, j); tell(c, i, j, px, py, e.pointerType === 'touch');
     };
     ch.addEventListener('pointermove', read);
     ch.addEventListener('pointerdown', read);
@@ -275,13 +288,13 @@ if (location.hash) fromHash();
 const wrap = document.getElementById('map');
 makeMap(wrap, {
   names: true, ...home(), info: 'top-right', // the bar has the bottom
-  // A click opens the country; with the zones switched on, each of them can be clicked.
-  target: ({ country, zone: z }) => (split && selected === country && zonesOf(country).length > 1 && zonesOf(country).includes(z) ? { country, zone: z } : { country }),
+  // A click opens the country, or the zone when zones are switched on.
+  target: ({ country, zone: z }) => (split && multi(country) && zonesOf(country).includes(z) ? { country, zone: z } : { country }),
   // A click beside the open country closes it. On a phone that also goes for its neighbours: the whole map comes back first.
   pick: (t) => {
-    if (t?.zone) openZone(t.zone);
-    else if (!t || (small() && selected && t.country !== selected)) { if (selected) select(null); }
-    else if (t.country !== selected) select(t.country);
+    if (!t || (small() && selected && t.country !== selected)) { if (selected) select(null); }
+    else if (t.country !== selected) select(t.country, t.zone);
+    else if (t.zone) openZone(t.zone);
   },
 }).then((v) => { view = v; mark(); colour(); if (selected) frame(0); })
   .catch((e) => { console.error(e); wrap.classList.add('nomap'); });
