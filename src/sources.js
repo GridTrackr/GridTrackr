@@ -190,17 +190,36 @@ const dkSpan = ({ since, until }) => {
   const W = 7 * 86400e3, from = Math.floor((since + HOUR) / W) * W - HOUR; // weeks start at 23:00 UTC, when Danish winter days do
   return until < Date.now() && until - since <= 25 * HOUR && until <= from + W ? { since: from, until: from + W } : { since, until };
 };
-function dkFetch(span) {
+// The last two weeks are also kept in our own store, a day per key, because Energinet's limit is often used up by others on Cloudflare's shared addresses.
+const DKDAY = 86400e3, dkKey = (ms) => `dk:${iso(ms + HOUR).slice(0, 10)}`, dkStart = (ms) => Math.floor((ms + HOUR) / DKDAY) * DKDAY - HOUR;
+async function dkStored(env, { since, until }) { // null unless every day asked for is there
+  if (!env?.GT || since < Date.now() - 20 * DKDAY) return null;
+  const keys = [];
+  for (let d = dkStart(since); d < Math.min(until, Date.now()); d += DKDAY) keys.push(dkKey(d));
+  const days = await Promise.all(keys.map((k) => env.GT.get(k, 'json')));
+  return days.length && days.every(Boolean) ? { records: days.flat(), own: true } : null;
+}
+export async function collectDK(env, off = []) { // when the newest figure is half an hour old; first time the last two weeks
+  if (off.includes('DK')) return;
+  const today = dkStart(Date.now()), kept = (await env.GT.get(dkKey(today), 'json')) || (await env.GT.get(dkKey(today - DKDAY), 'json'));
+  if (kept && Date.now() - Date.parse(kept.at(-1).Minutes5UTC + 'Z') < 30 * 60e3) return;
+  const { records } = await getJson(dkUrl(today - (kept ? 1 : 14) * DKDAY, today + DKDAY)), days = {};
+  for (const x of records) (days[dkKey(Date.parse(x.Minutes5UTC + 'Z'))] ||= []).push(x);
+  await Promise.all(Object.entries(days).map(([k, v]) => env.GT.put(k, JSON.stringify(v), { expirationTtl: 25 * 86400 })));
+}
+const dkUrl = (since, until) => `https://api.energidataservice.dk/dataset/ElectricityProdex5MinRealtime?${new URLSearchParams({ start: iso(since).slice(0, 16), end: iso(until).slice(0, 16), timezone: 'UTC', limit: '0', sort: 'Minutes5UTC asc',
+  columns: 'Minutes5UTC,PriceArea,ProductionLt100MW,ProductionGe100MW,OffshoreWindPower,OnshoreWindPower,SolarPower,ExchangeGreatBelt,ExchangeGermany,ExchangeNetherlands,ExchangeGreatBritain,ExchangeNorway,ExchangeSweden,BornholmSE4' })}`;
+function dkFetch(span, env) {
   const { since, until } = dkSpan(span), key = `${since}-${until}`;
   if (dkDone.key === key && Date.now() - dkDone.at < 4 * 60e3) return dkDone.d;
   if (running.has(span)) return running.get(span);
-  const q = new URLSearchParams({ start: iso(since).slice(0, 16), end: iso(until).slice(0, 16), timezone: 'UTC', limit: '0', sort: 'Minutes5UTC asc',
-    columns: 'Minutes5UTC,PriceArea,ProductionLt100MW,ProductionGe100MW,OffshoreWindPower,OnshoreWindPower,SolarPower,ExchangeGreatBelt,ExchangeGermany,ExchangeNetherlands,ExchangeGreatBritain,ExchangeNorway,ExchangeSweden,BornholmSE4' });
-  const url = `https://api.energidataservice.dk/dataset/ElectricityProdex5MinRealtime?${q}`;
+  const url = dkUrl(since, until);
   // On Cloudflare the answer is kept for a few minutes, so Denmark, DK1 and DK2 together cost one request.
   // Energinet limits requests per address and says how long to wait; that is kept too, so nobody asks again before then.
   const store = globalThis.caches?.default, LIMIT = 'https://api.energidataservice.dk/limited', nap = (ms) => new Promise((ok) => setTimeout(ok, ms));
   const p = (async () => {
+    const own = span.until < Date.now() - HOUR && (await dkStored(env, span));
+    if (own) return own;
     for (let k = 0; ; k++) {
       const kept = await store?.match(url);
       if (kept) return kept.json();
@@ -222,12 +241,12 @@ function dkFetch(span) {
         if (!store) await nap(s * 1000);
       }
     }
-  })().then((d) => { Object.assign(dkDone, { at: Date.now(), key, d }); return d; });
+  })().then((d) => { if (!d.own) Object.assign(dkDone, { at: Date.now(), key, d }); return d; }, async (e) => { const own = await dkStored(env, span); if (!own) throw e; return own; });
   running.set(span, p);
   return p;
 }
 async function dk(span, env, area) {
-  const d = await dkFetch(span);
+  const d = await dkFetch(span, env);
   const rows = [], lrows = [];
   const X = ['ExchangeGreatBelt', 'ExchangeGermany', 'ExchangeNetherlands', 'ExchangeGreatBritain', 'ExchangeNorway', 'ExchangeSweden', 'BornholmSE4'];
   const P = ['ProductionGe100MW', 'ProductionLt100MW', 'OffshoreWindPower', 'OnshoreWindPower', 'SolarPower'];
