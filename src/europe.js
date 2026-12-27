@@ -322,7 +322,7 @@ export async function it({ since, until }, env) {
 const COLLECT = {
   async RO() { // one set of readings, refreshed every few seconds
     const o = Object.assign({}, ...(await getJson('https://www.transelectrica.ro/sen-filter')));
-    const [, d, m, y, h, mi] = o.row1_HARTASEN_DATA.match(/(\d+)\/(\d+)\/(\d+) (\d+):(\d+)/).map(Number), ms = localMs('Europe/Bucharest', 2000 + y, m, d, h, mi);
+    const [, y, m, d, h, mi] = o.row1_HARTASEN_DATA.match(/(\d+)\/(\d+)\/(\d+) (\d+):(\d+)/).map(Number), ms = localMs('Europe/Bucharest', 2000 + y, m, d, h, mi);
     const v = (k) => Math.max(0, Number(o[k]) || 0);
     if (!v('PROD')) return {};
     return { [Math.round(ms / 600e3) * 600e3]: { nuclear: v('NUCL'), coal: v('CARB'), gas: v('GAZE'), hydro: v('APE'), wind: v('EOLIAN'), solar: v('FOTO'), biomass: v('BMASA'), storage: v('ISPOZ'), load: v('CONS') } };
@@ -357,7 +357,9 @@ export async function collectEU(env, off = []) {
   const days = {};
   await Promise.all(Object.entries(COLLECT).filter(([id]) => !off.includes(id)).map(async ([id, read]) => {
     try {
-      for (const [ms, o] of Object.entries(await read())) (((days[iso(Number(ms)).slice(0, 10)] ||= {})[id] ||= {})[ms] = Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round(v * 10) / 10])));
+      const got = Object.entries(await read());
+      if (got.some(([ms]) => ms > Date.now() + HOUR)) throw new Error('sent a time in the future'); // a misread date must not end up under another day
+      for (const [ms, o] of got) (((days[iso(Number(ms)).slice(0, 10)] ||= {})[id] ||= {})[ms] = Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round(v * 10) / 10])));
     } catch (e) { console.error('collectEU', id, e.message); } // one operator being down must not stop the others
   }));
   for (const [day, got] of Object.entries(days)) {
