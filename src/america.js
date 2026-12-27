@@ -34,6 +34,7 @@ export async function cr({ since, until }) {
 
 /* ---------------- Bolivia: CNDC, 15 min, since March 2024 ---------------- */
 // 96 values a day; the first is the quarter that ends at 00:15. -1 is a quarter still to come.
+// On a few days in 2025 departments have a negative demand: those quarters are left out.
 const CNDC_BO = { TERMO: 'thermal', HIDRO: 'hydro', SOLAR: 'solar', EOL: 'wind', BAGAZO: 'biomass' };
 export async function bo({ since, until }) {
   const ahead = -4 * HOUR, rows = [], sums = new Map(), ask = (what, d) => getJson(`https://www.cndc.bo/wp-json/cndc/v1/rt/${what}?fecha=${d}`);
@@ -42,7 +43,7 @@ export async function bo({ since, until }) {
     const each = (s, add) => (s.valores || []).forEach((v, i) => { const ms = start + i * Q; if (v !== -1 && v !== null && ms >= since && ms < until) add(ms, v); });
     for (const s of gen) if (CNDC_BO[s.codigo]) each(s, (ms, v) => rows.push([ms, CNDC_BO[s.codigo], Math.max(0, v)]));
     const places = use.filter((s) => !/^(prev|tot)/i.test(s.codigo)); // the departments, without the forecast
-    for (const s of places) each(s, (ms, v) => { const x = sums.get(ms) || [0, 0]; sums.set(ms, [x[0] + v, x[1] + 1 / places.length]); });
+    for (const s of places) each(s, (ms, v) => { const x = sums.get(ms) || [0, 0]; sums.set(ms, [x[0] + v, x[1] + (v > 0 ? 1 / places.length : 0)]); });
   }));
   return build(rows, {
     resolution: 'PT15M', source: { name: 'CNDC (Bolivia)', url: 'https://www.cndc.bo/', licence: NONE, credit: 'Comité Nacional de Despacho de Carga' },

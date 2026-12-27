@@ -1049,15 +1049,15 @@ def costa_rica(a, b):
 
 
 def bolivia(a, b):
-    """CNDC: 96 quarters a day by fuel and by department; -1 is missing."""
+    """CNDC: 96 quarters a day by fuel and by department; -1 is missing. A day with a department below zero has no usable load."""
     F = {'TERMO': 'thermal', 'HIDRO': 'hydro', 'SOLAR': 'solar', 'EOL': 'wind', 'BAGAZO': 'biomass'}
 
     def read(d):
         ask = lambda k: get(f'https://www.cndc.bo/wp-json/cndc/v1/rt/{k}', fecha=str(d)) or []
-        mean = lambda v: (lambda x: sum(x) / len(x) if len(x) >= 87 else None)([max(0, i) for i in v or [] if i is not None and i != -1])
+        mean = lambda v: (lambda x: sum(x) / len(x) if len(x) >= 87 else None)([i for i in v or [] if i is not None and i != -1])
         o = {F[s['codigo']]: mean(s['valores']) for s in ask('generacion') if s['codigo'] in F}
         use = [mean(s['valores']) for s in ask('demanda') if not re.match('prev|tot', s['codigo'], re.I)]
-        return d, {k: v for k, v in {**o, 'load': sum(use) if use and None not in use else None}.items() if v is not None}
+        return d, {k: max(0, v) for k, v in {**o, 'load': sum(use) if use and None not in use and min(use) > 0 else None}.items() if v is not None}
     return {'BO': {d: v for d, v in pool(read, each_day(a, b), 3) if 'hydro' in v and 'thermal' in v}}
 
 

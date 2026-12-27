@@ -55,6 +55,7 @@ export default {
       if (hit) return hit;
       const fresh = (async () => {
         const data = daily ? await getDaily(zone, env, period) : zone ? await getPower(zone, env, period) : await getCountry(country, env, period);
+        if (!data.t?.length) return json(data, 200, { 'cache-control': 'no-store' }); // nothing yet: ask again next time
         const res = json(data, 200, { 'cache-control': `public, max-age=${keep}` });
         await Promise.all([
           cache.put(key, res.clone()),
