@@ -2,6 +2,7 @@
 // Where an operator states no licence, `licence` says so; public/js/off.js takes a country off again.
 import { HOUR, iso, getJson, getRaw, fetchOk, build, localMs, localDay } from './common.js';
 import { ec, ni, pa } from './america.js';
+import { tr } from './asia.js';
 
 const DAY = 24 * HOUR, Q = 15 * 60e3;
 const NONE = 'No licence stated by the source';
@@ -341,7 +342,7 @@ async function gse(times) { // moments in ms, on a quarter of an hour
   return got.filter((r) => r?.[1].load && r[1].hydro !== undefined);
 }
 const COLLECT = {
-  EC: ec, NI: ni, PA: pa,
+  EC: ec, NI: ni, PA: pa, TR: tr,
   async AX() { // Kraftnät Åland's chart: the last 24 hours, a value each quarter, on Finnish time. The other lines are cables to Sweden and Finland.
     const s = await getRaw('https://grafik.kraftnat.ax/grafer/tot_inm_24h_15.php', 'text'), out = {}, F = { vind: 'wind', fossil: 'thermal', 'förbrukning': 'load' };
     const list = (x) => x.match(/data:\s*\[([^\]]*)\]/)[1].split(',').map((v) => v.replace(/["\s]/g, '')), times = list(s.slice(s.indexOf('xAxis')));
@@ -441,6 +442,7 @@ const STORED = {
   EC: ['PT30M', 'CENACE', 'https://www.cenace.gob.ec/info-operativa/InformacionOperativa.htm', 'Other is wind, solar, biomass and biogas.', 'National demand.', undefined, '27 December 2026'],
   NI: ['PT1H', 'CNDC (Nicaragua)', 'https://www.cndc.gob.ni/', 'Exchange with neighbours is not generation.', 'Demand.', undefined, '27 December 2026'],
   PA: ['PT10M', 'CND (Panama)', 'https://sitr.cnd.com.pa/m/pub/gen.html', 'Gas, coal and biomass are the sum of the units that burn them; the other thermal units are shown as oil.', 'Demand.', undefined, '27 December 2026'],
+  TR: ['PT15M', 'TEİAŞ', 'https://ytbsbilgi.teias.gov.tr/ytbsbilgi/frm_istatistikler.jsf', 'Other is waste heat.', 'Load of the Turkish system.', undefined, '27 December 2026'],
   GE: ['PT15M', 'Georgian State Electrosystem', 'https://gse.com.ge/en/for-customer-60/data-from-the-power-system-61/power-balance-64', 'Average of three minutes, every quarter of an hour. Thermal plants, which burn gas, are shown as gas.', 'Consumption.'],
   RO: ['PT10M', 'Transelectrica', 'https://www.transelectrica.ro/en/web/tel/home', 'Coal is mostly lignite.', 'Consumption.'],
   MD: ['PT10M', 'Moldelectrica', 'https://moldelectrica.md/en/activity/system_state', 'Thermal is all heat and power plants together.', 'Consumption.'],

@@ -1,7 +1,7 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
-import { makeMap, zoomFor } from '/js/map.js?v=28';
-import { power, dominant, colorOf, FUELS, OTHER, inside } from '/js/power.js?v=22';
+import { makeMap, zoomFor } from '/js/map.js?v=29';
+import { power, dominant, colorOf, FUELS, OTHER, inside } from '/js/power.js?v=23';
 import { makePeriod, bins, total, native, nameOf } from '/js/period.js?v=8';
 import { icon } from '/js/icons.js?v=3';
 
@@ -141,8 +141,9 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   }
   const made = await Promise.all(Object.keys(d.series).map((f) => (id === selected ? inside(selected, f, asked).catch(() => null) : null))); // what is in figures not split by fuel, for whole countries
   if (old()) return;
-  if ((d.est || made.some((m) => m?.source === 'Eurostat')) && panel.querySelector('#est')) {
-    panel.querySelector('#est').innerHTML = ', <a href="https://ec.europa.eu/eurostat/databrowser/view/nrg_cb_pem" target="_blank" rel="noopener">Eurostat</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener license">CC BY 4.0</a>)';
+  const more = d.estBy === 'Amprion' ? ', <a href="https://www.amprion.net/" target="_blank" rel="noopener">Amprion</a>' : '', eurostat = (d.est && !d.estBy) || made.some((m) => m?.source === 'Eurostat');
+  if ((more || eurostat) && panel.querySelector('#est')) {
+    panel.querySelector('#est').innerHTML = more + (!eurostat ? '' : ', <a href="https://ec.europa.eu/eurostat/databrowser/view/nrg_cb_pem" target="_blank" rel="noopener">Eurostat</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener license">CC BY 4.0</a>)');
     panel.querySelector('#many').textContent = 's';
   }
   if (d.refreshing && tries > 0) setTimeout(() => { if (!old()) draw(tries - 1); }, 10e3);
@@ -169,18 +170,19 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   const maxL = hasLoad ? Math.max(...LV) : 0, minL = hasLoad ? Math.min(...LV) : 0;
   // One unit for all figures shown together, picked by the largest of them: power at a moment (MW), energy over a period (MWh).
   const scale = (most, energy) => {
-    const [name, by] = energy ? (most >= 1e7 ? ['TWh', 1e6] : most >= 1e4 ? ['GWh', 1e3] : ['MWh', 1]) : most >= 1000 ? ['GW', 1e3] : ['MW', 1];
-    const v = most / by, digits = by === 1 && v >= 100 ? 0 : v >= 1000 ? 0 : v >= 10 ? 1 : 2;
+    const [name, by] = energy ? ['TWh', 1e6] : ['GW', 1e3], big = most / by; // the same everywhere, so that places and years compare
+    const digits = big >= 100 ? 0 : big >= 10 ? 1 : big >= 1 ? 2 : Math.min(5, 2 - Math.floor(Math.log10(big || 1))); // small places need more decimals
     return { name, by, num: (x) => (x == null ? '–' : (x / by).toLocaleString('en-GB', { minimumFractionDigits: digits, maximumFractionDigits: digits }).replace(/^-(?=[0.]+$)/, '')) };
   };
   const top = Math.max(maxG, maxL), axis = scale(top, long), power1 = scale(top, false);
+  if (top / axis.by < 0.1) P.l = 48; // room for labels such as 0.0005
   const marks = ticks(t0, t1);
   // Frame shared by both charts: gridlines, value labels and time labels.
   const frame = (H, lo, hi) => {
     const y = (v) => P.t + (1 - (v - lo) / (hi - lo)) * (H - P.t - P.b);
     const step = niceStep(hi - lo);
     let g = `<text x="0" y="9" class="ax">${axis.name}</text>`;
-    for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + 1e-9; v += step) g += `<line x1="${P.l}" x2="${W - P.r}" y1="${y(v)}" y2="${y(v)}" class="gl"/><text x="${P.l - 6}" y="${y(v) + 4}" class="ax" text-anchor="end">${+(v / axis.by).toFixed(2)}</text>`;
+    for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + 1e-9; v += step) g += `<line x1="${P.l}" x2="${W - P.r}" y1="${y(v)}" y2="${y(v)}" class="gl"/><text x="${P.l - 6}" y="${y(v) + 4}" class="ax" text-anchor="end">${+(v / axis.by).toFixed(5)}</text>`;
     for (const [at, label] of marks) {
       const bin = bars ? G0.t.findIndex((t, i) => at >= t && at < G0.end[i]) : -1;
       const tx = x(bin < 0 ? at : T[bin]);
@@ -244,7 +246,7 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     };
     box.querySelector('.mix tbody').innerHTML = rows.map((k) => {
       const v = mix[k];
-      return `${d.est?.includes(fuels[k]) ? row(fuels[k], v, 'Estimated from Eurostat', false, true) : row(fuels[k], v, fuels[k] === 'other' ? OTHER[selected] : '')}${pos(sumG.cols[k]) && made[k] ? made[k].shares.map(([f, part]) => row(f, v == null ? null : v * part, `Estimated from ${made[k].source}, ${made[k].when}`, true)).join('') : ''}`;
+      return `${d.est?.includes(fuels[k]) ? row(fuels[k], v, `Estimated from ${d.estBy ? `${d.estBy}'s forecast` : 'Eurostat'}`, false, true) : row(fuels[k], v, fuels[k] === 'other' ? OTHER[selected] : '')}${pos(sumG.cols[k]) && made[k] ? made[k].shares.map(([f, part]) => row(f, v == null ? null : v * part, `Estimated from ${made[k].source}, ${made[k].when}`, true)).join('') : ''}`;
     }).join('');
   };
   // The box beside the finger or mouse: the fuel pointed at with its amount, the total above the colours, and the load on the second chart.

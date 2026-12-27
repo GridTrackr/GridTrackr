@@ -1100,6 +1100,43 @@ def barbados(a, b):
     return {'BB': {d: v for d, v in pool(read, each_day(a, b), 3) if v}}
 
 
+def mongolia(a, b):
+    """The energy ministry's dashboard: 24 hours a day in one flat list, in which objects and lists name their contents by place."""
+    F = {'thermal': 'lignite', 'wind': 'wind', 'solar': 'solar', 'hydro': 'hydro', 'battery': 'storage'}
+
+    def read(d):
+        flat = json.loads(text(f'https://dashboard.energy.mn/departments/dispatch/overview.data?date={d}').split(b'\n')[0])
+
+        def at(i):
+            v = None if i < 0 else flat[i]
+            return [at(x) for x in v] if isinstance(v, list) else {flat[int(k[1:])]: at(x) for k, x in v.items()} if isinstance(v, dict) else v
+        k = flat.index('hours')
+        rows = [h for h in at(next(v[f'_{k}'] for v in flat if isinstance(v, dict) and f'_{k}' in v)) or [] if (h['total'] or 0) > 0 and h['byType']['thermal'] > 0]
+        if len(rows) < 22:
+            return d, {}
+        mean = lambda get: sum(map(get, rows)) / len(rows)
+        return d, {**{f: mean(lambda h: h['byType'][k] if f == 'storage' else max(0, h['byType'][k])) for k, f in F.items()}, 'load': mean(lambda h: h['total'])}
+    return {'MN': {d: v for d, v in pool(read, each_day(a, b), 3) if v}}
+
+
+def sri_lanka(a, b):
+    """PUCSL: for each plant the 96 quarters of a day added up. The server gives up after half a minute, so a week at a time."""
+    src = (OUT.parents[2] / 'src/asia.js').read_text(encoding='utf-8')
+    F = {int(i): f for f, ids in re.findall(r"(\w+): '([\d ]+)'", re.search(r'const LK = .*?\}\)', src, re.S).group(0)) for i in ids.split()}
+
+    def read(d):
+        q = urllib.parse.urlencode({'dateAggregation': 'day', 'from': d, 'to': min(b, d + 6 * DAY)})
+        return d, get(f'https://gendata.pucsl.gov.lk/api/actual-system-dispatch?{q}')['data']
+    out = collections.defaultdict(lambda: collections.defaultdict(float))
+    for _, rows in pool(read, each_day(a, b)[::7], 2):
+        for r in rows:
+            if r['dispatchValueInMW'] is not None:
+                d = (dt.datetime.fromisoformat(r['reportTimestamp']) + dt.timedelta(hours=5.5)).date()
+                f, v = F.get(r['powerPlantId'], 'other'), r['dispatchValueInMW'] / 96
+                out[d][f] += v if f == 'storage' else max(0, v)
+    return {'LK': {d: {**v, 'load': sum(v.values())} for d, v in out.items() if a <= d <= b and v.get('hydro', 0) > 0 and 'coal' in v}}
+
+
 def edf(zone, name, tz, per_hour):
     """The French places outside the mainland's grid: EDF's hourly file for 2019 to 2024, then the live figures we keep ourselves."""
     live = dt.date(2026, 12, 28)
@@ -1158,7 +1195,9 @@ SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), 
            'TW': (own('zone=TW', 'TW', 'Asia/Taipei', 6, 8, 0), dt.date(2026, 12, 27)),  # Taiwan only from the day we began to store it
            'AU-WA': (wa, dt.date(2020, 11, 4)), 'UY': (uy, dt.date(2019, 1, 1)), 'CY': (cy, dt.date(2018, 1, 1)), 'PE': (pe, dt.date(2018, 1, 1)),
            'LV': (latvia, dt.date(2018, 1, 1)), 'CR': (costa_rica, dt.date(2018, 1, 1)), 'BO': (bolivia, dt.date(2024, 3, 1)), 'GT': (guatemala, dt.date(2025, 7, 1)), 'BB': (barbados, dt.date(2023, 3, 10)),
+           'MN': (mongolia, dt.date(2024, 1, 1)), 'LK': (sri_lanka, dt.date(2019, 1, 1)),
            # only today is shown, so from the day we began to store them
+           'TR': (own('zone=TR', 'TR', 'Europe/Istanbul', 4, 8, 0), dt.date(2026, 12, 28)),
            'AX': (own('zone=AX', 'AX', 'Europe/Helsinki', 4, 8, 0), dt.date(2026, 12, 28)), 'EC': (own('zone=EC', 'EC', 'America/Guayaquil', 2, 8, 0), dt.date(2026, 12, 28)),
            'PA': (own('zone=PA', 'PA', 'America/Panama', 6, 8, 0), dt.date(2026, 12, 28)), 'NI': (own('zone=NI', 'NI', 'America/Managua', 1, 8, 0), dt.date(2026, 12, 28)),
            'IN': (india, dt.date(2025, 9, 11)), 'GE': (georgia, dt.date(2026, 11, 28)),
@@ -1173,7 +1212,7 @@ SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), 
            'RO': (ro, dt.date(2018, 1, 1)), 'MD': (own('zone=MD', 'MD', 'Europe/Chisinau', 6, 8, 0), dt.date(2026, 12, 27)), 'HR': (own('zone=HR', 'HR', 'Europe/Zagreb', 6, 8, 0), dt.date(2026, 12, 28)),
            'BA': (ba, dt.date(2020, 1, 1))}
 FILES = {'DE': 'DE', 'LU': 'LU', 'FI': 'FI', 'US': 'US', 'US-REGIONS': 'US-TEX', 'BR': 'BR', 'AU': 'AU-NSW1', 'TW': 'TW', 'FR': 'FR', 'BE': 'BE', 'GB': 'GB-GBN', 'DK': 'DK1', 'IE': 'IE', 'NO': 'NO1', 'SE': 'SE1',
-         **{c: c for c in ('EE', 'PL', 'CZ', 'HU', 'SI', 'BG', 'LT', 'RO', 'MD', 'BA', 'IT', 'AU-WA', 'UY', 'CY', 'PE', 'IN', 'GE', 'LV', 'CR', 'BO', 'GT', 'BB', 'AX', 'EC', 'PA', 'NI', 'HR', 'RE', 'GP', 'GF', 'MQ', 'COR')}}
+         **{c: c for c in ('EE', 'PL', 'CZ', 'HU', 'SI', 'BG', 'LT', 'RO', 'MD', 'BA', 'IT', 'AU-WA', 'UY', 'CY', 'PE', 'IN', 'GE', 'LV', 'CR', 'BO', 'GT', 'BB', 'MN', 'LK', 'TR', 'AX', 'EC', 'PA', 'NI', 'HR', 'RE', 'GP', 'GF', 'MQ', 'COR')}}
 
 # Read in full every day: our own store of Italy still fills with older months. Saved once two years are in.
 WHOLE = {'IT'}

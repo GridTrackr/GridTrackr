@@ -7,11 +7,11 @@
 // Every 5 minutes (cron trigger) the Worker also collects AEMO's newest Australian files and Taipower's current figures into KV (binding GT),
 // every 10 minutes those of Romania, Moldova, Lithuania, Croatia and Bosnia, and every half hour those of the French islands, Italy's (from Terna, once its key is set)
 // and Britain's local solar and wind.
-import { getPower, getCountry, getDaily, collectAU, collectWA, collectTW, collectEU, collectIT, collectGB, ZONES, zonesOf } from './sources.js';
+import { getPower, getCountry, getDaily, collectAU, collectWA, collectTW, collectEU, collectIT, collectGB, collectLK, ZONES, zonesOf } from './sources.js';
 import { OFF } from '../public/js/off.js';
 
 const CACHE_SECONDS = 300;
-const EDITION = 7; // raise it when figures are corrected, so that no answer stored before that is served again
+const EDITION = 8; // raise it when figures are corrected, so that no answer stored before that is served again
 const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), {
   status,
   headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', ...extra },
@@ -33,7 +33,7 @@ export default {
   async scheduled(event, env, ctx) {
     if (!env.GT) return;
     // One source being down must not stop the others.
-    ctx.waitUntil(Promise.all([collectAU, collectWA, collectTW, collectEU, collectIT, collectGB].map((f) => f(env, OFF).catch((e) => console.error(f.name, e.message)))));
+    ctx.waitUntil(Promise.all([collectAU, collectWA, collectTW, collectEU, collectIT, collectGB, collectLK].map((f) => f(env, OFF).catch((e) => console.error(f.name, e.message)))));
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);

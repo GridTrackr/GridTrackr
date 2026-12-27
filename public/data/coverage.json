@@ -273,6 +273,24 @@
    "url": "https://www.cndc.gob.ni/",
    "licence": "No licence stated",
    "caveat": "Since 27 December 2026."
+  },
+  "teias": {
+   "name": "TEİAŞ",
+   "url": "https://ytbsbilgi.teias.gov.tr/ytbsbilgi/frm_istatistikler.jsf",
+   "licence": "No licence stated",
+   "caveat": "Since 27 December 2026."
+  },
+  "mnenergy": {
+   "name": "Ministry of Energy, Mongolia",
+   "url": "https://dashboard.energy.mn/departments/dispatch/overview",
+   "licence": "No licence stated",
+   "caveat": "Since January 2024."
+  },
+  "pucsl": {
+   "name": "PUCSL",
+   "url": "https://gendata.pucsl.gov.lk/",
+   "licence": "No licence stated",
+   "caveat": "Published about five days later. Load is calculated from generation."
   }
  },
  "zones": {
@@ -1480,6 +1498,51 @@
      "cndcni"
     ]
    ]
+  },
+  "TR": {
+   "name": "Turkey",
+   "data": [
+    [
+     "Generation by fuel",
+     "15 min",
+     "teias"
+    ],
+    [
+     "Load",
+     "15 min",
+     "teias"
+    ]
+   ]
+  },
+  "MN": {
+   "name": "Mongolia",
+   "data": [
+    [
+     "Generation by fuel",
+     "hourly",
+     "mnenergy"
+    ],
+    [
+     "Load",
+     "hourly",
+     "mnenergy"
+    ]
+   ]
+  },
+  "LK": {
+   "name": "Sri Lanka",
+   "data": [
+    [
+     "Generation by fuel",
+     "15 min",
+     "pucsl"
+    ],
+    [
+     "Load",
+     "15 min",
+     "pucsl"
+    ]
+   ]
   }
  },
  "countries": {
@@ -1804,6 +1867,24 @@
    "name": "Nicaragua",
    "zones": [
     "NI"
+   ]
+  },
+  "TR": {
+   "name": "Turkey",
+   "zones": [
+    "TR"
+   ]
+  },
+  "MN": {
+   "name": "Mongolia",
+   "zones": [
+    "MN"
+   ]
+  },
+  "LK": {
+   "name": "Sri Lanka",
+   "zones": [
+    "LK"
    ]
   }
  }

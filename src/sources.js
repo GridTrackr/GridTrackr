@@ -8,11 +8,12 @@
 import { REGIONS as AU_REGIONS, collect as auCollect, regionRows as auRows } from './aemo.js';
 import { FUELS, HOUR, iso, getJson, getRaw, build, localMs } from './common.js';
 import { nordic, statnett, SETTLED, ee, lv, pl, cz, hu, si, bg, it, uy, cy, pe, stored } from './europe.js';
-import { india } from './asia.js';
+import { india, mn, lk } from './asia.js';
 import { cr, bo, gt, bb } from './america.js';
 import { collect as waCollect } from './wa.js';
 import { OFF } from '../public/js/off.js';
 export { collectEU, collectIT } from './europe.js';
+export { collectLK } from './asia.js';
 
 /* ---------------- Germany: SMARD (Bundesnetzagentur), 15 min ---------------- */
 const SMARD = { 1223: 'lignite', 1224: 'nuclear', 1225: 'wind_offshore', 1226: 'hydro', 1227: 'other', 1228: 'other',
@@ -28,12 +29,40 @@ async function de({ since, until }, env, R) {
     try { d = await getJson(`${base}/${id}/${R}/${id}_${R}_quarterhour_${stamp}.json`); } catch { return; } // e.g. nuclear, which ended in April 2023
     for (const [ms, v] of d.series) if (ms >= since && ms < until && v !== null) (fuel === 'LOAD' ? lrows.push([ms, v * 4]) : rows.push([ms, fuel, v * 4])); // MWh per 15 min -> MW
   })));
+  const guess = R === 'LU' ? false : await solarByArea(base, ts, rows, R);
   return build(rows, {
-    resolution: 'PT15M',
+    resolution: 'PT15M', ...(guess && { est: ['solar'], estBy: 'Amprion' }),
     source: { name: 'SMARD (Bundesnetzagentur)', url: 'https://www.smard.de', licence: 'CC BY 4.0', credit: 'Bundesnetzagentur | SMARD.de' },
-    note: `${ZONES[R].name}. Net generation fed into the grid, converted from MWh per quarter hour to MW.`,
+    note: `${ZONES[R].name}. Net generation fed into the grid, converted from MWh per quarter hour to MW.${guess ? " Where Amprion has not published its measured solar, Amprion's own forecast of that morning stands in for its area." : ''}`,
     load: { rows: lrows, resolution: 'PT15M', note: 'Total grid load (Netzlast).' },
   });
+}
+
+// SMARD leaves Germany's solar out as soon as one of the four grid areas has not sent its own. Then the areas are added up here; Amprion's comes from its own site,
+// and where it has no measured value there, from the forecast next to it. Says whether a forecast was used.
+async function solarByArea(base, ts, rows, R) {
+  const have = new Set(rows.filter((r) => r[1] === 'solar').map((r) => r[0])), gap = rows.filter((r) => r[1] === 'wind_onshore' && !have.has(r[0])).map((r) => r[0]);
+  if (gap.length < 8) return false; // the newest quarters often come in one by one
+  const first = Math.min(...gap), last = Math.max(...gap), areas = ['50Hertz', 'TenneT', 'TransnetBW', ...(R === 'DE-LU' ? ['LU'] : [])];
+  let guess = false;
+  try {
+    const parts = await Promise.all(areas.map(async (a) => new Map((await Promise.all(ts.filter((t) => t > first - 8 * 24 * HOUR && t <= last).map((t) => getJson(`${base}/4068/${a}/4068_${a}_quarterhour_${t}.json`))))
+      .flatMap((d) => d.series).filter((x) => x[1] !== null).map(([ms, v]) => [ms, v * 4]))));
+    const days = new Set(gap.map((ms) => iso(ms + HOUR).slice(0, 10)).concat(gap.map((ms) => iso(ms + 2 * HOUR).slice(0, 10)))), amprion = new Map();
+    await Promise.all([...days].map(async (d) => {
+      for (const { date, values: [ahead, real] } of (await getJson(`https://www.amprion.net/api/grid-data/items/PV_EINSPEISUNG/quarterhour/${d}`)).items) {
+        const [D, M, Y, h, mi] = date.match(/\d+/g).map(Number);
+        amprion.set(localMs('Europe/Berlin', Y, M, D, h, mi), [real ?? ahead, real === null || real === undefined]);
+      }
+    }));
+    for (const ms of gap) {
+      const a = amprion.get(ms);
+      if (a?.[0] === undefined || a[0] === null || !parts.every((p) => p.has(ms))) continue;
+      rows.push([ms, 'solar', a[0] + parts.reduce((s, p) => s + p.get(ms), 0)]);
+      guess ||= a[1];
+    }
+  } catch (e) { console.error('German solar by area', e.message); } // then it stays empty, as before
+  return guess;
 }
 
 /* ---------------- France: éCO2mix (RTE) via ODRÉ, 15 min ---------------- */
@@ -571,6 +600,9 @@ const ALL = {
   EC: { country: 'EC', name: 'Ecuador', fn: stored, arg: 'EC' },
   PA: { country: 'PA', name: 'Panama', fn: stored, arg: 'PA' },
   NI: { country: 'NI', name: 'Nicaragua', fn: stored, arg: 'NI' },
+  TR: { country: 'TR', name: 'Turkey', fn: stored, arg: 'TR' },
+  MN: { country: 'MN', name: 'Mongolia', fn: mn },
+  LK: { country: 'LK', name: 'Sri Lanka', fn: lk },
   HR: { country: 'HR', name: 'Croatia', fn: stored, arg: 'HR' },
   ...Object.fromEntries(Object.entries({ RE: 'Réunion', GP: 'Guadeloupe', GF: 'French Guiana', MQ: 'Martinique', COR: 'Corsica' }).map(([id, name]) => [id, { country: id, name, fn: stored, arg: id }])),
   'NZ-N': { country: 'NZ', name: 'North Island', fn: nz, arg: 'N' },
