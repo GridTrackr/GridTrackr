@@ -16,8 +16,7 @@ A world map of live power generation by fuel and load, straight from grid operat
 - **Western Australia** has a grid of its own and its own AEMO site (`src/wa.js`). Live figures come from the first 110 KB of each 5-minute dispatch file, kept in KV `au:wa`; the metered day replaces them around noon the next day. AEMO's rooftop estimate is about four days late, so it is in the daily history and not in the live view.
 - **French islands, French Guiana and Corsica** EDF's live files hold one day, so the timer keeps them with the European ones (`eu:YYYY-MM-DD`), every half hour. Its hourly history covers 2019 to 2024 and gives local time marked as UTC. Martinique is off because its live solar reading is stuck day and night; the reader notices this by itself (`solar output is stuck` in the logs).
 - **Uruguay** ADME makes a spreadsheet for the days asked for, since 2019.
-- **Energy-Charts (Fraunhofer ISE)** `src/fraunhofer.js`: Austria, Switzerland, Estonia, Greece, Croatia, Italy, Latvia, Moldova, Montenegro, North Macedonia, Portugal, Serbia, Slovakia and Kosovo, by fuel. Its API answers carry CC BY 4.0. At most two questions a minute, so the timer reads each country every 20 minutes into the KV entry `ec`; older periods are read on request.
-- **Ireland, Bosnia** give most or all generation as one figure. The map shares it out over the fuels with Eurostat's monthly figures (`spread` in `public/js/power.js`); the API gives the operator's own figure.
+- **Croatia** HOPS shows only the current figures, so the timer keeps them (`eu:YYYY-MM-DD`); history starts on 28 December 2026. Hydro and thermal plants are one figure, split by Eurostat's monthly shares on the map.
 - **Cyprus** TSOC's page holds up to 15 days. It gives the small plants as one figure: their level after midnight counts as other, the rest as solar, which agrees with Eurostat. The north of the island is not in it.
 - **Peru** COES has the names of solar and bagasse the wrong way round. The reader takes the one that is off at night as solar, so it stays right if COES corrects them.
 - **Map** MapLibre GL JS (in `public/vendor`, BSD-3) with OpenFreeMap's Positron basemap. The coloured areas are `public/data/areas.json`, built with `scripts/build-areas.py` from Natural Earth, and after it `scripts/build-us-regions.py` for EIA's 13 regions (whole counties, so their borders are approximate).
@@ -41,6 +40,6 @@ Where an operator gives one figure for several fuels ("thermal"), `scripts/fuels
 
 ## Deploy
 
-Cloudflare Workers Builds deploys every push to `main` with `npx wrangler deploy` (config in `wrangler.jsonc`). Secrets (`EIA_KEY`, `FINGRID_KEY`) go under the Worker's *Settings → Variables and Secrets*.
+Cloudflare Workers Builds deploys every push to `main` with `npx wrangler deploy` (config in `wrangler.jsonc`). Secrets (`EIA_KEY`, `FINGRID_KEY`, and for Italy `TERNA_KEY` and `TERNA_SECRET`) go under the Worker's *Settings → Variables and Secrets*.
 
 The earlier EU gas storage page and its daily AGSI+ workflow are in git history (before this commit) for when gas is added back.

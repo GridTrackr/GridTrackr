@@ -88,10 +88,16 @@
    "terms": "https://creativecommons.org/publicdomain/zero/1.0/",
    "caveat": "Published the next day."
   },
+  "elering": {
+   "name": "Elering",
+   "url": "https://dashboard.elering.ee",
+   "licence": "No licence stated"
+  },
   "pse": {
    "name": "PSE",
    "url": "https://raporty.pse.pl",
-   "licence": "No licence stated"
+   "licence": "No licence stated",
+   "caveat": "Only wind and solar are split out."
   },
   "ceps": {
    "name": "ČEPS",
@@ -120,6 +126,12 @@
    "licence": "No licence stated",
    "caveat": "Load since 17 December 2026, published the next day."
   },
+  "moldelectrica": {
+   "name": "Moldelectrica",
+   "url": "https://moldelectrica.md/en/activity/system_state",
+   "licence": "No licence stated",
+   "caveat": "Collected since 26 December 2026."
+  },
   "litgrid": {
    "name": "Litgrid",
    "url": "https://www.litgrid.eu/atviri-duomenys",
@@ -130,7 +142,8 @@
   "nosbih": {
    "name": "NOSBiH",
    "url": "https://www.nosbih.ba/en/ees/graf-potrosnje/",
-   "licence": "No licence stated"
+   "licence": "No licence stated",
+   "caveat": "Not split by source."
   },
   "statnett": {
    "name": "Statnett",
@@ -151,6 +164,11 @@
    "licence": "CC0 1.0",
    "terms": "https://creativecommons.org/publicdomain/zero/1.0/"
   },
+  "terna": {
+   "name": "Terna",
+   "url": "https://developer.terna.it/",
+   "licence": "No licence stated"
+  },
   "aemo_wa": {
    "name": "AEMO",
    "url": "https://data.wa.aemo.com.au",
@@ -168,6 +186,11 @@
    "licence": "Licence Ouverte 2.0",
    "terms": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/"
   },
+  "hops": {
+   "name": "HOPS",
+   "url": "https://www.hops.hr/",
+   "licence": "No licence stated"
+  },
   "tsoc": {
    "name": "TSOC",
    "url": "https://tsoc.org.cy/",
@@ -177,12 +200,6 @@
    "name": "COES",
    "url": "https://www.coes.org.pe/Portal/portalinformacion/generacion",
    "licence": "No licence stated"
-  },
-  "ec": {
-   "name": "Energy-Charts (Fraunhofer ISE)",
-   "url": "https://www.energy-charts.info/",
-   "licence": "CC BY 4.0",
-   "terms": "https://creativecommons.org/licenses/by/4.0/"
   }
  },
  "zones": {
@@ -315,7 +332,7 @@
    "name": "Ireland",
    "data": [
     [
-     "Generation by fuel",
+     "Generation (wind, solar, all other)",
      "15 min",
      "eirgrid"
     ],
@@ -885,14 +902,14 @@
    "name": "Estonia",
    "data": [
     [
-     "Generation by fuel",
+     "Generation (renewable, other)",
      "15 min",
-     "ec"
+     "elering"
     ],
     [
      "Load",
      "15 min",
-     "ec"
+     "elering"
     ]
    ]
   },
@@ -915,7 +932,7 @@
    "name": "Poland",
    "data": [
     [
-     "Generation by fuel",
+     "Generation (wind, solar, other)",
      "15 min",
      "pse"
     ],
@@ -1006,13 +1023,13 @@
    "data": [
     [
      "Generation by fuel",
-     "hourly",
-     "ec"
+     "10 min",
+     "moldelectrica"
     ],
     [
      "Load",
-     "hourly",
-     "ec"
+     "10 min",
+     "moldelectrica"
     ]
    ]
   },
@@ -1020,7 +1037,7 @@
    "name": "Bosnia and Herzegovina",
    "data": [
     [
-     "Generation by fuel",
+     "Generation (total)",
      "hourly",
      "nosbih"
     ],
@@ -1036,13 +1053,13 @@
    "data": [
     [
      "Generation by fuel",
-     "15 min",
-     "ec"
+     "hourly",
+     "terna"
     ],
     [
      "Load",
-     "15 min",
-     "ec"
+     "hourly",
+     "terna"
     ]
    ]
   },
@@ -1156,13 +1173,13 @@
    "data": [
     [
      "Generation by fuel",
-     "15 min",
-     "ec"
+     "10 min",
+     "hops"
     ],
     [
      "Load",
-     "15 min",
-     "ec"
+     "10 min",
+     "hops"
     ]
    ]
   },
@@ -1193,156 +1210,6 @@
      "Load",
      "30 min",
      "coes"
-    ]
-   ]
-  },
-  "AT": {
-   "name": "Austria",
-   "data": [
-    [
-     "Generation by fuel",
-     "15 min",
-     "ec"
-    ],
-    [
-     "Load",
-     "15 min",
-     "ec"
-    ]
-   ]
-  },
-  "CH": {
-   "name": "Switzerland",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "ec"
-    ],
-    [
-     "Load",
-     "hourly",
-     "ec"
-    ]
-   ]
-  },
-  "GR": {
-   "name": "Greece",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "ec"
-    ],
-    [
-     "Load",
-     "hourly",
-     "ec"
-    ]
-   ]
-  },
-  "LV": {
-   "name": "Latvia",
-   "data": [
-    [
-     "Generation by fuel",
-     "15 min",
-     "ec"
-    ],
-    [
-     "Load",
-     "15 min",
-     "ec"
-    ]
-   ]
-  },
-  "ME": {
-   "name": "Montenegro",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "ec"
-    ],
-    [
-     "Load",
-     "hourly",
-     "ec"
-    ]
-   ]
-  },
-  "MK": {
-   "name": "North Macedonia",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "ec"
-    ],
-    [
-     "Load",
-     "hourly",
-     "ec"
-    ]
-   ]
-  },
-  "PT": {
-   "name": "Portugal",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "ec"
-    ],
-    [
-     "Load",
-     "hourly",
-     "ec"
-    ]
-   ]
-  },
-  "RS": {
-   "name": "Serbia",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "ec"
-    ],
-    [
-     "Load",
-     "hourly",
-     "ec"
-    ]
-   ]
-  },
-  "SK": {
-   "name": "Slovakia",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "ec"
-    ],
-    [
-     "Load",
-     "hourly",
-     "ec"
-    ]
-   ]
-  },
-  "XK": {
-   "name": "Kosovo",
-   "data": [
-    [
-     "Generation by fuel",
-     "hourly",
-     "ec"
-    ],
-    [
-     "Load",
-     "hourly",
-     "ec"
     ]
    ]
   }
@@ -1591,66 +1458,6 @@
    "name": "Peru",
    "zones": [
     "PE"
-   ]
-  },
-  "AT": {
-   "name": "Austria",
-   "zones": [
-    "AT"
-   ]
-  },
-  "CH": {
-   "name": "Switzerland",
-   "zones": [
-    "CH"
-   ]
-  },
-  "GR": {
-   "name": "Greece",
-   "zones": [
-    "GR"
-   ]
-  },
-  "LV": {
-   "name": "Latvia",
-   "zones": [
-    "LV"
-   ]
-  },
-  "ME": {
-   "name": "Montenegro",
-   "zones": [
-    "ME"
-   ]
-  },
-  "MK": {
-   "name": "North Macedonia",
-   "zones": [
-    "MK"
-   ]
-  },
-  "PT": {
-   "name": "Portugal",
-   "zones": [
-    "PT"
-   ]
-  },
-  "RS": {
-   "name": "Serbia",
-   "zones": [
-    "RS"
-   ]
-  },
-  "SK": {
-   "name": "Slovakia",
-   "zones": [
-    "SK"
-   ]
-  },
-  "XK": {
-   "name": "Kosovo",
-   "zones": [
-    "XK"
    ]
   }
  }

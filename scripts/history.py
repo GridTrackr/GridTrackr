@@ -578,25 +578,38 @@ def no(a, b):
     return res
 
 
-PSE = {'B01': 'biomass', 'B02': 'lignite', 'B03': 'gas', 'B04': 'gas', 'B05': 'coal', 'B06': 'oil', 'B10': 'pumped_storage', 'B11': 'hydro', 'B12': 'hydro', 'B14': 'nuclear', 'B15': 'other', 'B16': 'solar', 'B17': 'waste', 'B18': 'wind_offshore', 'B19': 'wind_onshore', 'B20': 'other', 'B25': 'storage'}
+def ee(a, b):
+    m, z = Mean(), zoneinfo.ZoneInfo('Europe/Tallinn')
+
+    def one(x):
+        y = min(b, x + 59 * DAY)
+        f = lambda d: dt.datetime.combine(d, dt.time(), z).astimezone(UTC).strftime('%Y-%m-%dT%H:%M:%S.000Z')
+        by = collections.defaultdict(list)  # hourly at first, every 15 minutes later: made hourly here
+        for r in get('https://dashboard.elering.ee/api/system/with-plan', start=f(x), end=f(y + DAY))['data']['real']:
+            if None not in (r['production'], r['production_renewable'], r['consumption']):
+                by[r['timestamp'] // 3600].append((r['production_renewable'], max(0, r['production'] - r['production_renewable']), r['consumption']))
+        return x, y, by
+    for x, y, by in pool(one, [(a + i * DAY,) for i in range(0, (b - a).days + 1, 60)], 3):
+        for h, v in by.items():
+            d = dt.datetime.fromtimestamp(h * 3600, z).date()
+            if x <= d <= y:
+                for k, vals in zip(('renewable', 'rest', 'load'), zip(*v)):
+                    m.add(d, k, sum(vals) / len(vals))
+    return {'EE': {d: v for d, v in m.days(1, 'Europe/Tallinn').items() if 'rest' in v}}
 
 
 def pl(a, b):
-    def one(report, fields, x, y):
-        q = urllib.parse.quote(f"$select=business_date,dtime_utc,{fields}&$filter=business_date ge '{x}' and business_date le '{y}'&$first=60000", safe='$=&,')
-        return get(f'https://api.raporty.pse.pl/api/{report}?{q}')['value']
+    def one(x, y):
+        q = urllib.parse.quote(f"$filter=business_date ge '{x}' and business_date le '{y}'&$first=4000", safe='$=&')
+        return get(f'https://api.raporty.pse.pl/api/his-wlk-cal?{q}')['value']
     m = Mean()
-    for rows in pool(lambda x, y: one('his-wlk-cal', 'demand', x, y), list(months(a, b)), 3):
+    for rows in pool(one, list(months(a, b)), 3):
         for r in rows:
-            m.add(dt.date.fromisoformat(r['business_date']), 'load', r['demand'])
-    for rows in pool(lambda x, y: one('his-gen-pal', 'alias_entsoe,value', x, y), list(months(a, b)), 3):
-        at = collections.defaultdict(collections.Counter)
-        for r in rows:
-            if r['value'] is not None:
-                at[r['business_date'], r['dtime_utc']][PSE.get(r['alias_entsoe'], 'other')] += float(str(r['value']).replace(',', '.'))
-        for (d, _), v in at.items():
-            for k, x in v.items():
-                m.add(dt.date.fromisoformat(d), k, x)
+            d = dt.date.fromisoformat(r['business_date'])
+            m.add(d, 'load', r['demand'])
+            if None not in (r['jg'], r['jnwrb'], r['wi'], r['pv']):
+                for k, v in (('wind', r['wi']), ('solar', r['pv']), ('rest', max(0, r['jg'] + r['jnwrb'] - r['wi'] - r['pv']))):
+                    m.add(d, k, v)
     return {'PL': m.days(4, 'Europe/Warsaw')}
 
 
@@ -979,59 +992,6 @@ def lt(a, b):
     return {'LT': out}
 
 
-# Energy-Charts names its series; everything else in its answers (trade, shares, pumping) is not generation.
-EC = {'Nuclear': 'nuclear', 'Fossil brown coal / lignite': 'lignite', 'Fossil hard coal': 'coal', 'Fossil coal-derived gas': 'gas', 'Fossil gas': 'gas', 'Fossil oil': 'oil', 'Fossil oil shale': 'oil_shale',
-      'Biomass': 'biomass', 'Hydro Run-of-River': 'hydro', 'Hydro water reservoir': 'hydro', 'Hydro pumped storage': 'pumped_storage', 'Wind onshore': 'wind_onshore', 'Wind offshore': 'wind_offshore', 'Solar': 'solar',
-      'Geothermal': 'geothermal', 'Battery': 'storage', 'Waste': 'waste', 'Others': 'other', 'Other renewables': 'other', 'Load': 'load'}
-
-
-def ec_days(d, tz):
-    """One answer as averages per day. A fuel needs 90% of the day's readings."""
-    zone, t, by = zoneinfo.ZoneInfo(tz), d['unix_seconds'], collections.defaultdict(list)
-    for i, x in enumerate(t):
-        by[dt.datetime.fromtimestamp(x, zone).date()].append(i)
-    cols = {}
-    for p in d['production_types']:
-        if f := EC.get(p['name']):
-            v = [None if x is None else max(0, x) for x in p['data']]
-            cols[f] = [y if x is None else x if y is None else x + y for x, y in zip(cols[f], v)] if f in cols else v
-    out = {}
-    for day, at in by.items():
-        if len(at) < 2 or (t[at[-1]] - t[at[0]]) / 3600 < 0.9 * hours(day, tz) - 1:
-            continue
-        got = {f: [v[i] for i in at if v[i] is not None] for f, v in cols.items()}
-        out[day] = {f: sum(v) / len(v) for f, v in got.items() if len(v) >= 0.9 * len(at)}
-    return {k: v for k, v in out.items() if v}
-
-
-def ec(zone, tz):
-    """Energy-Charts (Fraunhofer ISE), CC BY 4.0: what each grid operator reports to ENTSO-E. At most two questions a minute."""
-    def read(a, b):
-        out = {}
-        while a <= b:
-            end, tries = min(b, dt.date(a.year, 12, 31)), 0
-            url = f'https://api.energy-charts.info/public_power?country={zone.lower()}&start={a}&end={end}'
-            while True:
-                try:
-                    with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'GridTrackr/0.1 (+https://gridtrackr.com)'}), timeout=180) as r:
-                        out.update(ec_days(json.loads(r.read()), tz))
-                    break
-                except urllib.error.HTTPError as e:
-                    tries += 1
-                    if e.code == 404:
-                        break  # nothing for this year
-                    if tries == 8:
-                        raise
-                    time.sleep(min(120, int(e.headers.get('Retry-After') or 30) + 1))
-            a = end + DAY
-        return {zone: out}
-    return read
-
-
-ZONES_EC = {'AT': 'Europe/Vienna', 'CH': 'Europe/Zurich', 'EE': 'Europe/Tallinn', 'GR': 'Europe/Athens', 'HR': 'Europe/Zagreb', 'IT': 'Europe/Rome', 'LV': 'Europe/Riga',
-            'MD': 'Europe/Chisinau', 'ME': 'Europe/Podgorica', 'MK': 'Europe/Skopje', 'PT': 'Europe/Lisbon', 'RS': 'Europe/Belgrade', 'SK': 'Europe/Bratislava', 'XK': 'Europe/Belgrade'}
-
-
 def off():
     """Countries switched off in public/js/off.js."""
     s = (OUT.parents[1] / 'js/off.js').read_text(encoding='utf-8')
@@ -1050,12 +1010,16 @@ SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), 
            'COR': (edf('COR', 'corse', 'Europe/Paris', 4), dt.date(2019, 1, 1)),
            'NO': (no, dt.date(2018, 1, 1)),
            'SE': (esett({'SE1': '10Y1001A1001A44P', 'SE2': '10Y1001A1001A45N', 'SE3': '10Y1001A1001A46L', 'SE4': '10Y1001A1001A47J'}), dt.date(2018, 1, 1)),
-           'PL': (pl, dt.date(2024, 6, 14)), 'CZ': (cz, dt.date(2018, 1, 1)), 'HU': (hu, dt.date(2018, 1, 1)), 'SI': (si, dt.date(2018, 1, 1)), 'BG': (bg, dt.date(2023, 1, 1)), 'LT': (lt, dt.date(2023, 1, 1)),
+           'IT': (own('zone=IT', 'IT', 'Europe/Rome', 1, 8, 0), dt.date(2020, 1, 1)),
+           'EE': (ee, dt.date(2018, 1, 1)), 'PL': (pl, dt.date(2024, 6, 14)), 'CZ': (cz, dt.date(2018, 1, 1)), 'HU': (hu, dt.date(2018, 1, 1)), 'SI': (si, dt.date(2018, 1, 1)), 'BG': (bg, dt.date(2023, 1, 1)), 'LT': (lt, dt.date(2023, 1, 1)),
            # these show only the current figures, so their history starts when we began to store them
-           'RO': (ro, dt.date(2018, 1, 1)),
-           'BA': (ba, dt.date(2020, 1, 1)), **{z: (ec(z, tz), dt.date(2018, 1, 1)) for z, tz in ZONES_EC.items()}}
+           'RO': (ro, dt.date(2018, 1, 1)), 'MD': (own('zone=MD', 'MD', 'Europe/Chisinau', 6, 8, 0), dt.date(2026, 12, 27)), 'HR': (own('zone=HR', 'HR', 'Europe/Zagreb', 6, 8, 0), dt.date(2026, 12, 28)),
+           'BA': (ba, dt.date(2020, 1, 1))}
 FILES = {'DE': 'DE', 'LU': 'LU', 'FI': 'FI', 'US': 'US', 'US-REGIONS': 'US-TEX', 'BR': 'BR', 'AU': 'AU-NSW1', 'TW': 'TW', 'FR': 'FR', 'BE': 'BE', 'GB': 'GB-GBN', 'DK': 'DK1', 'IE': 'IE', 'NO': 'NO1', 'SE': 'SE1',
-         **{c: c for c in (*ZONES_EC, 'PL', 'CZ', 'HU', 'SI', 'BG', 'LT', 'RO', 'BA', 'AU-WA', 'UY', 'CY', 'PE', 'RE', 'GP', 'GF', 'MQ', 'COR')}}
+         **{c: c for c in ('EE', 'PL', 'CZ', 'HU', 'SI', 'BG', 'LT', 'RO', 'MD', 'BA', 'IT', 'AU-WA', 'UY', 'CY', 'PE', 'HR', 'RE', 'GP', 'GF', 'MQ', 'COR')}}
+
+# Read in full every day: our own store of Italy still fills with older months. Saved once two years are in.
+WHOLE = {'IT'}
 
 
 # Days on which the source itself is wrong: whole groups of plants are missing while load goes on as usual. No figure is better than one that is far too low.
@@ -1092,11 +1056,13 @@ def main(args):
         if c.split('-')[0] in off():
             continue
         fn, first = SOURCES[c]
-        full = '--full' in args
+        full = '--full' in args or c in WHOLE
         if not full and (TODAY - first).days > 40 and not (OUT / f'{FILES[c]}.json').exists():
             continue  # needs its full history first; a few weeks alone would give misleading yearly averages
         try:
             for zone, days in fn(first if full else max(first, TODAY - 40 * DAY), TODAY - DAY).items():
+                if c in WHOLE and len(days) < 730:
+                    continue
                 save(zone, {**({} if full else load(zone)), **days})
         except Exception as e:  # one source being down must not stop the others
             failed.append(c)

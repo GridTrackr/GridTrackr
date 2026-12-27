@@ -4,7 +4,7 @@
     python scripts/fuels.py --br 12  reads Brazil's last twelve full months
 
 Sources, in GWh: Eurostat, net electricity generation by type of fuel, monthly (nrg_cb_pem, about two months behind), and yearly
-gross generation (nrg_ind_pehcf) for Norway, whose monthly figures do not name the fuels. Free to reuse, also commercially,
+gross generation (nrg_ind_pehcf) for Norway and Estonia, whose monthly figures do not name the fuels. Free to reuse, also commercially,
 with the source named. Brazil: ONS, generation per plant (CC BY). Run by the daily job.
 """
 import collections
@@ -19,11 +19,12 @@ import urllib.parse
 import urllib.request
 
 OUT = pathlib.Path(__file__).resolve().parent.parent / 'public/data/fuels.json'
-COUNTRIES = ['BA', 'BG', 'CY', 'CZ', 'DK', 'FI', 'IE', 'LT', 'SE', 'SI']
+COUNTRIES = ['BG', 'CY', 'CZ', 'DK', 'EE', 'FI', 'HR', 'IE', 'IT', 'LT', 'PL', 'SE', 'SI']
 # "waste" is what Eurostat calls other non-renewable combustible fuels.
 FUELS = {'C0000': 'coal', 'G3000': 'gas', 'O4000XBIO': 'oil', 'CF_R': 'biomass', 'CF_NR_OTH': 'waste', 'RA100': 'hydro', 'RA300': 'wind', 'RA400': 'solar'}
-# The yearly fuels are finer.
-YEARLY = {'NO': {'G3000': 'gas', 'O4000XBIO': 'oil', 'R5110-5150_W6000RI': 'biomass', 'R5300': 'biomass', 'W6210': 'waste', 'W6220': 'waste', 'C0350-0370': 'other'}}
+# The yearly fuels are finer. In Estonia the gas from coke ovens and gas works is made from oil shale; its renewables are counted apart.
+YEARLY = {'NO': {'G3000': 'gas', 'O4000XBIO': 'oil', 'R5110-5150_W6000RI': 'biomass', 'R5300': 'biomass', 'W6210': 'waste', 'W6220': 'waste', 'C0350-0370': 'other'},
+          'EE': {'S2000': 'oil_shale', 'C0350-0370': 'oil_shale', 'G3000': 'gas', 'O4000XBIO': 'oil', 'W6220': 'waste'}}
 BRAZIL = {'Gás': 'gas', 'Carvão': 'coal', 'Biomassa': 'biomass', 'Nuclear': 'nuclear', 'Resíduos Industriais': 'waste', 'Óleo Combustível': 'oil', 'Óleo Diesel': 'oil', 'Multi-Combustível Diesel/Óleo': 'oil'}
 AGENT = {'User-Agent': 'GridTrackr/0.1 (+https://gridtrackr.com)'}
 
