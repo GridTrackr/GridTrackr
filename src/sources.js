@@ -7,10 +7,12 @@
 
 import { REGIONS as AU_REGIONS, collect as auCollect, regionRows as auRows } from './aemo.js';
 import { FUELS, HOUR, iso, getJson, getRaw, build, localMs } from './common.js';
-import { nordic, statnett, SETTLED, ee, pl, cz, hu, si, bg, it, uy, cy, pe, stored } from './europe.js';
+import { nordic, statnett, SETTLED, pl, cz, hu, si, bg, uy, cy, pe, stored } from './europe.js';
+import { ec } from './fraunhofer.js';
 import { collect as waCollect } from './wa.js';
 import { OFF } from '../public/js/off.js';
-export { collectEU, collectIT } from './europe.js';
+export { collectEU } from './europe.js';
+export { collectEC } from './fraunhofer.js';
 
 /* ---------------- Germany: SMARD (Bundesnetzagentur), 15 min ---------------- */
 const SMARD = { 1223: 'lignite', 1224: 'nuclear', 1225: 'wind_offshore', 1226: 'hydro', 1227: 'other', 1228: 'other',
@@ -503,16 +505,16 @@ const ALL = {
   'GB-NIR': { country: 'GB', name: 'Northern Ireland', fn: ie, arg: 'NI' },
   FI: { country: 'FI', name: 'Finland', fn: fi },
   ...Object.fromEntries(['NO1', 'NO2', 'NO3', 'NO4', 'NO5', 'SE1', 'SE2', 'SE3', 'SE4'].map((z) => [z, { country: z.slice(0, 2), name: `${z[0] === 'N' ? 'Norway' : 'Sweden'} ${z}`, fn: nordic, arg: z }])),
-  EE: { country: 'EE', name: 'Estonia', fn: ee },
+  EE: { country: 'EE', name: 'Estonia', fn: ec, arg: 'EE' },
   LT: { country: 'LT', name: 'Lithuania', fn: stored, arg: 'LT' },
   PL: { country: 'PL', name: 'Poland', fn: pl },
   CZ: { country: 'CZ', name: 'Czech Republic', fn: cz },
   HU: { country: 'HU', name: 'Hungary', fn: hu },
   SI: { country: 'SI', name: 'Slovenia', fn: si },
-  IT: { country: 'IT', name: 'Italy', fn: it },
+  IT: { country: 'IT', name: 'Italy', fn: ec, arg: 'IT' },
   RO: { country: 'RO', name: 'Romania', fn: stored, arg: 'RO' },
   BG: { country: 'BG', name: 'Bulgaria', fn: bg },
-  MD: { country: 'MD', name: 'Moldova', fn: stored, arg: 'MD' },
+  MD: { country: 'MD', name: 'Moldova', fn: ec, arg: 'MD' },
   BA: { country: 'BA', name: 'Bosnia and Herzegovina', fn: stored, arg: 'BA' },
   ...Object.fromEntries(Object.entries(AU_REGIONS).map(([id, name]) => [`AU-${id}`, { country: 'AU', name, fn: au, arg: id }])),
   'AU-WA': { country: 'AU', name: 'Western Australia', fn: wa },
@@ -526,7 +528,17 @@ const ALL = {
   UY: { country: 'UY', name: 'Uruguay', fn: uy },
   PE: { country: 'PE', name: 'Peru', fn: pe },
   CY: { country: 'CY', name: 'Cyprus', fn: cy },
-  HR: { country: 'HR', name: 'Croatia', fn: stored, arg: 'HR' },
+  AT: { country: 'AT', name: 'Austria', fn: ec, arg: 'AT' },
+  CH: { country: 'CH', name: 'Switzerland', fn: ec, arg: 'CH' },
+  GR: { country: 'GR', name: 'Greece', fn: ec, arg: 'GR' },
+  LV: { country: 'LV', name: 'Latvia', fn: ec, arg: 'LV' },
+  ME: { country: 'ME', name: 'Montenegro', fn: ec, arg: 'ME' },
+  MK: { country: 'MK', name: 'North Macedonia', fn: ec, arg: 'MK' },
+  PT: { country: 'PT', name: 'Portugal', fn: ec, arg: 'PT' },
+  RS: { country: 'RS', name: 'Serbia', fn: ec, arg: 'RS' },
+  SK: { country: 'SK', name: 'Slovakia', fn: ec, arg: 'SK' },
+  XK: { country: 'XK', name: 'Kosovo', fn: ec, arg: 'XK' },
+  HR: { country: 'HR', name: 'Croatia', fn: ec, arg: 'HR' },
   ...Object.fromEntries(Object.entries({ RE: 'Réunion', GP: 'Guadeloupe', GF: 'French Guiana', MQ: 'Martinique', COR: 'Corsica' }).map(([id, name]) => [id, { country: id, name, fn: stored, arg: id }])),
   'NZ-N': { country: 'NZ', name: 'North Island', fn: nz, arg: 'N' },
   'NZ-S': { country: 'NZ', name: 'South Island', fn: nz, arg: 'S' },
