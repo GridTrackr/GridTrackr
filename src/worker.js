@@ -11,6 +11,7 @@ import { getPower, getCountry, getDaily, collectAU, collectTW, collectEU, collec
 import { OFF } from '../public/js/off.js';
 
 const CACHE_SECONDS = 300;
+const EDITION = 2; // raise it when figures are corrected, so that no answer stored before that is served again
 const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), {
   status,
   headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', ...extra },
@@ -47,8 +48,8 @@ export default {
       if (typeof period === 'string') return json({ error: period }, 400);
       const q = (zone ? `zone=${zone}` : `country=${country}`) + (period ? `&from=${period.from}&to=${period.to}` : '') + (daily ? '&daily=1' : '');
       const keep = period && period.to < Date.now() - 3 * 24 * HOUR ? 86400 : CACHE_SECONDS; // older data hardly changes
-      const key = new Request(`${url.origin}/api/power?${q}`);
-      const staleKey = new Request(`${url.origin}/api/power?${q}&last-good=1`);
+      const key = new Request(`${url.origin}/api/power?${q}&edition=${EDITION}`);
+      const staleKey = new Request(`${url.origin}/api/power?${q}&edition=${EDITION}&last-good=1`);
       const cache = caches.default;
       const hit = await cache.match(key);
       if (hit) return hit;
