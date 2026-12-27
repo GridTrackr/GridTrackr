@@ -778,7 +778,7 @@ def bg(a, b):
 def wa_fuel(code):
     """The fuel of a Western Australian plant; the same rules as waFuel in src/wa.js."""
     for pattern, fuel in ((r'_WF\d*$|_WWF$', 'wind'), (r'_PV\d*$', 'solar'), (r'_ESR\d*$|_BESS\d*$', 'storage'), (r'^(BW\d|COLLIE_G|MUJA_G)', 'coal'),
-                          (r'^(BIOGAS|HENDERSON|RED_HILL|ROCKINGHAM|SOUTH_CARDUP|TAMALA_PARK|CANNING_MELVILLE|KALAMUNDA_LFG)', 'biomass'),
+                          (r'^(ATLAS|BIOGAS|GOSNELLS|HENDERSON|RED_HILL|ROCKINGHAM|SOUTH_CARDUP|TAMALA_PARK|CANNING_MELVILLE|KALAMUNDA_LFG)', 'biomass'),
                           (r'^(TESLA|NAMKKN|WEST_KALGOORLIE|KALAMUNDA)', 'oil'), (r'WALPOLE', 'pumped_storage'), (r'_WTE_', 'other'),
                           (r'^(ALCOA_WGP|ALINTA_(PNJ|WGP)|ARROWSMITH|COCKBURN|KEMERTON|KWINANA_G|MUNGARRA|NEWGEN|PERTHENERGY|PINJAR|PPP_KCP|PRK_AG|STHRNCRS_EG|SWCJV|TIWEST)', 'gas')):
         if re.search(pattern, code):
@@ -833,7 +833,7 @@ def wa(a, b):
         for r in json.loads(z.read(z.namelist()[0]).decode('utf-8-sig'))['data']['facilityScadaDispatchIntervals']:
             out[dt.datetime.fromisoformat(r['dispatchInterval']).replace(tzinfo=None), r['code']] += r['quantity'] or 0
         return out
-    jobs = [(month, (m,)) for m, _ in months(min(want).replace(day=1), new - DAY)] if want and min(want) < new else []
+    jobs = [(month, (m,)) for m, _ in months((min(want) - DAY).replace(day=1), new - DAY)] if want and min(want) < new else []
     if want and max(want) >= new:
         page = text(f'{base}/market-data/wemde/facilityScada/previous/').decode('utf-8', 'replace')
         for n, d in sorted(set(re.findall(r'(FacilityScada_(\d{8})\.zip)', page))):

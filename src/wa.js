@@ -14,7 +14,7 @@ export function waFuel(code) {
   if (/_PV\d*$/.test(code)) return 'solar';
   if (/_ESR\d*$|_BESS\d*$/.test(code)) return 'storage';
   if (/^(BW\d|COLLIE_G|MUJA_G)/.test(code)) return 'coal';
-  if (/^(BIOGAS|HENDERSON|RED_HILL|ROCKINGHAM|SOUTH_CARDUP|TAMALA_PARK|CANNING_MELVILLE|KALAMUNDA_LFG)/.test(code)) return 'biomass'; // landfill gas
+  if (/^(ATLAS|BIOGAS|GOSNELLS|HENDERSON|RED_HILL|ROCKINGHAM|SOUTH_CARDUP|TAMALA_PARK|CANNING_MELVILLE|KALAMUNDA_LFG)/.test(code)) return 'biomass'; // landfill gas
   if (/^(TESLA|NAMKKN|WEST_KALGOORLIE|KALAMUNDA)/.test(code)) return 'oil'; // diesel
   if (/WALPOLE/.test(code)) return 'pumped_storage';
   if (/_WTE_/.test(code)) return 'other'; // waste

@@ -1,7 +1,7 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
 import { makeMap, zoomFor } from '/js/map.js?v=22';
-import { power, dominant, colorOf, FUELS, OTHER, inside } from '/js/power.js?v=14';
+import { power, dominant, colorOf, FUELS, OTHER, inside } from '/js/power.js?v=15';
 import { makePeriod, bins, total, native, nameOf } from '/js/period.js?v=8';
 import { icon } from '/js/icons.js?v=3';
 
@@ -26,7 +26,7 @@ function detail(id, z) {
   const byZone = many && zs.includes(z);
   zone = many ? (byZone ? z : id) : zs[0];
   const total = many && !byZone;
-  const srcs = [...new Set([...((total && countries[id].total) || []), ...(total ? zs : [zone]).flatMap((k) => cov.zones[k].data.map((r) => r[2]))])].map((k) => cov.sources[k]);
+  const srcs = [...new Set([...((total && countries[id].total) || []), ...(total ? zs : [zone]).flatMap((k) => cov.zones[k].data.map((r) => r[2]))])].map((k) => cov.sources[k]).filter((x, i, a) => a.findIndex((y) => y.name === x.name) === i); // each operator once
   if (byZone) split = true; // a link straight to a zone
   const tabs = !split || !many ? '' : zs.length > 5
     ? `<select class="zsel" id="zsel" aria-label="Zone"><option value="${id}">All zones</option>${[...zs].sort((a, b) => cov.zones[a].name.localeCompare(cov.zones[b].name)).map((k) => `<option value="${k}"${k === zone ? ' selected' : ''}>${esc(cov.zones[k].name)}${cov.zones[k].op ? ` (${esc(cov.zones[k].op)})` : ''}</option>`).join('')}</select>`

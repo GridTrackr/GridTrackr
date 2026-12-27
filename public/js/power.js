@@ -95,7 +95,7 @@ const PARTS = {
 };
 const YEARLY = { NO: { thermal: [...BURNT, 'other'] }, EE: { rest: ['oil_shale', 'gas', 'oil', 'waste'] } };
 // What each operator counts as "other", from the names it gives its own groups. Shown when the row is pointed at.
-export const OTHER = { DE: 'Small conventional and small renewable groups', LU: 'Small conventional and small renewable groups', BE: 'Waste and other plants', CZ: "Alternative sources and factories' own plants", FI: 'Reserve plants and an estimate for small plants',
+export const OTHER = { AU: 'Energy from waste', DE: 'Small conventional and small renewable groups', LU: 'Small conventional and small renewable groups', BE: 'Waste and other plants', CZ: "Alternative sources and factories' own plants", FI: 'Reserve plants and an estimate for small plants',
   HU: 'Waste, other renewables and other plants', IT: 'Power used on site by its producers' };
 let mixes = null;
 // For the period on the page, or the latest twelve months (or year) when it is too recent: { shares: [[fuel, 0 to 1], ...], when, source }.
