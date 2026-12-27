@@ -272,8 +272,11 @@ async function fi({ since, until }, env) {
     }
     if (d.data?.length === 20000) page++; else { page = 1; a += 5 * 24 * HOUR; }
   }
-  const quarter = (ms) => Math.floor(ms / 900e3), known = { load: new Set(lrows.map((r) => quarter(r[0]))), wind: new Set(rows.filter((r) => r[1] === 'wind').map((r) => quarter(r[0]))) };
-  for (const [ms, what, v] of quarters) if (!known[what].has(quarter(ms))) for (let k = 0; k < 5; k++) (what === 'load' ? lrows.push([ms + k * 180e3, v]) : rows.push([ms + k * 180e3, 'wind', v]));
+  const step = (ms) => Math.floor(ms / 180e3), known = { load: new Set(lrows.map((r) => step(r[0]))), wind: new Set(rows.filter((r) => r[1] === 'wind').map((r) => step(r[0]))) };
+  for (const [from, what, v] of quarters) for (let ms = from; ms < from + 900e3; ms += 180e3) {
+    if (known[what].has(step(ms)) || ms >= until) continue;
+    if (what === 'load') lrows.push([ms, v]); else rows.push([ms, 'wind', v]);
+  }
   return build(rows, {
     resolution: 'PT3M',
     source: { name: 'Fingrid Open Data', url: 'https://data.fingrid.fi', licence: 'CC BY 4.0', credit: 'Fingrid' },
