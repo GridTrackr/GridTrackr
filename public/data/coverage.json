@@ -199,6 +199,11 @@
    "name": "COES",
    "url": "https://www.coes.org.pe/Portal/portalinformacion/generacion",
    "licence": "No licence stated"
+  },
+  "ipto": {
+   "name": "IPTO (ADMIE)",
+   "url": "https://www.admie.gr/en/market/market-statistics/detail-data",
+   "licence": "No licence stated"
   }
  },
  "zones": {
@@ -1211,6 +1216,21 @@
      "coes"
     ]
    ]
+  },
+  "GR": {
+   "name": "Greece",
+   "data": [
+    [
+     "Generation by fuel",
+     "hourly",
+     "ipto"
+    ],
+    [
+     "Load",
+     "hourly",
+     "ipto"
+    ]
+   ]
   }
  },
  "countries": {
@@ -1457,6 +1477,12 @@
    "name": "Peru",
    "zones": [
     "PE"
+   ]
+  },
+  "GR": {
+   "name": "Greece",
+   "zones": [
+    "GR"
    ]
   }
  }

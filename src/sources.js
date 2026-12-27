@@ -441,27 +441,44 @@ async function tw({ since, until }, env) {
 
 /* ---------------- New Zealand: Electricity Authority (EMI), half-hourly, per island; about a day behind ---------------- */
 // The source files are too large to read on request. scripts/nz.py turns them into one small file per month (NZ time) every morning.
-async function nz({ since, until }, env, island) {
+async function nz(period, env, island) {
+  const { rows, lrows } = await months('nz', island, 30, 13, period, env);
+  return build(rows, {
+    resolution: 'PT30M',
+    source: { name: 'Electricity Authority (EMI)', url: 'https://www.emi.ea.govt.nz', licence: 'CC BY 4.0', credit: 'Electricity Authority Te Mana Hiko' },
+    note: 'Published about a day later. Dispatched output at first, replaced by metered output after about a month.',
+    load: { rows: lrows, resolution: 'PT30M', note: 'Load on the national grid, from November 2026.' },
+  });
+}
+
+/* ---------------- Greece: IPTO (ADMIE), hourly, published the next morning ---------------- */
+// Spreadsheets, one per day. scripts/gr.py turns them into one small file per month (Greek time) every morning.
+async function gr(period, env) {
+  const { rows, lrows } = await months('gr', 'GR', 60, 3, period, env);
+  return build(rows, {
+    resolution: 'PT1H', source: { name: 'IPTO (ADMIE)', url: 'https://www.admie.gr/en/market/market-statistics/detail-data', licence: 'No licence stated by the source', credit: 'IPTO (ADMIE)' },
+    note: 'Published the next morning. Plants on the transmission grid, plus small renewable and combined heat and power plants on the local grids.',
+    load: { rows: lrows, resolution: 'PT1H', note: 'Load on the transmission grid plus what small plants on the local grids supply. Pumping is left out.' },
+  });
+}
+
+// Readings from this site's own monthly files, public/data/<dir>. ahead: hours the source's clock is ahead of UTC.
+async function months(dir, zone, step, ahead, { since, until }, env) {
   const live = until > Date.now(), rows = [], lrows = [];
   if (live) since -= 5 * 24 * HOUR; // so that the live view has its two days too
-  const months = [], end = Math.min(until, Date.now()) + 13 * HOUR;
-  for (let d = new Date(since); d <= end; d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))) months.push(iso(d.getTime()).slice(0, 7));
-  await Promise.all(months.map(async (m) => {
-    const path = `/data/nz/${m}.json`, r = await (env?.ASSETS ? env.ASSETS.fetch(`https://gridtrackr.com${path}`) : fetch(path));
+  const list = [], end = Math.min(until, Date.now()) + ahead * HOUR;
+  for (let d = new Date(since); d <= end; d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))) list.push(iso(d.getTime()).slice(0, 7));
+  await Promise.all(list.map(async (m) => {
+    const path = `/data/${dir}/${m}.json`, r = await (env?.ASSETS ? env.ASSETS.fetch(`https://gridtrackr.com${path}`) : fetch(path));
     if (!r.ok) return;
     const { t0, zones } = await r.json(), a = Date.parse(t0);
-    for (const [f, v] of Object.entries(zones[island])) v.forEach((mw, i) => {
-      const ms = a + i * 30 * 60e3;
+    for (const [f, v] of Object.entries(zones[zone])) v.forEach((mw, i) => {
+      const ms = a + i * step * 60e3;
       if (mw !== null && ms >= since && ms < until) (f === 'load' ? lrows.push([ms, mw]) : rows.push([ms, f, mw]));
     });
   }));
   const last = live ? rows.reduce((m, r) => Math.max(m, r[0]), 0) - 48 * HOUR : -Infinity, keep = (r) => r[0] > last;
-  return build(rows.filter(keep), {
-    resolution: 'PT30M',
-    source: { name: 'Electricity Authority (EMI)', url: 'https://www.emi.ea.govt.nz', licence: 'CC BY 4.0', credit: 'Electricity Authority Te Mana Hiko' },
-    note: 'Published about a day later. Dispatched output at first, replaced by metered output after about a month.',
-    load: { rows: lrows.filter(keep), resolution: 'PT30M', note: 'Load on the national grid, from November 2026.' },
-  });
+  return { rows: rows.filter(keep), lrows: lrows.filter(keep) };
 }
 
 /* ---------------- United States: EIA-930, hourly (needs a free EIA API key) ---------------- */
@@ -504,6 +521,7 @@ const ALL = {
   FI: { country: 'FI', name: 'Finland', fn: fi },
   ...Object.fromEntries(['NO1', 'NO2', 'NO3', 'NO4', 'NO5', 'SE1', 'SE2', 'SE3', 'SE4'].map((z) => [z, { country: z.slice(0, 2), name: `${z[0] === 'N' ? 'Norway' : 'Sweden'} ${z}`, fn: nordic, arg: z }])),
   EE: { country: 'EE', name: 'Estonia', fn: ee },
+  GR: { country: 'GR', name: 'Greece', fn: gr },
   LT: { country: 'LT', name: 'Lithuania', fn: stored, arg: 'LT' },
   PL: { country: 'PL', name: 'Poland', fn: pl },
   CZ: { country: 'CZ', name: 'Czech Republic', fn: cz },
@@ -536,7 +554,7 @@ export const ZONES = Object.fromEntries(Object.entries(ALL).filter(([, z]) => !O
 // Countries whose operator publishes its own total; used instead of adding the zones up.
 const COUNTRY_TOTAL = { US: { fn: us, arg: 'US48' }, BR: { fn: br, arg: 'SIN' },
   NO: { fn: statnett, recent: SETTLED } }; // only for this long back; before that the zones are added up
-export const COUNTRY_NAMES = { DE: 'Germany', LU: 'Luxembourg', FR: 'France', GB: 'United Kingdom', BE: 'Belgium', DK: 'Denmark', IE: 'Ireland', FI: 'Finland', NO: 'Norway', SE: 'Sweden', US: 'United States', AU: 'Australia', BR: 'Brazil', TW: 'Taiwan', NZ: 'New Zealand' };
+export const COUNTRY_NAMES = { DE: 'Germany', GR: 'Greece', LU: 'Luxembourg', FR: 'France', GB: 'United Kingdom', BE: 'Belgium', DK: 'Denmark', IE: 'Ireland', FI: 'Finland', NO: 'Norway', SE: 'Sweden', US: 'United States', AU: 'Australia', BR: 'Brazil', TW: 'Taiwan', NZ: 'New Zealand' };
 export const zonesOf = (country) => Object.keys(ZONES).filter((z) => ZONES[z].country === country && !ZONES[z].within);
 
 // The last 48 hours, or the given period: { from, to } in milliseconds.
