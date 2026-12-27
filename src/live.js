@@ -1,6 +1,6 @@
-// Live figures from operators whose finished figures come a day or more later: Statnett (Sweden and Norway) and ONS (Brazil).
-// Both only show the present moment, so the Worker keeps it every ten minutes, one entry per UTC day: live:2026-12-27 = { SE: { ms: { fuel: MW, load: MW } } }.
-import { HOUR, iso, getJson } from './common.js';
+// Live figures from operators whose finished figures come a day or more later: Statnett (Sweden and Norway), ONS (Brazil) and
+// Transpower (New Zealand). They only show the present moment, so the Worker keeps it every ten minutes, one entry per UTC day: live:2026-12-27 = { SE: { ms: { fuel: MW, load: MW } } }.
+import { HOUR, iso, getJson, getRaw, localMs } from './common.js';
 
 const DAY = 24 * HOUR;
 const READ = {
@@ -34,8 +34,17 @@ const READ = {
     out.BR = { [ms]: Object.fromEntries(Object.keys(all[0]).map((k) => [k, all.reduce((a, o) => a + o[k], 0)])) };
     return out;
   },
+  // The table on Transpower's page for the whole country, on New Zealand's clock. Co-generation burns gas and wood at factories.
+  async newZealand() {
+    const page = await getRaw('https://www.transpower.co.nz/system-operator/live-system-and-market-data/consolidated-live-data', 'text');
+    const [, d, mon, y, h, mi] = page.match(/pgen-date">\(as at\) (\d+) (\w{3})\w* (\d{4}) (\d+):(\d+)/), o = {};
+    const F = { battery: 'storage', cogen: 'other', coal: 'coal', gas: 'gas', geothermal: 'geothermal', hydro: 'hydro', dieseloil: 'oil', solar: 'solar', wind: 'wind' };
+    for (const [, name, v] of page.matchAll(/id="newzealand(\w+)"[^]*?class="generation">([-\d.,]+)</g)) if (F[name]) o[F[name]] = Number(v.replace(/,/g, ''));
+    if (!(o.hydro > 0)) throw new Error('Transpower sent no figures');
+    return { NZ: { [localMs('Pacific/Auckland', Number(y), 'JanFebMarAprMayJunJulAugSepOctNovDec'.indexOf(mon) / 3 + 1, Number(d), Number(h), Number(mi))]: o } };
+  },
 };
-const FULL = { SE: 5, NO: 4, BR: 5, 'BR-SE': 5, 'BR-S': 5, 'BR-NE': 5, 'BR-N': 5 }; // figures in a finished reading
+const FULL = { NZ: 9, SE: 5, NO: 4, BR: 5, 'BR-SE': 5, 'BR-S': 5, 'BR-NE': 5, 'BR-N': 5 }; // figures in a finished reading
 
 export async function collectLive(env) {
   if (new Date().getUTCMinutes() % 10 >= 5) return; // every other run

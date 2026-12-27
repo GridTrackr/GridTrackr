@@ -1,8 +1,8 @@
-# Brings Bangladesh (public/data/bd and its daily history) up to date every four hours.
+# Brings Bangladesh (public/data/bd and its daily history) up to date every hour.
 name: Update Bangladesh
 on:
   schedule:
-    - cron: '50 */4 * * *'
+    - cron: '23,53 * * * *' # GitHub starts such jobs late or skips some, hence two tries an hour
   workflow_dispatch:
   push:
     branches: [main]

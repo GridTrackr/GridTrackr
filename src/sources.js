@@ -523,6 +523,21 @@ async function nz(period, env, island) {
   });
 }
 
+// The country as a whole: after the Authority's newest half hour, generation goes on with Transpower's live figures.
+async function newZealand(span, env, zones) {
+  const own = await liveOf('NZ', span, env), old = await zones(), settled = Math.max(0, ...old.t.map((x) => Date.parse(x)));
+  const fresh = own.filter(([ms]) => ms > settled);
+  if (!fresh.length) return old;
+  const from = span.until > Date.now() ? fresh.at(-1)[0] - 48 * HOUR : -Infinity, rows = fresh.flatMap(([ms, o]) => Object.entries(o).map(([f, v]) => [ms, f, v]));
+  for (const [f, v] of Object.entries(old.series)) v.forEach((x, i) => rows.push([Date.parse(old.t[i]), f, x]));
+  return build(rows.filter(([ms]) => ms > from), {
+    whole: true, resolution: 'PT30M',
+    source: { name: 'Electricity Authority (EMI) + Transpower', url: 'https://www.emi.ea.govt.nz', licence: 'CC BY 4.0 (EMI) + No licence stated by the source (Transpower)', credit: 'Electricity Authority Te Mana Hiko, Transpower (em6)' },
+    note: 'Dispatched output (Electricity Authority), then live figures from Transpower, collected by GridTrackr since 28 December 2026. Live, co-generation is in other.',
+    load: old.load && { rows: old.load.t.map((x, i) => [Date.parse(x), old.load.mw[i]]).filter(([ms]) => ms > from), resolution: old.load.resolution, note: old.load.note },
+  });
+}
+
 /* ---------------- Greece: IPTO (ADMIE), hourly, published the next morning ---------------- */
 // Spreadsheets, one per day. scripts/gr.py turns them into one small file per month (Greek time) every morning.
 async function gr(period, env) {
@@ -650,7 +665,7 @@ const ALL = {
 export const ZONES = Object.fromEntries(Object.entries(ALL).filter(([, z]) => !OFF.includes(z.country)));
 // Countries whose operator publishes its own total; used instead of adding the zones up.
 const COUNTRY_TOTAL = { US: { fn: us, arg: 'US48' }, BR: { fn: br, arg: 'SIN' },
-  SE: { fn: sweden, recent: LIVE_FOR, zones: true },
+  SE: { fn: sweden, recent: LIVE_FOR, zones: true }, NZ: { fn: newZealand, recent: LIVE_FOR, zones: true },
   NO: { fn: statnett, recent: SETTLED } }; // only for this long back; before that the zones are added up
 export const COUNTRY_NAMES = { DE: 'Germany', GR: 'Greece', LU: 'Luxembourg', FR: 'France', GB: 'United Kingdom', BE: 'Belgium', DK: 'Denmark', IE: 'Ireland', FI: 'Finland', NO: 'Norway', SE: 'Sweden', US: 'United States', AU: 'Australia', BR: 'Brazil', TW: 'Taiwan', NZ: 'New Zealand' };
 export const zonesOf = (country) => Object.keys(ZONES).filter((z) => ZONES[z].country === country && !ZONES[z].within);

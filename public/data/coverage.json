@@ -81,6 +81,12 @@
    "terms": "https://creativecommons.org/licenses/by/4.0/",
    "caveat": "Published about a day later. Load from November 2026."
   },
+  "transpower": {
+   "name": "Transpower",
+   "url": "https://www.transpower.co.nz/system-operator/live-system-and-market-data/consolidated-live-data",
+   "licence": "No licence stated",
+   "caveat": "Live, from em6."
+  },
   "esett": {
    "name": "eSett",
    "url": "https://opendata.esett.com",
@@ -1647,6 +1653,9 @@
    "zones": [
     "NZ-N",
     "NZ-S"
+   ],
+   "total": [
+    "transpower"
    ]
   },
   "NO": {

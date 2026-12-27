@@ -1,7 +1,7 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
 import { makeMap, zoomFor } from '/js/map.js?v=29';
-import { power, dominant, colorOf, FUELS, OTHER, inside } from '/js/power.js?v=25';
+import { power, dominant, colorOf, FUELS, OTHER, inside } from '/js/power.js?v=26';
 import { makePeriod, bins, total, native, nameOf } from '/js/period.js?v=8';
 import { icon } from '/js/icons.js?v=3';
 
@@ -28,7 +28,7 @@ const EXTRA = { Amprion: { name: 'Amprion', url: 'https://www.amprion.net/' },
 function sourceLine(section, d, extra = []) {
   const all = cited[section].filter((k) => d.source || !countries[selected]?.total?.includes(k)).map((k) => cov.sources[k]).filter((x, i, a) => a.findIndex((y) => y.name === x.name) === i); // each operator once; one that gives a country's live total is not in the daily files
   const said = all.filter((x) => d.source?.name.includes(x.name.split(' ')[0])); // where a country has several, the ones behind this very period
-  const mine = !said.length ? all : section === 'load' && said.some((x) => x.name === 'Elhub') ? said.filter((x) => x.name === 'Statnett') : said; // Norway's live load is all Statnett's
+  const mine = !said.length ? all : section === 'load' && said.some((x) => x.name === 'Elhub') ? said.filter((x) => x.name === 'Statnett') : section === 'load' ? said.filter((x) => x.name !== 'Transpower') : said; // Norway's live load is all Statnett's, and Transpower shows no load
   const list = [...mine, ...extra.filter(Boolean).map((k) => EXTRA[k])];
   return `<p class="src">Source${list.length > 1 ? 's' : ''}: ${list.map((x) => {
     const licence = !x.licence || x.credit || x.licence === 'No licence stated' ? '' : x.terms ? ` (<a href="${esc(x.terms)}" target="_blank" rel="noopener license">${esc(x.licence)}</a>)` : ` (${esc(x.licence)})`;
