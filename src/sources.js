@@ -133,7 +133,14 @@ async function be({ since, until }) {
   const rows = d.filter((r) => filled.get(r.datetime) >= 5).map((r) => [Date.parse(r.datetime), ELIA[r.fueltypeentsoe] || 'other', r.generatedpower ?? 0]);
   // Elia's total load: everything used in Belgium. (Its "grid load", ods003, leaves out what is made and used on local networks.) Today's newest hours are in a dataset of their own.
   const total = async (set, col) => (await getJson(`https://opendata.elia.be/api/explore/v2.1/catalog/datasets/${set}/exports/json?${new URLSearchParams({ select: `datetime,${col}`, where: `${span} and ${col} is not null`, order_by: 'datetime' })}`)).map((r) => [Date.parse(r.datetime), r[col]]);
-  const lrows = (await Promise.all([until > Date.now() - 24 * HOUR ? total('ods002', 'measured') : [], total('ods001', 'totalload')])).flat();
+  const today = async () => { // Elia rewrites this one every quarter of an hour, and it is empty for a few seconds then
+    for (let k = 0; ; k++) {
+      const r = await total('ods002', 'measured');
+      if (r.length || k === 2) return r;
+      await new Promise((ok) => setTimeout(ok, 4000));
+    }
+  };
+  const lrows = (await Promise.all([until > Date.now() - 24 * HOUR ? today() : [], total('ods001', 'totalload')])).flat();
   return build(rows, {
     resolution: 'PT15M',
     source: { name: 'Elia Open Data (ods201)', url: 'https://opendata.elia.be/explore/dataset/ods201/', licence: 'CC BY 4.0', credit: 'Elia' },
