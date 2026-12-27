@@ -815,6 +815,11 @@ FILES = {'DE': 'DE', 'LU': 'LU', 'FI': 'FI', 'US': 'US', 'US-REGIONS': 'US-TEX',
 WHOLE = {'IT'}
 
 
+# Days on which the source itself is wrong: whole groups of plants are missing while load goes on as usual. No figure is better than one that is far too low.
+BR_WRONG = ('2018-08-25', '2026-01-16', '2026-02-13', '2026-03-07', '2026-05-09')  # nearly all wind and part of the solar
+WRONG = {'BR': BR_WRONG, 'BR-NE': BR_WRONG, 'BR-SE': BR_WRONG, 'US-CAL': ('2024-11-02',), 'US-FLA': ('2023-11-01',), 'US-SW': ('2026-04-04',), 'LU': ('2018-11-30',), 'BA': ('2021-03-28', '2021-03-29')}
+
+
 def load(zone):
     p = OUT / f'{zone}.json'
     if not p.exists():
@@ -826,7 +831,7 @@ def load(zone):
 
 
 def save(zone, days):
-    days = {d: v for d, v in days.items() if any(k != 'load' for k in v)}
+    days = {d: v for d, v in days.items() if any(k != 'load' for k in v) and str(d) not in WRONG.get(zone, ())}
     if not days:
         return
     first, last = min(days), max(days)
