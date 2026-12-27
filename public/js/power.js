@@ -141,7 +141,7 @@ export async function inside(country, fuel, span) {
   const sums = parts.map((p) => [p, of.reduce((t, m) => t + (all[m][p] || 0), 0)]), total = sums.reduce((t, x) => t + x[1], 0);
   if (!total) return null;
   const name = (m) => (yearly ? m : new Date(`${m}-15`).toLocaleString('en-GB', { month: 'short', year: 'numeric' }));
-  return { shares: sums.map(([p, v]) => [p, v / total]).filter((x) => x[1] >= 0.01).sort((x, y) => y[1] - x[1]), source: country === 'BR' ? 'ONS' : 'Eurostat',
+  return { shares: sums.map(([p, v]) => [p, v / total]).filter((x) => x[1] >= 0.01).sort((x, y) => (x[0] === 'other') - (y[0] === 'other') || y[1] - x[1]), source: country === 'BR' ? 'ONS' : 'Eurostat',
     when: of.length === 1 ? name(of[0]) : `${name(of[0])} to ${name(of.at(-1))}` };
 }
 // The largest source, by the same rule as the list on the map page: every row for itself, the newest reading when live, otherwise the whole period.

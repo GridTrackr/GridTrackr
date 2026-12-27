@@ -1120,15 +1120,16 @@ def mongolia(a, b):
 
 
 def sri_lanka(a, b):
-    """PUCSL: for each plant the 96 quarters of a day added up. The server gives up after half a minute, so a week at a time."""
+    """PUCSL: for each plant the 96 quarters of a day added up. The server gives up after half a minute, so four days at a time, one request after the other."""
     src = (OUT.parents[2] / 'src/asia.js').read_text(encoding='utf-8')
     F = {int(i): f for f, ids in re.findall(r"(\w+): '([\d ]+)'", re.search(r'const LK = .*?\}\)', src, re.S).group(0)) for i in ids.split()}
 
     def read(d):
-        q = urllib.parse.urlencode({'dateAggregation': 'day', 'from': d, 'to': min(b, d + 6 * DAY)})
+        q = urllib.parse.urlencode({'dateAggregation': 'day', 'from': d, 'to': min(b, d + 3 * DAY)})
+        time.sleep(3)
         return d, get(f'https://gendata.pucsl.gov.lk/api/actual-system-dispatch?{q}')['data']
     out = collections.defaultdict(lambda: collections.defaultdict(float))
-    for _, rows in pool(read, each_day(a, b)[::7], 2):
+    for _, rows in pool(read, each_day(a, b)[::4], 1):
         for r in rows:
             if r['dispatchValueInMW'] is not None:
                 d = (dt.datetime.fromisoformat(r['reportTimestamp']) + dt.timedelta(hours=5.5)).date()
@@ -1195,7 +1196,7 @@ SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), 
            'TW': (own('zone=TW', 'TW', 'Asia/Taipei', 6, 8, 0), dt.date(2026, 12, 27)),  # Taiwan only from the day we began to store it
            'AU-WA': (wa, dt.date(2020, 11, 4)), 'UY': (uy, dt.date(2019, 1, 1)), 'CY': (cy, dt.date(2018, 1, 1)), 'PE': (pe, dt.date(2018, 1, 1)),
            'LV': (latvia, dt.date(2018, 1, 1)), 'CR': (costa_rica, dt.date(2018, 1, 1)), 'BO': (bolivia, dt.date(2024, 3, 1)), 'GT': (guatemala, dt.date(2025, 7, 1)), 'BB': (barbados, dt.date(2023, 3, 10)),
-           'MN': (mongolia, dt.date(2024, 1, 1)), 'LK': (sri_lanka, dt.date(2019, 1, 1)),
+           'MN': (mongolia, dt.date(2024, 1, 1)), 'LK': (sri_lanka, dt.date(2024, 1, 1)),
            # only today is shown, so from the day we began to store them
            'TR': (own('zone=TR', 'TR', 'Europe/Istanbul', 4, 8, 0), dt.date(2026, 12, 28)),
            'AX': (own('zone=AX', 'AX', 'Europe/Helsinki', 4, 8, 0), dt.date(2026, 12, 28)), 'EC': (own('zone=EC', 'EC', 'America/Guayaquil', 2, 8, 0), dt.date(2026, 12, 28)),
@@ -1256,7 +1257,7 @@ def main(args):
         if not full and (TODAY - first).days > 40 and not (OUT / f'{FILES[c]}.json').exists():
             continue  # needs its full history first; a few weeks alone would give misleading yearly averages
         try:
-            for zone, days in fn(first if full else max(first, TODAY - 40 * DAY), TODAY - DAY).items():
+            for zone, days in fn(first if full else max(first, TODAY - (12 if c == 'LK' else 40) * DAY), TODAY - DAY).items():
                 if c in WHOLE and len(days) < 730:
                     continue
                 save(zone, {**({} if full else load(zone)), **days})

@@ -81,7 +81,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .panel > * { flex-shrink: 0; }
 .panel h1 { font-size: 28px; line-height: 1.15; font-weight: 600; letter-spacing: -0.03em; margin: 0; text-wrap: balance; }
 .panel p { color: var(--muted); margin: 0; text-wrap: pretty; }
-.panel p.fine { font-size: 12px; color: var(--dim); }
+.panel p.fine, .panel p.src { font-size: 12px; color: var(--dim); }
+.panel p.fine:empty { display: none; }
+.panel p.src { margin-top: 8px; }
 
 /* tables: one pattern for every list of figures */
 .grid { width: 100%; border-collapse: collapse; font-size: 13px; }

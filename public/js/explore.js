@@ -1,7 +1,7 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
 import { makeMap, zoomFor } from '/js/map.js?v=29';
-import { power, dominant, colorOf, FUELS, OTHER, inside } from '/js/power.js?v=23';
+import { power, dominant, colorOf, FUELS, OTHER, inside } from '/js/power.js?v=24';
 import { makePeriod, bins, total, native, nameOf } from '/js/period.js?v=8';
 import { icon } from '/js/icons.js?v=3';
 
@@ -21,13 +21,29 @@ const frame = (ms) => { if (small() && stage.clientHeight < 60) return; moved = 
 
 /* ---------- panel ---------- */
 function openZone(k) { detail(selected, k); history.replaceState(null, '', `#${k}`); }
+// The line under each section: the operators its figures come from, and only those.
+let cited = { fuels: [], generation: [], load: [] };
+const EXTRA = { Amprion: { name: 'Amprion', url: 'https://www.amprion.net/' },
+  Eurostat: { name: 'Eurostat', url: 'https://ec.europa.eu/eurostat/databrowser/view/nrg_cb_pem', licence: 'CC BY 4.0', terms: 'https://creativecommons.org/licenses/by/4.0/' } };
+function sourceLine(section, d, extra = []) {
+  const all = cited[section].filter((k) => d.source || !countries[selected]?.total?.includes(k)).map((k) => cov.sources[k]).filter((x, i, a) => a.findIndex((y) => y.name === x.name) === i); // each operator once; one that gives a country's live total is not in the daily files
+  const said = all.filter((x) => d.source?.name.includes(x.name.split(' ')[0])); // where a country has several, the ones behind this very period
+  const both = said.length === 2 && said.some((x) => x.name === 'Statnett'); // Norway live: Statnett has the total and the load, Elhub the fuels
+  const mine = !said.length ? all : both && section !== 'generation' ? said.filter((x) => (x.name === 'Statnett') === (section === 'load')) : said;
+  const list = [...mine, ...extra.filter(Boolean).map((k) => EXTRA[k])];
+  return `<p class="src">Source${list.length > 1 ? 's' : ''}: ${list.map((x) => {
+    const licence = !x.licence || x.credit || x.licence === 'No licence stated' ? '' : x.terms ? ` (<a href="${esc(x.terms)}" target="_blank" rel="noopener license">${esc(x.licence)}</a>)` : ` (${esc(x.licence)})`;
+    return `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>${licence}`;
+  }).join(', ')}</p>`;
+}
 function detail(id, z) {
   const zs = zonesOf(id);
   const many = zs.length > 1;
   const byZone = many && zs.includes(z);
   zone = many ? (byZone ? z : id) : zs[0];
   const total = many && !byZone;
-  const srcs = [...new Set([...((total && countries[id].total) || []), ...(total ? zs : [zone]).flatMap((k) => cov.zones[k].data.map((r) => r[2]))])].map((k) => cov.sources[k]).filter((x, i, a) => a.findIndex((y) => y.name === x.name) === i); // each operator once
+  const rows = (total ? zs : [zone]).flatMap((k) => cov.zones[k].data), keys = (pick) => [...new Set([...((total && countries[id].total) || []), ...rows.filter(pick).map((r) => r[2])])];
+  cited = { fuels: keys((r) => r[0] !== 'Load'), generation: keys((r) => r[0] !== 'Load'), load: keys((r) => !r[0].startsWith('Generation')) };
   if (byZone) split = true; // a link straight to a zone
   const tabs = !split || !many ? '' : zs.length > 5
     ? `<select class="zsel" id="zsel" aria-label="Zone"><option value="${id}">All zones</option>${[...zs].sort((a, b) => cov.zones[a].name.localeCompare(cov.zones[b].name)).map((k) => `<option value="${k}"${k === zone ? ' selected' : ''}>${esc(cov.zones[k].name)}${cov.zones[k].op ? ` (${esc(cov.zones[k].op)})` : ''}</option>`).join('')}</select>`
@@ -36,10 +52,7 @@ function detail(id, z) {
     <h1>${esc(byZone ? label(z) : countries[id].name)}</h1>
     ${tabs}
     <div class="live" id="live"><div class="wait">Loading</div></div>
-    <p class="fine">Source<span id="many">${srcs.length > 1 ? 's' : ''}</span>: ${srcs.map((x) => {
-    const licence = x.credit || x.licence === 'No licence stated' ? '' : x.terms ? ` (<a href="${esc(x.terms)}" target="_blank" rel="noopener license">${esc(x.licence)}</a>)` : ` (${esc(x.licence)})`;
-    return `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>${licence}`;
-  }).join(', ')}<span id="est"></span>.${srcs.filter((x) => x.credit).map((x) => ` ${esc(x.credit)}.`).join('')}</p>`;
+    <p class="fine">${[...new Set([...cited.generation, ...cited.load].map((k) => cov.sources[k].credit).filter(Boolean))].map((x) => `${esc(x)}.`).join(' ')}</p>`;
   panel.querySelectorAll('[data-zone]').forEach((b) => b.addEventListener('click', () => openZone(b.dataset.zone)));
   document.getElementById('zsel')?.addEventListener('change', (e) => openZone(e.target.value));
   mark();
@@ -98,6 +111,8 @@ function colour() {
 /* ---------- generation and load ---------- */
 const RES = { PT3M: '3 min', PT5M: '5 min', PT10M: '10 min', PT15M: '15 min', PT30M: '30 min', PT1H: 'Hourly' };
 // Every time on the page is in the visitor's own time zone.
+// How long ago a reading ended.
+const ago = (ms) => { const m = Math.max(1, Math.round((Date.now() - ms) / 60e3)); return m < 90 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
 const fmtTime = (ms) => new Date(ms).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' });
 const KIND = { d: 'day', w: 'week', m: 'month', y: 'year' };
 const niceStep = (max) => { const p = 10 ** Math.floor(Math.log10(max / 3)); return [1, 2, 5, 10].map((k) => k * p).find((v) => max / v <= 4.5); };
@@ -141,11 +156,6 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   }
   const made = await Promise.all(Object.keys(d.series).map((f) => (id === selected ? inside(selected, f, asked).catch(() => null) : null))); // what is in figures not split by fuel, for whole countries
   if (old()) return;
-  const more = d.estBy === 'Amprion' ? ', <a href="https://www.amprion.net/" target="_blank" rel="noopener">Amprion</a>' : '', eurostat = (d.est && !d.estBy) || made.some((m) => m?.source === 'Eurostat');
-  if ((more || eurostat) && panel.querySelector('#est')) {
-    panel.querySelector('#est').innerHTML = more + (!eurostat ? '' : ', <a href="https://ec.europa.eu/eurostat/databrowser/view/nrg_cb_pem" target="_blank" rel="noopener">Eurostat</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener license">CC BY 4.0</a>)');
-    panel.querySelector('#many').textContent = 's';
-  }
   if (d.refreshing && tries > 0) setTimeout(() => { if (!old()) draw(tries - 1); }, 10e3);
   box.classList.remove('busy');
   box.dataset.shows = `${id} ${mine.kind}`;
@@ -222,16 +232,17 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   // Norway's newest hours are a total only: the table by fuel then stays at the last hour that has the fuels.
   const known = (i) => { const has = (j) => G0.cols.some((c, k) => fuels[k] !== 'total' && c[j] != null); let j = i; while (j > 0 && !has(j)) j--; return has(j) ? j : i; };
   const first = mine.kind === 'live' ? G0.cols.map((c) => c[known(n - 1)]) : sumG.cols;
-  const order = fuels.map((f, k) => k).sort((a, b) => pos(first[b]) - pos(first[a])); // largest first; does not jump about while a finger moves over a chart
+  const order = fuels.map((f, k) => k).sort((a, b) => (fuels[a] === 'other') - (fuels[b] === 'other') || pos(first[b]) - pos(first[a])); // largest first, "other" last; does not jump about while a finger moves over a chart
   // The rows stay the same for the whole period, also where one has no figure, so that the charts below do not move under the pointer.
   const whole = stacked(sumG.cols).at(-1), rows = order.filter((k) => (fuels[k] === 'total' ? first : sumG.cols)[k] != null && !(fuels[k] === 'other' && pos(sumG.cols[k]) < whole * 0.005));
   const using = document.activeElement?.id === 'step'; // keep the keyboard on the menu when the charts are drawn again
   box.innerHTML = `
     ${d.stale ? `<div class="stale">The source isn't answering right now. Showing the last data received, fetched ${fmtTime(Date.parse(d.fetched))}.</div>` : ''}
     <section><div class="now" id="now"></div><div class="when" id="when"></div></section>
-    <table class="grid mix"><thead><tr><th colspan="2">Generation by fuel<span id="wf"></span></th><th id="unit"></th><th>Share</th></tr></thead><tbody></tbody></table>
-    <section><div class="tools"><h2>Generation</h2><select id="step" aria-label="Time step">${now.menu(own)}</select></div>${chart(HG, G.g, 'Generation by fuel, stacked')}</section>
-    ${L ? `<section><h2>Load</h2>${chart(HL, L.g, 'Load')}</section>` : ''}`;
+    <section><table class="grid mix"><thead><tr><th colspan="2">Generation by fuel<span id="wf"></span></th><th id="unit"></th><th>Share</th></tr></thead><tbody></tbody></table>
+    ${sourceLine('fuels', d, [d.estBy, (d.est && !d.estBy) || made.some((m) => m?.source === 'Eurostat') ? 'Eurostat' : ''])}</section>
+    <section><div class="tools"><h2>Generation</h2><select id="step" aria-label="Time step">${now.menu(own)}</select></div>${chart(HG, G.g, 'Generation by fuel, stacked')}${sourceLine('generation', d, [d.est && (d.estBy || 'Eurostat')])}</section>
+    ${L ? `<section><h2>Load</h2>${chart(HL, L.g, 'Load')}${sourceLine('load', d)}</section>` : ''}`;
   const put = (vals, load, whenG, whenL, energy, mix = vals, whenF = '') => {
     const tot = stacked(vals).at(-1), u = energy ? scale(Math.max(tot, load || 0), true) : power1, same = !L || whenG === whenL;
     const figure = (name, v, when) => `<div><span>${name}</span><b>${u.num(v)}<small>${u.name}</small></b>${same ? '' : `<div class="when">${when}</div>`}</div>`;
@@ -270,14 +281,14 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     tip.style.left = `${Math.max(0, at0 + 12 + w <= wide ? at0 + 12 : at0 - 12 - w)}px`;
     tip.style.top = `${touch ? 0 : Math.max(0, Math.min(tip.parentNode.clientHeight - h, py * by - h / 2))}px`; // on a touch screen out of the finger's way
   };
-  const at = (i, j) => { const f = known(i), col = (x) => G0.cols.map((c) => c[x]); put(col(i), LV[j], when(G0, i, d.resolution), L && when(L0, j, d.load.resolution), long, col(f), f === i ? '' : when(G0, f, d.resolution)); };
+  const at = (i, j, live) => { const age = (b, k) => (live && b.end[k] ? ` · ${ago(b.end[k])}` : ''), f = known(i), col = (x) => G0.cols.map((c) => c[x]); put(col(i), LV[j], when(G0, i, d.resolution) + age(G0, i), L && when(L0, j, d.load.resolution) + age(L0, j), long, col(f), f === i ? '' : live ? ago(G0.end[f]) : when(G0, f, d.resolution)); };
   if (sumL) { const got = total(keep.map((i) => d.load.t[i]), [], d.load.resolution); sumL.hours = got.hours; sumL.n = got.n; }
   const name = (s, t, res) => `Total ${mine.name ? `for ${mine.name}` : `since ${new Date(t[0]).getFullYear()}`}${cover(s, mine.from ?? t[0], mine.to ?? t.at(-1) + (native(res) === 'd' ? 24 : 0) * 3600e3, res)}`;
   const menu = box.querySelector('#step');
   menu.addEventListener('change', () => now.pick(menu.value));
   const charts = [...box.querySelectorAll('.chart')], curs = charts.map((c) => c.querySelector('.cursor'));
   const line = (px) => curs.forEach((c) => { c.setAttribute('x1', px); c.setAttribute('x2', px); });
-  const rest = () => { line(-10); hide(); if (mine.kind === 'live') at(n - 1, LV.length - 1); else put(sumG.cols, sumL?.cols[0], name(sumG, d.t, d.resolution), sumL && name(sumL, d.load.t, d.load.resolution), true); };
+  const rest = () => { line(-10); hide(); if (mine.kind === 'live') at(n - 1, LV.length - 1, true); else put(sumG.cols, sumL?.cols[0], name(sumG, d.t, d.resolution), sumL && name(sumL, d.load.t, d.load.resolution), true); };
   rest();
   const head = box.querySelector('#now').parentNode;
   head.style.minHeight = `${head.offsetHeight}px`; // a shorter date must not pull the charts up either
