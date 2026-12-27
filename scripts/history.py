@@ -9,6 +9,7 @@ Standard library only. Fuel names and definitions match src/sources.js.
 """
 import collections
 import concurrent.futures
+import csv
 import datetime as dt
 import html
 import io
@@ -774,6 +775,148 @@ def bg(a, b):
     return {'BG': out}
 
 
+def wa_fuel(code):
+    """The fuel of a Western Australian plant; the same rules as waFuel in src/wa.js."""
+    for pattern, fuel in ((r'_WF\d*$|_WWF$', 'wind'), (r'_PV\d*$', 'solar'), (r'_ESR\d*$|_BESS\d*$', 'storage'), (r'^(BW\d|COLLIE_G|MUJA_G)', 'coal'),
+                          (r'^(BIOGAS|HENDERSON|RED_HILL|ROCKINGHAM|SOUTH_CARDUP|TAMALA_PARK|CANNING_MELVILLE|KALAMUNDA_LFG)', 'biomass'),
+                          (r'^(TESLA|NAMKKN|WEST_KALGOORLIE|KALAMUNDA)', 'oil'), (r'WALPOLE', 'pumped_storage'), (r'_WTE_', 'other'),
+                          (r'^(ALCOA_WGP|ALINTA_(PNJ|WGP)|ARROWSMITH|COCKBURN|KEMERTON|KWINANA_G|MUNGARRA|NEWGEN|PERTHENERGY|PINJAR|PPP_KCP|PRK_AG|STHRNCRS_EG|SWCJV|TIWEST)', 'gas')):
+        if re.search(pattern, code):
+            return fuel
+    if re.search(r'_IL\d*$|_DSP_|_LD_|_IPT_|_INML', code):
+        return None
+    UNKNOWN[code] += 1
+    return 'other'
+
+
+def wa(a, b):
+    """Western Australia: AEMO's metered output of every plant, half-hourly up to September 2023 and every 5 minutes since, plus its estimate
+    of rooftop solar, which starts in November 2020 and comes about four days late. Days are in Perth time, the market's days run from 08:00."""
+    base = 'https://data.wa.aemo.com.au/public'
+    have = set(load('AU-WA')) if (b - a).days < 60 else set()
+    want = {a + i * DAY for i in range((b - a).days + 1)} - have
+    new, energy, steps, roof = dt.date(2023, 10, 1), collections.defaultdict(float), collections.defaultdict(set), Mean()
+    if not want:
+        return {'AU-WA': {}}
+
+    def rooftop(y):
+        out = []
+        for name in (['distributed-pv/distributed-pv'] if y < 2024 else []) + (['estimated-dpv-csv/distributed-pv-new'] if y > 2022 else []):
+            for r in csv.reader(io.StringIO(text(f'{base}/public-data/datafiles/{name}-{y}.csv').decode('utf-8-sig'))):
+                if not r or not r[0][:1].isdigit():
+                    continue
+                if 'new' in name:
+                    t, mw, weight = dt.datetime.strptime(r[0], '%d/%m/%Y %H:%M:%S'), r[1], 1
+                else:
+                    t, mw, weight = dt.datetime.fromisoformat(r[2]), r[3], 6
+                if mw and (t.date() >= new) == ('new' in name) and t.date() in want:
+                    out.append((t.date(), float(mw), weight))
+        return out
+    for rows in pool(rooftop, [(y,) for y in range(max(2020, min(want).year - 1), b.year + 1)], 3):
+        for d, mw, weight in rows:
+            for _ in range(weight):
+                roof.add(d, 'solar', mw)
+    roof = {d: v['solar'] for d, v in roof.days(12, 'Australia/Perth').items()}
+    want &= set(roof)  # too low without it; tried again the next day
+
+    def month(m):
+        out = collections.Counter()
+        for r in csv.reader(io.StringIO(text(f'{base}/public-data/datafiles/facility-scada/facility-scada-{m:%Y-%m}.csv').decode('utf-8-sig'))):
+            if r and r[0][:2] == '20' and r[5]:
+                t = dt.datetime.fromisoformat(r[2])
+                out[t, r[4]] += float(r[5])
+        return out
+
+    def day(name):
+        z = zipfile.ZipFile(io.BytesIO(text(f'{base}/market-data/wemde/facilityScada/previous/{name}')))
+        out = collections.Counter()
+        for r in json.loads(z.read(z.namelist()[0]).decode('utf-8-sig'))['data']['facilityScadaDispatchIntervals']:
+            out[dt.datetime.fromisoformat(r['dispatchInterval']).replace(tzinfo=None), r['code']] += r['quantity'] or 0
+        return out
+    jobs = [(month, (m,)) for m, _ in months(min(want).replace(day=1), new - DAY)] if want and min(want) < new else []
+    if want and max(want) >= new:
+        page = text(f'{base}/market-data/wemde/facilityScada/previous/').decode('utf-8', 'replace')
+        for n, d in sorted(set(re.findall(r'(FacilityScada_(\d{8})\.zip)', page))):
+            d = dt.datetime.strptime(d, '%Y%m%d').date()
+            if d >= new - DAY and {d, d + DAY} & want:  # its hours up to midnight, and the next day's up to 08:00
+                jobs.append((day, (n,)))
+    for (fn, _), got in zip(jobs, pool(lambda f, x: f(*x), jobs, 4)):
+        for (t, code), mwh in got.items():
+            if (t.date() >= new) != (fn is day) or t.date() not in want:
+                continue
+            f = wa_fuel(code)
+            steps[t.date()].add(t)
+            if f:
+                energy[t.date(), f] += mwh
+    out = collections.defaultdict(dict)
+    for (d, f), mwh in energy.items():
+        h = len(steps[d]) * (1 / 12 if d >= new else 0.5)
+        if h >= 21.6:
+            out[d][f] = mwh / h
+    for d, v in out.items():
+        v['load'] = sum(v.values()) + roof[d]  # a grid without links to others: what is fed in is what is used
+        v['solar'] = v.get('solar', 0) + roof[d]
+    return {'AU-WA': dict(out)}
+
+
+def uy(a, b):
+    """ADME prepares a spreadsheet for the days asked for; the hourly one, a month at a time. The last day of a request is not included."""
+    m, names = Mean(), ['hydro'] * 4 + ['wind', 'solar', 'thermal', 'biomass', None, None, None, 'load']
+
+    def month(x, y):
+        page = text(f'https://pronos.adme.com.uy/gpf.php?fecha_ini={x:%d/%m/%Y}&fecha_fin={y + DAY:%d/%m/%Y}&send=MOSTRAR').decode('utf-8', 'replace')
+        file = re.search(r'/cache/\w+_horario\.ods', page)
+        if not file:
+            raise ValueError(f'ADME has nothing for {x}')
+        t = zipfile.ZipFile(io.BytesIO(text(f'https://pronos.adme.com.uy{file[0]}'))).read('content.xml').decode('utf-8')
+        t = t[t.index('<table:table '):]
+        out = []
+        for r in re.findall(r'<table:table-row.*?</table:table-row>', t[:t.index('</table:table>')], re.S):
+            d, v = re.search(r'date-value="([\d-]{10})T', r), re.findall(r'office:value="([^"]*)"', r)
+            if d and len(v) == len(names) and float(v[-1]) > 0:
+                out.append((dt.date.fromisoformat(d[1]), [float(k) for k in v]))
+        return out
+    for rows in pool(month, list(months(a, b)), 2):
+        for d, v in rows:
+            if a <= d <= b:
+                o = collections.defaultdict(float)
+                for k, x in zip(names, v):
+                    if k:
+                        o[k] += max(0, x)
+                for k, x in o.items():
+                    m.add(d, k, x)
+    return {'UY': m.days(1, 'Etc/GMT+3')}
+
+
+def edf(zone, name, tz, per_hour):
+    """The French places outside the mainland's grid: EDF's hourly file for 2019 to 2024, then the live figures we keep ourselves."""
+    live = dt.date(2026, 12, 28)
+    F = {'thermique_mw': 'thermal' if zone == 'RE' else 'oil', 'bagasse_charbon_mw': 'thermal', 'hydraulique_mw': 'hydro', 'micro_hydraulique_mw': 'hydro', 'photovoltaique_mw': 'solar',
+         'eolien_mw': 'wind', 'bioenergies_mw': 'biomass', 'geothermie_mw': 'geothermal', 'production_totale_mw': 'load'}
+
+    def read(a, b):
+        out = {}
+        if a < dt.date(2025, 1, 1):
+            m = Mean()
+            url = f'https://opendata-corse.edf.fr/data-fair/api/v1/datasets/production-d-electricite-par-filiere-et-couts-de-production-au-pas-horaire-{name}/lines?size=10000'
+            while url:
+                j = get(url)
+                for r in j['results']:
+                    d, o = dt.date.fromisoformat(r['date_heure'][:10]), collections.defaultdict(float)  # marked UTC, but it is local time: solar peaks at 12 everywhere
+                    for k, f in F.items():
+                        if r.get(k) is not None:
+                            o[f] += max(0, r[k])
+                    if a <= d <= b:
+                        for f, v in o.items():
+                            m.add(d, f, v)
+                url = j.get('next')
+            out = m.days(1, tz)
+        if b >= live and zone != 'MQ':  # Martinique's live solar is stuck, see src/europe.js
+            out |= own(f'zone={zone}', zone, tz, per_hour, 8, 0)(max(a, live), b)[zone]
+        return {zone: out}
+    return read
+
+
 def lt(a, b):
     """Litgrid's open data, hourly since 2023; it stopped being filled during 2026. From 27 December 2026 the live figures we keep ourselves."""
     z, m, live = zoneinfo.ZoneInfo('Europe/Vilnius'), Mean(), dt.date(2026, 12, 27)
@@ -801,6 +944,10 @@ SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), 
            'FI': (own('zone=FI', 'FI', 'Europe/Helsinki', 20, 5, 7), dt.date(2018, 1, 1)), 'US': (own('country=US', 'US', 'America/New_York', 1, 8, 0), dt.date(2019, 1, 1)),
            'US-REGIONS': (us_regions, dt.date(2019, 1, 1)), 'BR': (br, dt.date(2018, 1, 1)), 'AU': (au, dt.date(2018, 1, 1)),
            'TW': (own('zone=TW', 'TW', 'Asia/Taipei', 6, 8, 0), dt.date(2026, 12, 27)),  # Taiwan only from the day we began to store it
+           'AU-WA': (wa, dt.date(2020, 11, 4)), 'UY': (uy, dt.date(2019, 1, 1)),
+           'RE': (edf('RE', '974', 'Indian/Reunion', 12), dt.date(2019, 1, 1)), 'GP': (edf('GP', 'guadeloupe', 'America/Guadeloupe', 12), dt.date(2019, 1, 1)),
+           'GF': (edf('GF', 'guyane', 'America/Cayenne', 12), dt.date(2019, 1, 1)), 'MQ': (edf('MQ', 'martinique', 'America/Martinique', 12), dt.date(2019, 1, 1)),
+           'COR': (edf('COR', 'corse', 'Europe/Paris', 4), dt.date(2019, 1, 1)),
            'NO': (no, dt.date(2018, 1, 1)),
            'SE': (esett({'SE1': '10Y1001A1001A44P', 'SE2': '10Y1001A1001A45N', 'SE3': '10Y1001A1001A46L', 'SE4': '10Y1001A1001A47J'}), dt.date(2018, 1, 1)),
            'IT': (own('zone=IT', 'IT', 'Europe/Rome', 1, 8, 0), dt.date(2020, 1, 1)),
@@ -809,7 +956,7 @@ SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), 
            'RO': (ro, dt.date(2018, 1, 1)), 'MD': (own('zone=MD', 'MD', 'Europe/Chisinau', 6, 8, 0), dt.date(2026, 12, 27)),
            'BA': (ba, dt.date(2020, 1, 1))}
 FILES = {'DE': 'DE', 'LU': 'LU', 'FI': 'FI', 'US': 'US', 'US-REGIONS': 'US-TEX', 'BR': 'BR', 'AU': 'AU-NSW1', 'TW': 'TW', 'FR': 'FR', 'BE': 'BE', 'GB': 'GB-GBN', 'DK': 'DK1', 'IE': 'IE', 'NO': 'NO1', 'SE': 'SE1',
-         **{c: c for c in ('EE', 'PL', 'CZ', 'HU', 'SI', 'BG', 'LT', 'RO', 'MD', 'BA', 'IT')}}
+         **{c: c for c in ('EE', 'PL', 'CZ', 'HU', 'SI', 'BG', 'LT', 'RO', 'MD', 'BA', 'IT', 'AU-WA', 'UY', 'RE', 'GP', 'GF', 'MQ', 'COR')}}
 
 # Read in full every day: our own store of Italy still fills with older months. Saved once two years are in.
 WHOLE = {'IT'}
@@ -846,7 +993,7 @@ def save(zone, days):
 def main(args):
     failed = []
     for c in [x for x in args if x in SOURCES] or list(SOURCES):
-        if c in off():
+        if c.split('-')[0] in off():
             continue
         fn, first = SOURCES[c]
         full = '--full' in args or c in WHOLE

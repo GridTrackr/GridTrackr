@@ -7,7 +7,8 @@
 
 import { REGIONS as AU_REGIONS, collect as auCollect, regionRows as auRows } from './aemo.js';
 import { FUELS, HOUR, iso, getJson, getRaw, build, localMs } from './common.js';
-import { nordic, statnett, SETTLED, ee, pl, cz, hu, si, bg, it, stored } from './europe.js';
+import { nordic, statnett, SETTLED, ee, pl, cz, hu, si, bg, it, uy, stored } from './europe.js';
+import { collect as waCollect } from './wa.js';
 import { OFF } from '../public/js/off.js';
 export { collectEU, collectIT } from './europe.js';
 
@@ -322,6 +323,38 @@ async function au({ since }, env, region) {
   });
 }
 
+// Western Australia has a market and files of its own (see wa.js). The preview collects the last hours itself.
+const waShared = { at: 0, p: null, state: null };
+function waState(env) {
+  if (env?.GT) return env.GT.get('au:wa', 'json'); // never shared between requests, see dkFetch
+  if (waShared.p && Date.now() - waShared.at < 60e3) return waShared.p;
+  if (!globalThis.GT_DEV_PROXY) return Promise.reject(Object.assign(new Error('Australian data store not set up yet'), { status: 503 }));
+  const p = waCollect(waShared.state, 6).then(({ state }) => (waShared.state = state));
+  Object.assign(waShared, { at: Date.now(), p });
+  p.catch(() => { if (waShared.p === p) waShared.p = null; });
+  return p;
+}
+export async function collectWA(env, off = []) {
+  if (off.includes('AU')) return;
+  const { state, added } = await waCollect(await env.GT.get('au:wa', 'json'), 10);
+  if (added) await env.GT.put('au:wa', JSON.stringify(state));
+}
+async function wa({ since }, env) {
+  const rows = [], lrows = [];
+  for (const [k, o] of Object.entries((await waState(env))?.iv || {})) {
+    if (+k < since) continue;
+    for (const [f, v] of Object.entries(o)) rows.push([+k, f, v]);
+    lrows.push([+k, Object.values(o).reduce((a, b) => a + b, 0)]);
+  }
+  if (!rows.length) throw Object.assign(new Error('Western Australian data is still being collected, not set up yet'), { status: 503 });
+  return build(rows, {
+    resolution: 'PT5M',
+    source: { name: 'AEMO', url: 'https://data.wa.aemo.com.au', licence: 'AEMO copyright permissions: any purpose, with credit', credit: 'Australian Energy Market Operator (AEMO)' },
+    note: 'Western Australia, the south-west grid. Output of the grid-connected plants, by fuel; batteries show net output. Rooftop solar is not included here: AEMO estimates it about four days later, and it is in the daily history. AEMO does not endorse GridTrackr.',
+    load: { rows: lrows, resolution: 'PT5M', note: 'Demand met by the grid, without what rooftop solar covers. This grid has no links to others, so it equals the output of the plants.' },
+  });
+}
+
 /* ---------------- Brazil: ONS open data, hourly, per subsystem; about two days behind ---------------- */
 const BR = 'https://ons-aws-prod-opendata.s3.amazonaws.com/dataset/balanco_energia_subsistema_ho/BALANCO_ENERGIA_SUBSISTEMA_';
 const BR_COLS = { 3: 'hydro', 4: 'thermal', 5: 'wind', 6: 'solar' }; // id; name; local time; hydro; thermal; wind; solar; load; exchange
@@ -482,6 +515,7 @@ const ALL = {
   MD: { country: 'MD', name: 'Moldova', fn: stored, arg: 'MD' },
   BA: { country: 'BA', name: 'Bosnia and Herzegovina', fn: stored, arg: 'BA' },
   ...Object.fromEntries(Object.entries(AU_REGIONS).map(([id, name]) => [`AU-${id}`, { country: 'AU', name, fn: au, arg: id }])),
+  'AU-WA': { country: 'AU', name: 'Western Australia', fn: wa },
   // EIA's 13 regions, which together are the Lower 48; the single operators (balancing authorities) lie within them.
   ...Object.fromEntries(Object.entries(US_REGIONS).map(([id, [name, daily]]) => [`US-${id}`, { country: 'US', name, fn: us, arg: id, daily }])),
   'BR-N': { country: 'BR', name: 'North', fn: br, arg: 'N' },
@@ -489,6 +523,8 @@ const ALL = {
   'BR-SE': { country: 'BR', name: 'Southeast and Central-West', fn: br, arg: 'SE' },
   'BR-S': { country: 'BR', name: 'South', fn: br, arg: 'S' },
   TW: { country: 'TW', name: 'Taiwan', fn: tw },
+  UY: { country: 'UY', name: 'Uruguay', fn: uy },
+  ...Object.fromEntries(Object.entries({ RE: 'Réunion', GP: 'Guadeloupe', GF: 'French Guiana', MQ: 'Martinique', COR: 'Corsica' }).map(([id, name]) => [id, { country: id, name, fn: stored, arg: id }])),
   'NZ-N': { country: 'NZ', name: 'North Island', fn: nz, arg: 'N' },
   'NZ-S': { country: 'NZ', name: 'South Island', fn: nz, arg: 'S' },
   ...Object.fromEntries(Object.entries(US_BAS).map(([id, name]) => [`US-${id}`, { country: 'US', name, fn: us, arg: id, within: true }])),

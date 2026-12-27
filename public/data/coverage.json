@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-26",
+ "updated": "2026-12-27",
  "sources": {
   "smard": {
    "name": "Bundesnetzagentur | SMARD.de",
@@ -168,6 +168,23 @@
    "name": "Terna",
    "url": "https://developer.terna.it/",
    "licence": "No licence stated"
+  },
+  "aemo_wa": {
+   "name": "AEMO",
+   "url": "https://data.wa.aemo.com.au",
+   "licence": "Reuse with credit",
+   "caveat": "Live solar is the large plants only; rooftop solar is added in the daily figures."
+  },
+  "adme": {
+   "name": "ADME",
+   "url": "https://pronos.adme.com.uy/gpf.php",
+   "licence": "Open data (Decree 54/2017)"
+  },
+  "edf": {
+   "name": "EDF",
+   "url": "https://opendata-corse.edf.fr",
+   "licence": "Licence Ouverte 2.0",
+   "terms": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/"
   }
  },
  "zones": {
@@ -1030,6 +1047,111 @@
      "terna"
     ]
    ]
+  },
+  "AU-WA": {
+   "name": "Western Australia",
+   "data": [
+    [
+     "Generation by fuel",
+     "5 min",
+     "aemo_wa"
+    ],
+    [
+     "Load",
+     "5 min",
+     "aemo_wa"
+    ]
+   ]
+  },
+  "UY": {
+   "name": "Uruguay",
+   "data": [
+    [
+     "Generation by fuel",
+     "10 min",
+     "adme"
+    ],
+    [
+     "Load",
+     "10 min",
+     "adme"
+    ]
+   ]
+  },
+  "RE": {
+   "name": "Réunion",
+   "data": [
+    [
+     "Generation by fuel",
+     "5 min",
+     "edf"
+    ],
+    [
+     "Load",
+     "5 min",
+     "edf"
+    ]
+   ]
+  },
+  "GP": {
+   "name": "Guadeloupe",
+   "data": [
+    [
+     "Generation by fuel",
+     "5 min",
+     "edf"
+    ],
+    [
+     "Load",
+     "5 min",
+     "edf"
+    ]
+   ]
+  },
+  "GF": {
+   "name": "French Guiana",
+   "data": [
+    [
+     "Generation by fuel",
+     "5 min",
+     "edf"
+    ],
+    [
+     "Load",
+     "5 min",
+     "edf"
+    ]
+   ]
+  },
+  "MQ": {
+   "name": "Martinique",
+   "data": [
+    [
+     "Generation by fuel",
+     "5 min",
+     "edf"
+    ],
+    [
+     "Load",
+     "5 min",
+     "edf"
+    ]
+   ]
+  },
+  "COR": {
+   "name": "Corsica",
+   "data": [
+    [
+     "Generation by fuel",
+     "15 min",
+     "edf"
+    ],
+    [
+     "Load",
+     "15 min",
+     "edf"
+    ]
+   ]
   }
  },
  "countries": {
@@ -1221,6 +1343,42 @@
    "name": "Italy",
    "zones": [
     "IT"
+   ]
+  },
+  "UY": {
+   "name": "Uruguay",
+   "zones": [
+    "UY"
+   ]
+  },
+  "RE": {
+   "name": "Réunion",
+   "zones": [
+    "RE"
+   ]
+  },
+  "GP": {
+   "name": "Guadeloupe",
+   "zones": [
+    "GP"
+   ]
+  },
+  "GF": {
+   "name": "French Guiana",
+   "zones": [
+    "GF"
+   ]
+  },
+  "MQ": {
+   "name": "Martinique",
+   "zones": [
+    "MQ"
+   ]
+  },
+  "COR": {
+   "name": "Corsica",
+   "zones": [
+    "COR"
    ]
   }
  }

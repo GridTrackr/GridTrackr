@@ -18,7 +18,7 @@ port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
 # Data sources the preview may fetch on the page's behalf (some, like Energinet, block browser requests).
 PROXY_HOSTS = {'api.energidataservice.dk', 'www.smartgriddashboard.com', 'data.fingrid.fi', 'nemweb.com.au', 'api.opendata.esett.com', 'dashboard.elering.ee', 'api.raporty.pse.pl',
                'www.ceps.cz', 'rtdwweb.mavir.hu', 'www.eles.si', 'www.eso.bg', 'driftsdata.statnett.no', 'api.elhub.no', 'www.transelectrica.ro',
-               'moldelectrica.md', 'www.litgrid.eu', 'www.nosbih.ba'}
+               'moldelectrica.md', 'www.litgrid.eu', 'www.nosbih.ba', 'data.wa.aemo.com.au', 'pronos.adme.com.uy', 'opendata-corse.edf.fr', 'opendata-guadeloupe.edf.fr'}
 
 RELOAD = b"""<script>
 (() => {
@@ -91,7 +91,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if u.scheme != 'https' or u.hostname not in PROXY_HOSTS:
             return self._send(b'{"error":"host not allowed"}', 'application/json', 403)
         # Python's own parser would trip over spaces and other letters in an address.
-        more = {k: self.headers[k] for k in ('Content-Type', 'SOAPAction') if body is not None and self.headers.get(k)}
+        more = {k: self.headers[k] for k in ('Content-Type', 'SOAPAction') if body is not None and self.headers.get(k)} | ({'Range': self.headers['Range']} if self.headers.get('Range') else {})
         req = urllib.request.Request(urllib.parse.quote(url, safe=":/?&=%$+,;@()'!*~"), data=body, headers={'User-Agent': 'GridTrackr-dev/0.1', 'Accept': '*/*', **more})
         try:
             with urllib.request.urlopen(req, timeout=40) as r:

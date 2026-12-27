@@ -16,8 +16,8 @@ const KEEP = 48 * 3600e3;
 // '202612252115' (AEST, interval end) -> UTC ms of the interval start
 const startMs = (s) => Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8), +s.slice(8, 10), +s.slice(10, 12)) - 10 * 3600e3 - 5 * 60e3;
 
-// The first file inside a zip, as text. NEMWEB zips hold one CSV.
-async function unzipText(buf) {
+// The first file inside a zip, as text. AEMO's zips hold one file.
+export async function unzipText(buf) {
   const b = new Uint8Array(buf);
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   if (v.getUint32(0, true) !== 0x04034b50) throw new Error('NEMWEB file is not a zip');
@@ -27,6 +27,9 @@ async function unzipText(buf) {
   if (v.getUint16(6, true) & 8 || !size) { // size only in the central directory
     let e = b.length - 22; while (e > 0 && v.getUint32(e, true) !== 0x06054b50) e--;
     size = v.getUint32(v.getUint32(e + 16, true) + 20, true);
+  }
+  if (size === 0xffffffff) for (let p = 30 + v.getUint16(26, true); p < start; p += 4 + v.getUint16(p + 2, true)) { // zip64 (the Western Australian files): the real size is in an extra field
+    if (v.getUint16(p, true) === 1) size = Number(v.getBigUint64(p + 12, true));
   }
   const data = b.subarray(start, start + size);
   if (method === 0) return new TextDecoder().decode(data);

@@ -13,6 +13,9 @@ A world map of live power generation by fuel and load, straight from grid operat
 - **New Zealand** the source files are too large to read on request, so `scripts/nz.py` turns them into one small file per month (`public/data/nz`) in the daily job.
 - **Great Britain** Elexon measures only the transmission grid, so NESO's half-hourly estimates of solar and small wind on local networks are added to generation and to load. `scripts/history.py` keeps them per month in `public/data/gb`; the timer reads the last days from NESO every half hour.
 - **Australia** AEMO publishes rooftop solar apart from the plants, per half hour; it is added to solar and to demand.
+- **Western Australia** has a grid of its own and its own AEMO site (`src/wa.js`). Live figures come from the first 110 KB of each 5-minute dispatch file, kept in KV `au:wa`; the metered day replaces them around noon the next day. AEMO's rooftop estimate is about four days late, so it is in the daily history and not in the live view.
+- **French islands, French Guiana and Corsica** EDF's live files hold one day, so the timer keeps them with the European ones (`eu:YYYY-MM-DD`), every half hour. Its hourly history covers 2019 to 2024 and gives local time marked as UTC. Martinique is off because its live solar reading is stuck day and night; the reader notices this by itself (`solar output is stuck` in the logs).
+- **Uruguay** ADME makes a spreadsheet for the days asked for, since 2019.
 - **Map** MapLibre GL JS (in `public/vendor`, BSD-3) with OpenFreeMap's Positron basemap. The coloured areas are `public/data/areas.json`, built with `scripts/build-areas.py` from Natural Earth, and after it `scripts/build-us-regions.py` for EIA's 13 regions (whole counties, so their borders are approximate).
 
 ## Local preview

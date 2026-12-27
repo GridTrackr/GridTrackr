@@ -8,6 +8,8 @@ const LAND = /^(background|water|landcover_glacier|landcover_ice_shelf|boundary_
 const NAMES = /^label_country_/;
 // The basemap writes Australia's name in the middle of the continent, beside the part we cover, so it gets its place here.
 const PLACED = { AU: [145.5, -25] };
+// From afar these are a pixel or two, hard to see or hit, so they also get a dot.
+const ISLES = { RE: [55.54, -21.13], GP: [-61.45, 16.15], MQ: [-61.02, 14.65] };
 const placed = (split = []) => Object.entries(PLACED).filter(([id]) => !split.includes(id)).map(([id, coordinates]) => ({ type: 'Feature', properties: { name: cov.countries[id].name }, geometry: { type: 'Point', coordinates } }));
 const others = (split = []) => ['!', ['in', ['get', 'iso_a2'], ['literal', [...Object.keys(PLACED), ...split]]]];
 
@@ -40,7 +42,7 @@ export async function makeMap(wrap, { names, target, pick, detail = true, info =
   // It opens dotted; the detailed map comes in when zooming closer than that.
   const whole = detail ? options.zoom + 0.3 : 20, close = whole + 0.7;
   const fade = (far, near) => ['interpolate', ['linear'], ['zoom'], whole, far, close, near];
-  const [style, geo, dots] = await Promise.all([get('https://tiles.openfreemap.org/styles/positron'), get('/data/areas.json?v=6'), get('/data/dots.json')]);
+  const [style, geo, dots] = await Promise.all([get('https://tiles.openfreemap.org/styles/positron'), get('/data/areas.json?v=7'), get('/data/dots.json')]);
   geo.features = geo.features.filter((f) => countries[f.properties.country]); // without those switched off in off.js
   const areas = geo.features;
   // Keep only what helps: land, water, borders and names. Calmer to look at, and far less to draw.
@@ -58,13 +60,15 @@ export async function makeMap(wrap, { names, target, pick, detail = true, info =
   }
   style.sources.dots = { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'MultiPoint', coordinates: landDots(dots) } } };
   style.sources.areas = { type: 'geojson', data: geo, promoteId: 'zone' };
+  style.sources.isles = { type: 'geojson', promoteId: 'zone', data: { type: 'FeatureCollection', features: areas.flatMap((a) => (ISLES[a.properties.zone] ? [{ ...a, geometry: { type: 'Point', coordinates: ISLES[a.properties.zone] } }] : [])) } };
   const when = (state, yes, no) => ['case', ['boolean', ['feature-state', state], false], yes, no];
   // Under the water, so the coastline is always the basemap's own.
   style.layers.splice(style.layers.findIndex((l) => l.id === 'water'), 0,
     { id: 'dots', type: 'circle', source: 'dots', maxzoom: close, paint: { 'circle-color': '#aab3b8', 'circle-opacity': fade(1, 0), 'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 0, 0.22, 8, 0.22 * 256] } },
     { id: 'edge', type: 'line', source: 'areas', maxzoom: close, paint: { 'line-color': '#ffffff', 'line-width': 4, 'line-opacity': fade(1, 0) } },
     { id: 'areas', type: 'fill', source: 'areas',
-    paint: { 'fill-color': ['to-color', ['feature-state', 'color'], '#cfd5d8'], 'fill-opacity': when('hover', 0.78, when('dim', 0.3, 1)) } }); // coloured by paint()
+    paint: { 'fill-color': ['to-color', ['feature-state', 'color'], '#cfd5d8'], 'fill-opacity': when('hover', 0.78, when('dim', 0.3, 1)) } }, // coloured by paint()
+    { id: 'isles', type: 'circle', source: 'isles', maxzoom: 6, paint: { 'circle-radius': 4.5, 'circle-stroke-width': 1, 'circle-stroke-color': '#ffffff', 'circle-color': ['to-color', ['feature-state', 'color'], '#cfd5d8'], 'circle-opacity': when('hover', 0.78, when('dim', 0.3, 1)) } });
   // White borders around the zones of the countries that are split up, filled in by split().
   style.sources.splits = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
   style.layers.splice(style.layers.findIndex((l) => l.id === 'water'), 0, { id: 'splits', type: 'line', source: 'splits', paint: { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 2, 0.8, 5, 2.5] } });
@@ -76,16 +80,16 @@ export async function makeMap(wrap, { names, target, pick, detail = true, info =
   wrap.querySelector('.maplibregl-ctrl-attrib').classList.add('maplibregl-compact'); // closed from the start: MapLibre only opens it while adding this class itself
   map.touchZoomRotate.disableRotation();
   let hovered = [], shown = '';
-  const setState = (ids, state) => ids.forEach((id) => map.setFeatureState({ source: 'areas', id }, state));
+  const setState = (ids, state) => ids.forEach((id) => { map.setFeatureState({ source: 'areas', id }, state); if (ISLES[id]) map.setFeatureState({ source: 'isles', id }, state); });
   const shapes = (t) => areas.filter((a) => (t.zone ? a.properties.zone === t.zone : a.properties.country === t.country)).map((a) => a.properties.zone);
   const hover = (e) => {
     const t = e && target(e.features[0].properties), ids = t ? shapes(t) : [];
     map.getCanvas().style.cursor = t ? 'pointer' : '';
     if (ids.join() !== hovered.join()) { setState(hovered, { hover: false }); setState(ids, { hover: true }); hovered = ids; }
   };
-  map.on('mousemove', 'areas', hover);
-  map.on('mouseleave', 'areas', () => hover(null));
-  map.on('click', (e) => { const [f] = map.queryRenderedFeatures(e.point, { layers: ['areas'] }); pick(f ? target(f.properties) : null); });
+  map.on('mousemove', ['areas', 'isles'], hover);
+  map.on('mouseleave', ['areas', 'isles'], () => hover(null));
+  map.on('click', (e) => { const [f] = map.queryRenderedFeatures(e.point, { layers: ['areas', 'isles'] }); pick(f ? target(f.properties) : null); });
   await new Promise((ok) => map.once('style.load', ok)); // colours need not wait for the basemap's tiles
   return {
     map,

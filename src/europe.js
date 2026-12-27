@@ -152,21 +152,24 @@ export async function cz({ since, until }) {
 const MAVIR = { 'Nukleáris': 'nuclear', 'Barnakőszén': 'lignite', 'Feketekőszén': 'coal', 'Gáz': 'gas', 'Olaj': 'oil', 'Szárazföldi szél': 'wind', 'Biomassza': 'biomass', 'Szemétégető': 'other',
   'Folyóvizes': 'hydro', 'Víztározós': 'hydro', 'Egyéb': 'other', 'Ipari PV': 'solar', 'SCTE PV': 'solar', 'HMKE PV': 'solar' };
 // The first sheet of a small Excel file, as rows of cells. An .xlsx file is a zip of XML files.
-async function sheet(buf) {
-  const v = new DataView(buf), b = new Uint8Array(buf), text = async (name) => {
-    let end = b.length - 22;
-    while (end >= 0 && v.getUint32(end, true) !== 0x06054b50) end--;
-    if (end < 0) throw new Error('The source sent no spreadsheet');
-    for (let p = v.getUint32(end + 16, true), n = v.getUint16(end + 10, true); n--;) {
-      const len = v.getUint16(p + 28, true), at = v.getUint32(p + 42, true), size = v.getUint32(p + 20, true);
-      if (new TextDecoder().decode(b.subarray(p + 46, p + 46 + len)) === name) {
-        const from = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true), part = b.subarray(from, from + size);
-        return v.getUint16(p + 10, true) ? new Response(new Blob([part]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text() : new TextDecoder().decode(part);
-      }
-      p += 46 + len + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+// One file inside a zip, as text; empty when it is not there.
+async function inZip(buf, name) {
+  const v = new DataView(buf), b = new Uint8Array(buf);
+  let end = b.length - 22;
+  while (end >= 0 && v.getUint32(end, true) !== 0x06054b50) end--;
+  if (end < 0) throw new Error('The source sent no spreadsheet');
+  for (let p = v.getUint32(end + 16, true), n = v.getUint16(end + 10, true); n--;) {
+    const len = v.getUint16(p + 28, true), at = v.getUint32(p + 42, true), size = v.getUint32(p + 20, true);
+    if (new TextDecoder().decode(b.subarray(p + 46, p + 46 + len)) === name) {
+      const from = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true), part = b.subarray(from, from + size);
+      return v.getUint16(p + 10, true) ? new Response(new Blob([part]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text() : new TextDecoder().decode(part);
     }
-    return '';
-  };
+    p += 46 + len + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+  }
+  return '';
+}
+async function sheet(buf) {
+  const text = (name) => inZip(buf, name);
   const strip = (s) => s.replace(/<[^>]+>/g, '');
   const shared = [...(await text('xl/sharedStrings.xml')).matchAll(/<si>(.*?)<\/si>/gs)].map((m) => strip(m[1]));
   const col = (r) => [...r.replace(/\d/g, '')].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
@@ -319,6 +322,8 @@ export async function it({ since, until }, env) {
 
 /* ---------------- Collected by our own timer: operators that only show the current figures ---------------- */
 // Kept in KV as one entry per UTC day: { RO: { ms: { fuel: MW, load: MW } }, ... }.
+const EDF = { photovoltaique: 'solar', eolien: 'wind', hydraulique: 'hydro', micro_hydro: 'hydro', bioenergies: 'biomass', geothermie: 'geothermal', charbon: 'coal', diesel: 'oil', moteur_diesel: 'oil',
+  moteurs_diesels: 'oil', turbines_combustion: 'oil', tac: 'oil', stockage: 'storage', solde_stockage: 'storage' };
 const COLLECT = {
   async RO() { // one set of readings, refreshed every few seconds
     const o = Object.assign({}, ...(await getJson('https://www.transelectrica.ro/sen-filter')));
@@ -351,6 +356,28 @@ const COLLECT = {
   async BA() { // yesterday's and today's hours
     return Object.fromEntries(await ARCHIVE.BA(Date.now() - DAY, Date.now()));
   },
+  /* The five French places outside the mainland's grid: EDF, 5 minutes (Corsica 15), refreshed every hour. Each file holds the last day (Corsica two weeks). */
+  ...Object.fromEntries(Object.entries({
+    RE: ['corse', 'prod-electricite-temps-reel-974', { diesel: 'biomass', charbon: 'biomass', turbines_combustion: 'oil' }], // plants converted from coal and heavy oil to wood pellets and liquid biofuel; the columns kept their names
+    GP: ['guadeloupe', 'mix-temps-reel-guadeloupe', {}],
+    GF: ['corse', 'production-d-electricite-par-filiere-en-temps-reel-guyane', {}],
+    MQ: ['corse', 'production-delectricite-par-filiere-en-temps-reel-martinique', {}],
+    COR: ['corse', 'production-delectricite-par-filiere-en-temps-reel', {}],
+  }).map(([id, [host, name, own]]) => [id, async () => {
+    if (new Date().getUTCMinutes() % 30 >= 10) return {};
+    const F = { ...EDF, ...own }, step = (id === 'COR' ? 15 : 5) * 60e3, out = {}, night = [], all = [];
+    const { results } = await getJson(`https://opendata-${host}.edf.fr/data-fair/api/v1/datasets/${name}/lines?size=300&sort=-date`);
+    for (const r of results) {
+      const ms = Math.round(Date.parse(r.date) / step) * step, o = {};
+      if (!(r.total > 0) || Date.now() - ms > 4 * DAY) continue; // an old row can be left behind in the file
+      for (const [k, f] of Object.entries(F)) if (typeof r[k] === 'number') o[f] = (o[f] || 0) + r[k];
+      out[ms] = { ...o, load: r.total };
+      (Number(r.date.slice(11, 13)) < 4 ? night : all).push(r.photovoltaique || 0);
+    }
+    // Solar that goes on through the night is a stuck meter, and then the total is wrong too.
+    if (night.length > 12 && night.reduce((a, b) => a + b) / night.length > 0.25 * Math.max(...all)) throw new Error('solar output is stuck');
+    return out;
+  }])),
 };
 export async function collectEU(env, off = []) {
   if (new Date().getUTCMinutes() % 10 >= 5) return; // every other run
@@ -372,6 +399,9 @@ const STORED = {
   RO: ['PT10M', 'Transelectrica', 'https://www.transelectrica.ro/en/web/tel/home', 'Coal is mostly lignite.', 'Consumption.'],
   MD: ['PT10M', 'Moldelectrica', 'https://moldelectrica.md/en/activity/system_state', 'Thermal is all heat and power plants together.', 'Consumption.'],
   LT: ['PT15M', 'Litgrid', 'https://www.litgrid.eu/sistemos-duomenys', 'Plants on and below the transmission grid.', 'National consumption.', 'CC BY 4.0'],
+  ...Object.fromEntries(Object.entries({ RE: 'reunion', GP: 'guadeloupe', GF: 'guyane', MQ: 'martinique', COR: 'corse' }).map(([id, h]) => [id, [id === 'COR' ? 'PT15M' : 'PT5M', 'EDF', `https://opendata-${h}.edf.fr`,
+    `Estimated by EDF from its meters, hourly.${id === 'RE' ? ' Biomass is wood pellets, bagasse and liquid biofuel.' : ''}${id === 'COR' ? ' Imports by cable are not generation.' : ''}`,
+    `Everything fed into the grid${id === 'COR' ? ', imports included' : ''}.`, 'Licence Ouverte 2.0', '27 December 2026']])),
   BA: ['PT1H', 'NOSBiH', 'https://www.nosbih.ba/en/ees/graf-potrosnje/', 'NOSBiH does not split production by source.', 'Consumption.'],
 };
 // Days from before our own collection began, from the operator's archive: [ms, { fuel: MW, load: MW }] each.
@@ -412,7 +442,7 @@ export async function stored({ since, until }, env, id) {
   if (!env?.GT) throw Object.assign(new Error('European data store not set up yet'), { status: 503 });
   const keys = [];
   for (let d = Math.floor(since / DAY) * DAY; d < Math.min(until, Date.now() + HOUR); d += DAY) keys.push(env.GT.get(`eu:${iso(d).slice(0, 10)}`, 'json'));
-  const rows = [], lrows = [], [resolution, name, url, note, use, licence] = STORED[id];
+  const rows = [], lrows = [], [resolution, name, url, note, use, licence, begun = '26 December 2026'] = STORED[id];
   const own = (await Promise.all(keys)).flatMap((day) => Object.entries(day?.[id] || {})).map(([k, o]) => [Number(k), o]), begin = Math.min(until, ...own.map(([ms]) => ms));
   const older = ARCHIVE[id] && begin - since > HOUR ? (await ARCHIVE[id](since, begin)).filter(([ms]) => ms < begin) : [];
   for (const [ms, { load, ...o }] of [...older, ...own]) {
@@ -422,6 +452,29 @@ export async function stored({ since, until }, env, id) {
   }
   return build(rows, {
     resolution, source: { name, url, licence: licence || NONE, credit: name },
-    note: ARCHIVE[id] ? note : `Collected by GridTrackr since 26 December 2026. ${note}`, load: { rows: lrows, resolution, note: use },
+    note: ARCHIVE[id] ? note : `Collected by GridTrackr since ${begun}. ${note}`, load: { rows: lrows, resolution, note: use },
+  });
+}
+
+/* ---------------- Uruguay: ADME, 10 min, about two hours behind ---------------- */
+// The page prepares a spreadsheet for the days asked for (Uruguay's calendar, UTC-3 all year; the last day is not included). Data starts in 2019.
+const ADME = ['hydro', 'hydro', 'hydro', 'hydro', 'wind', 'solar', 'thermal', 'biomass', null, null, null, 'load']; // four hydro plants; three imports
+export async function uy({ since, until }) {
+  const day = (ms) => iso(ms - 3 * HOUR).slice(0, 10).split('-').reverse().join('/');
+  const q = `fecha_ini=${day(since)}&fecha_fin=${day(Math.min(until, Date.now()) + DAY)}&send=MOSTRAR`;
+  const file = (await getRaw(`https://pronos.adme.com.uy/gpf.php?${q}`, 'text')).match(/\/cache\/\w+_diezminutal\.ods/)?.[0];
+  if (!file) throw new Error('ADME has no figures for these days');
+  const all = await inZip(await getRaw(`https://pronos.adme.com.uy${file}`), 'content.xml'), first = all.indexOf('<table:table '), rows = [], lrows = [];
+  const text = all.slice(first, all.indexOf('</table:table>', first)); // the first sheet is the summary
+  if (!/Palmar<.*?E[^<]*lica<.*?Solar<.*?rmica<.*?Biomasa<.*?Demanda</s.test(text.slice(0, 6000))) throw new Error('ADME changed the columns of its spreadsheet');
+  for (const [r] of text.matchAll(/<table:table-row.*?<\/table:table-row>/gs)) {
+    const t = r.match(/date-value="([^"]+)"/)?.[1], v = [...r.matchAll(/office:value="([^"]*)"/g)].map((m) => Number(m[1])), ms = Date.parse(`${t}-03:00`);
+    if (!t || v.length !== ADME.length || ms < since || ms >= until) continue;
+    v.forEach((x, i) => { if (ADME[i] === 'load') { if (x > 0) lrows.push([ms, x]); } else if (ADME[i]) rows.push([ms, ADME[i], Math.max(0, x)]); });
+  }
+  return build(rows, {
+    resolution: 'PT10M',
+    source: { name: 'ADME', url: 'https://pronos.adme.com.uy/gpf.php', licence: 'Open data (Uruguay, Decree 54/2017)', credit: 'Administracion del Mercado Electrico (ADME)' },
+    note: 'Approximate values from the control system. Hydro is the Uruguayan share of Salto Grande and the three plants on the Rio Negro.', load: { rows: lrows, resolution: 'PT10M', note: 'Demand.' },
   });
 }

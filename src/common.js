@@ -12,7 +12,7 @@ export const iso = (ms) => new Date(ms).toISOString().replace('.000Z', 'Z');
 // Local preview only: hosts that block browser requests are fetched through the dev server.
 const PROXY_HOSTS = ['api.energidataservice.dk', 'www.smartgriddashboard.com', 'data.fingrid.fi', 'nemweb.com.au', 'api.opendata.esett.com', 'dashboard.elering.ee',
   'api.raporty.pse.pl', 'www.ceps.cz', 'rtdwweb.mavir.hu', 'www.eles.si', 'www.eso.bg', 'driftsdata.statnett.no', 'api.elhub.no',
-  'www.transelectrica.ro', 'moldelectrica.md', 'www.litgrid.eu', 'www.nosbih.ba'];
+  'www.transelectrica.ro', 'moldelectrica.md', 'www.litgrid.eu', 'www.nosbih.ba', 'data.wa.aemo.com.au', 'pronos.adme.com.uy', 'opendata-corse.edf.fr', 'opendata-guadeloupe.edf.fr'];
 const viaProxy = (url) => (globalThis.GT_DEV_PROXY && PROXY_HOSTS.includes(new URL(url).host) ? `/__proxy?u=${encodeURIComponent(url)}` : url);
 export const getJson = async (url, init) => {
   const r = await fetch(viaProxy(url), { ...init, headers: { 'user-agent': 'GridTrackr/0.1 (+https://gridtrackr.com)', accept: 'application/json', ...(init?.headers || {}) } });
@@ -20,9 +20,11 @@ export const getJson = async (url, init) => {
   return r.json();
 };
 
-export const getRaw = async (url, kind) => {
-  const r = await fetch(viaProxy(url), { headers: { 'user-agent': 'GridTrackr/0.1 (+https://gridtrackr.com)' } });
+// range: only this part of a large file, such as 'bytes=0-9999'.
+export const getRaw = async (url, kind, range) => {
+  const r = await fetch(viaProxy(url), { headers: { 'user-agent': 'GridTrackr/0.1 (+https://gridtrackr.com)', ...(range && { range }) } });
   if (!r.ok) throw new Error(`${new URL(url).host} answered ${r.status}`);
+  if (range && r.status !== 206) { await r.body?.cancel(); throw new Error(`${new URL(url).host} sent the whole file instead of a part`); }
   return kind === 'text' ? r.text() : r.arrayBuffer();
 };
 
