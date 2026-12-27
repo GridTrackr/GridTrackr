@@ -11,7 +11,7 @@ import { getPower, getCountry, getDaily, collectAU, collectWA, collectTW, collec
 import { OFF } from '../public/js/off.js';
 
 const CACHE_SECONDS = 300;
-const EDITION = 4; // raise it when figures are corrected, so that no answer stored before that is served again
+const EDITION = 6; // raise it when figures are corrected, so that no answer stored before that is served again
 const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), {
   status,
   headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', ...extra },

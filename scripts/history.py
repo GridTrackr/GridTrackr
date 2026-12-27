@@ -598,18 +598,25 @@ def ee(a, b):
     return {'EE': {d: v for d, v in m.days(1, 'Europe/Tallinn').items() if 'rest' in v}}
 
 
+PSE = {'B01': 'biomass', 'B02': 'lignite', 'B03': 'gas', 'B04': 'gas', 'B05': 'coal', 'B06': 'oil', 'B10': 'pumped_storage', 'B11': 'hydro', 'B12': 'hydro', 'B14': 'nuclear', 'B15': 'other', 'B16': 'solar', 'B17': 'waste', 'B18': 'wind_offshore', 'B19': 'wind_onshore', 'B20': 'other', 'B25': 'storage'}
+
+
 def pl(a, b):
-    def one(x, y):
-        q = urllib.parse.quote(f"$filter=business_date ge '{x}' and business_date le '{y}'&$first=4000", safe='$=&')
-        return get(f'https://api.raporty.pse.pl/api/his-wlk-cal?{q}')['value']
+    def one(report, fields, x, y):
+        q = urllib.parse.quote(f"$select=business_date,dtime_utc,{fields}&$filter=business_date ge '{x}' and business_date le '{y}'&$first=60000", safe='$=&,')
+        return get(f'https://api.raporty.pse.pl/api/{report}?{q}')['value']
     m = Mean()
-    for rows in pool(one, list(months(a, b)), 3):
+    for rows in pool(lambda x, y: one('his-wlk-cal', 'demand', x, y), list(months(a, b)), 3):
         for r in rows:
-            d = dt.date.fromisoformat(r['business_date'])
-            m.add(d, 'load', r['demand'])
-            if None not in (r['jg'], r['jnwrb'], r['wi'], r['pv']):
-                for k, v in (('wind', r['wi']), ('solar', r['pv']), ('rest', max(0, r['jg'] + r['jnwrb'] - r['wi'] - r['pv']))):
-                    m.add(d, k, v)
+            m.add(dt.date.fromisoformat(r['business_date']), 'load', r['demand'])
+    for rows in pool(lambda x, y: one('his-gen-pal', 'alias_entsoe,value', x, y), list(months(a, b)), 3):
+        at = collections.defaultdict(collections.Counter)
+        for r in rows:
+            if r['value'] is not None:
+                at[r['business_date'], r['dtime_utc']][PSE.get(r['alias_entsoe'], 'other')] += float(str(r['value']).replace(',', '.'))
+        for (d, _), v in at.items():
+            for k, x in v.items():
+                m.add(dt.date.fromisoformat(d), k, x)
     return {'PL': m.days(4, 'Europe/Warsaw')}
 
 

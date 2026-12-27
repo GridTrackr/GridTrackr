@@ -111,21 +111,24 @@ export async function ee({ since, until }) {
 }
 
 /* ---------------- Poland: PSE, 15 min, since 14 June 2024 ---------------- */
+// PSE names the fuels by their ENTSO-E codes. B03 is gas made from coal, B15 other renewables, B20 other, B25 storage.
+const PSE = { B01: 'biomass', B02: 'lignite', B03: 'gas', B04: 'gas', B05: 'coal', B06: 'oil', B10: 'pumped_storage', B11: 'hydro', B12: 'hydro', B14: 'nuclear', B15: 'other', B16: 'solar', B17: 'waste', B18: 'wind_offshore', B19: 'wind_onshore', B20: 'other', B25: 'storage' };
 export async function pl({ since, until }) {
   const day = (ms) => localDay(ms, 'Europe/Warsaw').map(p2).join('-');
-  const q = `$filter=business_date ge '${day(since)}' and business_date le '${day(Math.min(until, Date.now()))}'&$first=1000`.replace(/ /g, '%20').replace(/'/g, '%27');
-  const d = (await getJson(`https://api.raporty.pse.pl/api/his-wlk-cal?${q}`)).value;
-  const rows = [], lrows = [];
-  for (const r of d) {
-    const ms = Date.parse(r.dtime_utc.replace(' ', 'T') + 'Z') - Q; // stamped with the end of the quarter hour
-    if (ms < since) continue;
-    if (r.demand !== null) lrows.push([ms, r.demand]);
-    if (r.jg === null || r.jnwrb === null || r.wi === null || r.pv === null) continue;
-    rows.push([ms, 'wind', r.wi], [ms, 'solar', r.pv], [ms, 'rest', Math.max(0, r.jg + r.jnwrb - r.wi - r.pv)]);
+  const q = (fields, most) => `$select=dtime_utc,${fields}&$filter=business_date ge '${day(since)}' and business_date le '${day(Math.min(until, Date.now()))}'&$first=${most}`.replace(/ /g, '%20').replace(/'/g, '%27');
+  const [gen, demand] = await Promise.all([getJson(`https://api.raporty.pse.pl/api/his-gen-pal?${q('alias_entsoe,value', 20000)}`), getJson(`https://api.raporty.pse.pl/api/his-wlk-cal?${q('demand', 1000)}`)]);
+  const at = (r) => Date.parse(r.dtime_utc.replace(' ', 'T') + 'Z') - Q, sums = new Map(), lrows = []; // stamped with the end of the quarter hour
+  for (const r of gen.value) {
+    const ms = at(r), f = PSE[r.alias_entsoe] || 'other', v = r.value === null ? NaN : Number(String(r.value).replace(',', '.'));
+    if (ms < since || ms >= until || Number.isNaN(v)) continue;
+    if (!sums.has(ms)) sums.set(ms, {});
+    sums.get(ms)[f] = (sums.get(ms)[f] || 0) + v;
   }
+  const rows = [...sums].flatMap(([ms, o]) => Object.entries(o).map(([f, v]) => [ms, f, v]));
+  for (const r of demand.value) if (r.demand !== null && at(r) >= since && at(r) < until) lrows.push([at(r), r.demand]);
   return build(rows, {
     resolution: 'PT15M', source: { name: 'PSE Raporty', url: 'https://raporty.pse.pl', licence: NONE, credit: 'PSE' },
-    note: 'PSE splits out wind and solar only; "All other sources" is everything else, mostly coal and gas.',
+    note: 'Gas includes gas made from coal. Other is what PSE calls other and other renewable.',
     load: { rows: lrows, resolution: 'PT15M', note: 'Demand in the Polish power system.' },
   });
 }

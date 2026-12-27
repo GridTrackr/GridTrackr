@@ -4,7 +4,7 @@ export const FUELS = {
   nuclear: 'Nuclear', lignite: 'Lignite', coal: 'Hard coal', gas: 'Gas', oil: 'Oil',
   thermal: 'Thermal', biomass: 'Biomass', hydro: 'Hydro', pumped_storage: 'Pumped storage',
   wind_onshore: 'Wind onshore', wind_offshore: 'Wind offshore', wind: 'Wind', solar: 'Solar',
-  geothermal: 'Geothermal', storage: 'Batteries', renewable: 'Renewables', other: 'Other', rest: 'All other sources', total: 'All sources together',
+  geothermal: 'Geothermal', storage: 'Batteries', waste: 'Waste', oil_shale: 'Oil shale', renewable: 'Renewables', other: 'Other', rest: 'All other sources', total: 'All sources together',
 };
 
 export const HOUR = 3600e3;

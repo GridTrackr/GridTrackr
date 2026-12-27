@@ -96,8 +96,7 @@
   "pse": {
    "name": "PSE",
    "url": "https://raporty.pse.pl",
-   "licence": "No licence stated",
-   "caveat": "Only wind and solar are split out."
+   "licence": "No licence stated"
   },
   "ceps": {
    "name": "ČEPS",
@@ -332,7 +331,7 @@
    "name": "Ireland",
    "data": [
     [
-     "Generation (wind, solar, all other)",
+     "Generation by fuel",
      "15 min",
      "eirgrid"
     ],
@@ -902,7 +901,7 @@
    "name": "Estonia",
    "data": [
     [
-     "Generation (renewable, other)",
+     "Generation by fuel",
      "15 min",
      "elering"
     ],
@@ -932,7 +931,7 @@
    "name": "Poland",
    "data": [
     [
-     "Generation (wind, solar, other)",
+     "Generation by fuel",
      "15 min",
      "pse"
     ],
@@ -1037,7 +1036,7 @@
    "name": "Bosnia and Herzegovina",
    "data": [
     [
-     "Generation (total)",
+     "Generation by fuel",
      "hourly",
      "nosbih"
     ],
