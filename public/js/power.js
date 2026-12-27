@@ -21,6 +21,19 @@ const keep = (key, ms, load) => {
 };
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 
+// The newest readings can come in before all their fuels have, which would make the total far too low: they are left out until they are complete.
+// Goes back an hour at most, so a fuel that a source has stopped sending does not hold up the rest.
+export function complete(d) {
+  const fuels = Object.entries(d.series).filter(([f]) => f !== 'total').map(([, v]) => v), n = d.t.length;
+  const count = (i) => fuels.filter((v) => v[i] != null).length;
+  let from = n - 1;
+  while (from > 0 && d.t[from - 1] >= d.t[n - 1] - HOUR) from--;
+  const most = Math.max(0, ...d.t.slice(Math.max(0, from)).map((_, k) => count(Math.max(0, from) + k)));
+  let z = n;
+  while (z - 1 > from && count(z - 1) > 0 && count(z - 1) < most) z--; // none at all is a total without fuels, which does count
+  return z === n ? d : { ...d, t: d.t.slice(0, z), series: Object.fromEntries(Object.entries(d.series).map(([f, v]) => [f, v.slice(0, z)])) };
+}
+
 // Minutes: straight from the grid operator, by way of our Worker. period is { from, to } in ms, or null for the last 48 hours.
 function minutes(id, total, period) {
   const recent = !period || period.to > Date.now() - DAY;
@@ -41,7 +54,8 @@ function minutes(id, total, period) {
       refreshing = r.headers.has('x-refreshing');
       if (refreshing) setTimeout(() => cache.delete(key), 8e3); // newer readings are on their way
     }
-    return { ...d, refreshing, t: d.t.map(Date.parse), load: d.load && { ...d.load, t: d.load.t.map(Date.parse) } };
+    d = { ...d, refreshing, t: d.t.map(Date.parse), load: d.load && { ...d.load, t: d.load.t.map(Date.parse) } };
+    return recent ? complete(d) : d;
   });
 }
 

@@ -1,7 +1,7 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
 import { makeMap, zoomFor } from '/js/map.js?v=21';
-import { power, dominant, colorOf, FUELS, OTHER, inside } from '/js/power.js?v=12';
+import { power, dominant, colorOf, FUELS, OTHER, inside } from '/js/power.js?v=13';
 import { makePeriod, bins, total, native, nameOf } from '/js/period.js?v=8';
 import { icon } from '/js/icons.js?v=3';
 
@@ -209,6 +209,8 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   const known = (i) => { const has = (j) => G0.cols.some((c, k) => fuels[k] !== 'total' && c[j] != null); let j = i; while (j > 0 && !has(j)) j--; return has(j) ? j : i; };
   const first = mine.kind === 'live' ? G0.cols.map((c) => c[known(n - 1)]) : sumG.cols;
   const order = fuels.map((f, k) => k).sort((a, b) => pos(first[b]) - pos(first[a])); // largest first; does not jump about while a finger moves over a chart
+  // The rows stay the same for the whole period, also where one has no figure, so that the charts below do not move under the pointer.
+  const whole = stacked(sumG.cols).at(-1), rows = order.filter((k) => (fuels[k] === 'total' ? first : sumG.cols)[k] != null && !(fuels[k] === 'other' && pos(sumG.cols[k]) < whole * 0.005));
   const using = document.activeElement?.id === 'step'; // keep the keyboard on the menu when the charts are drawn again
   box.innerHTML = `
     ${d.stale ? `<div class="stale">The source isn't answering right now. Showing the last data received, fetched ${fmtTime(Date.parse(d.fetched))}.</div>` : ''}
@@ -226,11 +228,11 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     const most = Math.max(...mix.map(pos)) || 1, all = stacked(mix).at(-1);
     const row = (f, v, tip, part) => { // part: a fuel inside the figure above it, worked out from its share
       const share = all ? (pos(v) / all) * 100 : 0;
-      return `<tr${part ? ' class="part"' : ''}${tip ? ` title="${esc(tip)}"` : ''}><td style="--c:${colorOf(f)}">${icon(f)}${esc(part && f === 'coal' ? 'Coal' : FUELS[f] || f)}</td><td class="len"><i style="width:${((pos(v) / most) * 100).toFixed(1)}%;background:${colorOf(f)}"></i></td><td>${part ? '~' : ''}${u.num(v)}</td><td class="q">${share > 0 && share < 0.5 ? '&lt;1' : Math.round(share)}%</td></tr>`;
+      return `<tr${part ? ' class="part"' : ''}${tip ? ` title="${esc(tip)}"` : ''}><td style="--c:${colorOf(f)}">${icon(f)}${esc(part && f === 'coal' ? 'Coal' : FUELS[f] || f)}</td><td class="len"><i style="width:${((pos(v) / most) * 100).toFixed(1)}%;background:${colorOf(f)}"></i></td><td>${part && v != null ? '~' : ''}${u.num(v)}</td><td class="q">${v == null ? '' : `${share > 0 && share < 0.5 ? '&lt;1' : Math.round(share)}%`}</td></tr>`;
     };
-    box.querySelector('.mix tbody').innerHTML = order.filter((k) => mix[k] != null && !(fuels[k] === 'other' && pos(mix[k]) < all * 0.005)).map((k) => {
+    box.querySelector('.mix tbody').innerHTML = rows.map((k) => {
       const v = mix[k];
-      return `${row(fuels[k], v, fuels[k] === 'other' ? OTHER[selected] : '')}${pos(v) && made[k] ? made[k].shares.map(([f, part]) => row(f, v * part, `Estimated from ${made[k].source}, ${made[k].when}`, true)).join('') : ''}`;
+      return `${row(fuels[k], v, fuels[k] === 'other' ? OTHER[selected] : '')}${pos(sumG.cols[k]) && made[k] ? made[k].shares.map(([f, part]) => row(f, v == null ? null : v * part, `Estimated from ${made[k].source}, ${made[k].when}`, true)).join('') : ''}`;
     }).join('');
   };
   // The box beside the finger or mouse: the fuel pointed at with its amount, the total above the colours, and the load on the second chart.
@@ -263,6 +265,8 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   const line = (px) => curs.forEach((c) => { c.setAttribute('x1', px); c.setAttribute('x2', px); });
   const rest = () => { line(-10); hide(); if (mine.kind === 'live') at(n - 1, LV.length - 1); else put(sumG.cols, sumL?.cols[0], name(sumG, d.t, d.resolution), sumL && name(sumL, d.load.t, d.load.resolution), true); };
   rest();
+  const head = box.querySelector('#now').parentNode;
+  head.style.minHeight = `${head.offsetHeight}px`; // a shorter date must not pull the charts up either
   if (using) menu.focus({ preventScroll: true }); // only once the table is filled, or the page would be too short for a moment and jump
   charts.forEach((ch, c) => { // pointing at either chart reads both at the same moment
     const read = (e) => {
