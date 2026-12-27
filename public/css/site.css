@@ -122,6 +122,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .now b small { font-size: 14px; font-weight: 400; letter-spacing: 0; color: var(--muted); margin-left: 4px; }
 .when { font-size: 12px; color: var(--dim); margin-top: 2px; }
 .live h2 { font-size: 14px; font-weight: 500; margin: 0 0 8px; }
+.live .tools { margin-bottom: 8px; }
+.live .tools h2 { margin: 0; }
 .wait { height: 200px; display: grid; place-items: center; text-align: center; padding: 0 24px; color: var(--dim); border: 1px solid var(--line); border-radius: 6px; font-size: 13px; }
 .chart { width: 100%; display: block; touch-action: pan-y; cursor: crosshair; }
 .chart .gl { stroke: var(--line); }

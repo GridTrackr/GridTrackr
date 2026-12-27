@@ -119,7 +119,7 @@ export function makePeriod(dock, change) {
     mark(i); go(i, 'instant'); tell();
   });
   show();
-  // The time step has its own menu above the charts. It is kept for each kind of period.
+  // The time step has its own menu beside the charts. It is kept for each kind of period.
   // own: the step of the data on the page, in minutes. Only that step and whole multiples of it are offered.
   const offered = (own) => {
     const on = STEPS[kind].filter((k) => typeof k !== 'number' || (k >= own && k % own === 0));

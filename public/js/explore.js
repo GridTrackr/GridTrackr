@@ -15,8 +15,6 @@ const home = () => ({ center: [10, 50], zoom: zoomFor(small() ? 62 : 100, stage.
 const mark = () => { view?.mark(selected && { country: selected, ...(split && zone !== selected && { zone }) }); view?.split(split ? selected : null); };
 const frame = (ms) => view?.frame(selected, small() ? 32 : { top: 70, bottom: 130, right: 70, left: 490 }, ms); // clear of the panel
 
-// The shortest time step of what is open, in minutes, until its data has arrived and says so itself.
-const finest = () => Math.min(...(cov.zones[zone] ? [zone] : zonesOf(selected)).flatMap((k) => cov.zones[k].data.filter((r) => r[1]).map((r) => (r[1] === 'hourly' ? 60 : parseInt(r[1], 10)))));
 
 /* ---------- panel ---------- */
 function openZone(k) { detail(selected, k); history.replaceState(null, '', `#${k}`); }
@@ -33,14 +31,13 @@ function detail(id, z) {
     ? `<select class="zsel" id="zsel" aria-label="Zone"><option value="${id}">All zones</option>${[...zs].sort((a, b) => cov.zones[a].name.localeCompare(cov.zones[b].name)).map((k) => `<option value="${k}"${k === zone ? ' selected' : ''}>${esc(cov.zones[k].name)}${cov.zones[k].op ? ` (${esc(cov.zones[k].op)})` : ''}</option>`).join('')}</select>`
     : `<div class="seg" role="group" aria-label="Zone"><button data-zone="${id}" aria-pressed="${total}">All</button>${zs.map((k) => `<button data-zone="${k}" aria-pressed="${k === zone}" title="${esc(cov.zones[k].name)}">${esc(label(k))}</button>`).join('')}</div>`;
   panel.innerHTML = `
-    <div class="tools"><h1>${esc(byZone ? label(z) : countries[id].name)}</h1><select id="step" aria-label="Time step">${now.menu(finest())}</select></div>
+    <h1>${esc(byZone ? label(z) : countries[id].name)}</h1>
     ${toggle}${tabs}
     <div class="live" id="live"><div class="wait">Loading</div></div>
     <p class="fine">Source<span id="many">${srcs.length > 1 ? 's' : ''}</span>: ${srcs.map((x) => {
     const licence = x.credit || x.licence === 'No licence stated' ? '' : x.terms ? ` (<a href="${esc(x.terms)}" target="_blank" rel="noopener license">${esc(x.licence)}</a>)` : ` (${esc(x.licence)})`;
     return `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>${licence}`;
   }).join(', ')}<span id="est"></span>.${srcs.filter((x) => x.credit).map((x) => ` ${esc(x.credit)}.`).join('')}</p>`;
-  document.getElementById('step').addEventListener('change', (e) => now.pick(e.target.value));
   panel.querySelectorAll('[data-zone]').forEach((b) => b.addEventListener('click', () => openZone(b.dataset.zone)));
   document.getElementById('zsel')?.addEventListener('change', (e) => openZone(e.target.value));
   document.getElementById('split')?.addEventListener('click', () => { split = !split; openZone(id); document.getElementById('split').focus({ preventScroll: true }); });
@@ -62,7 +59,7 @@ function select(id, z) {
 
 /* ---------- period and colours ---------- */
 const multi = (id) => zonesOf(id).length > 1;
-const now = makePeriod(document.getElementById('dock'), (s) => { span = s; const m = document.getElementById('step'); if (m) m.innerHTML = now.menu(finest()); colour(); draw(); });
+const now = makePeriod(document.getElementById('dock'), (s) => { span = s; colour(); draw(); });
 let span = now();
 const NEUTRAL = '#cfd5d8';
 let round = 0;
@@ -137,7 +134,6 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   box.dataset.shows = `${id} ${mine.kind}`;
   const own = [d.resolution, d.load?.resolution].map(native).reduce((a, b) => (b < a ? b : a)); // the menu offers what this data has
   mine = { ...asked, step: now.step(own) };
-  document.getElementById('step').innerHTML = now.menu(own);
   const fuels = Object.keys(d.series), G0 = trim(bins(d.t, fuels.map((f) => d.series[f]), d.resolution, mine.step));
   const n = G0.t.length;
   if (!n) { box.innerHTML = '<div class="wait">No data for this period.</div>'; return; }
@@ -209,11 +205,12 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   const known = (i) => { const has = (j) => G0.cols.some((c, k) => fuels[k] !== 'total' && c[j] != null); let j = i; while (j > 0 && !has(j)) j--; return has(j) ? j : i; };
   const first = mine.kind === 'live' ? G0.cols.map((c) => c[known(n - 1)]) : sumG.cols;
   const order = fuels.map((f, k) => k).sort((a, b) => pos(first[b]) - pos(first[a])); // largest first; does not jump about while a finger moves over a chart
+  const using = document.activeElement?.id === 'step'; // keep the keyboard on the menu when the charts are drawn again
   box.innerHTML = `
     ${d.stale ? `<div class="stale">The source isn't answering right now. Showing the last data received, fetched ${fmtTime(Date.parse(d.fetched))}.</div>` : ''}
     <section><div class="now" id="now"></div><div class="when" id="when"></div></section>
     <table class="grid mix"><thead><tr><th colspan="2">Generation by fuel<span id="wf"></span></th><th id="unit"></th><th>Share</th></tr></thead><tbody></tbody></table>
-    <section><h2>Generation</h2>${chart(HG, G.g, 'Generation by fuel, stacked')}</section>
+    <section><div class="tools"><h2>Generation</h2><select id="step" aria-label="Time step">${now.menu(own)}</select></div>${chart(HG, G.g, 'Generation by fuel, stacked')}</section>
     ${L ? `<section><h2>Load</h2>${chart(HL, L.g, 'Load')}</section>` : ''}`;
   const put = (vals, load, whenG, whenL, energy, mix = vals, whenF = '') => {
     const tot = stacked(vals).at(-1), u = energy ? scale(Math.max(tot, load || 0), true) : power1, same = !L || whenG === whenL;
@@ -247,10 +244,13 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   const at = (i, j) => { const f = known(i), col = (x) => G0.cols.map((c) => c[x]); put(col(i), LV[j], when(G0, i, d.resolution), L && when(L0, j, d.load.resolution), long, col(f), f === i ? '' : when(G0, f, d.resolution)); };
   if (sumL) { const got = total(keep.map((i) => d.load.t[i]), [], d.load.resolution); sumL.hours = got.hours; sumL.n = got.n; }
   const name = (s, t, res) => `Total ${mine.name ? `for ${mine.name}` : `since ${new Date(t[0]).getFullYear()}`}${cover(s, mine.from ?? t[0], mine.to ?? t.at(-1) + (native(res) === 'd' ? 24 : 0) * 3600e3, res)}`;
+  const menu = box.querySelector('#step');
+  menu.addEventListener('change', () => now.pick(menu.value));
   const charts = [...box.querySelectorAll('.chart')], curs = charts.map((c) => c.querySelector('.cursor'));
   const line = (px) => curs.forEach((c) => { c.setAttribute('x1', px); c.setAttribute('x2', px); });
   const rest = () => { line(-10); hide(); if (mine.kind === 'live') at(n - 1, LV.length - 1); else put(sumG.cols, sumL?.cols[0], name(sumG, d.t, d.resolution), sumL && name(sumL, d.load.t, d.load.resolution), true); };
   rest();
+  if (using) menu.focus({ preventScroll: true }); // only once the table is filled, or the page would be too short for a moment and jump
   charts.forEach((ch, c) => { // pointing at either chart reads both at the same moment
     const read = (e) => {
       const px = new DOMPoint(e.clientX, e.clientY).matrixTransform(ch.getScreenCTM().inverse()).x;
