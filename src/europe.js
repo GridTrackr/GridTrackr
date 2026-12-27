@@ -1,6 +1,7 @@
 // European grid operators read since December 2026. Each reader has the same shape as those in sources.js.
 // Where an operator states no licence, `licence` says so; public/js/off.js takes a country off again.
 import { HOUR, iso, getJson, getRaw, fetchOk, build, localMs, localDay } from './common.js';
+import { ec, ni, pa } from './america.js';
 
 const DAY = 24 * HOUR, Q = 15 * 60e3;
 const NONE = 'No licence stated by the source';
@@ -340,6 +341,19 @@ async function gse(times) { // moments in ms, on a quarter of an hour
   return got.filter((r) => r?.[1].load && r[1].hydro !== undefined);
 }
 const COLLECT = {
+  EC: ec, NI: ni, PA: pa,
+  async AX() { // Kraftnät Åland's chart: the last 24 hours, a value each quarter, on Finnish time. The other lines are cables to Sweden and Finland.
+    const s = await getRaw('https://grafik.kraftnat.ax/grafer/tot_inm_24h_15.php', 'text'), out = {}, F = { vind: 'wind', fossil: 'thermal', 'förbrukning': 'load' };
+    const list = (x) => x.match(/data:\s*\[([^\]]*)\]/)[1].split(',').map((v) => v.replace(/["\s]/g, '')), times = list(s.slice(s.indexOf('xAxis')));
+    const clock = (ms) => localDay(ms, 'Europe/Helsinki', true).slice(3).map(p2).join(':');
+    let last = Math.floor(Date.now() / Q) * Q;
+    for (let k = 0; clock(last) !== times.at(-1); k++, last -= Q) if (k > 8) throw new Error('kraftnat.ax is more than two hours behind');
+    for (const part of s.split(/name:\s*(?=')/).slice(1)) {
+      const f = F[part.match(/^'([^']*)'/)[1]];
+      if (f) list(part).forEach((v, i) => { if (v !== '' && v !== 'null') (out[last - (times.length - 1 - i) * Q] ||= {})[f] = Math.max(0, Number(v)); });
+    }
+    return out;
+  },
   async GE() { // the last three quarters
     const q = Math.floor(Date.now() / 900e3) * 900e3, got = await gse([q, q - 900e3, q - 1800e3]);
     if (!got.length) throw new Error('admin.gse.com.ge has no new file');
@@ -423,6 +437,10 @@ export async function collectEU(env, off = []) {
   }
 }
 const STORED = {
+  AX: ['PT15M', 'Kraftnät Åland', 'https://www.kraftnat.ax/', 'Cables to Sweden and Finland are not generation.', 'Consumption.', undefined, '27 December 2026'],
+  EC: ['PT30M', 'CENACE', 'https://www.cenace.gob.ec/info-operativa/InformacionOperativa.htm', 'Other is wind, solar, biomass and biogas.', 'National demand.', undefined, '27 December 2026'],
+  NI: ['PT1H', 'CNDC (Nicaragua)', 'https://www.cndc.gob.ni/', 'Exchange with neighbours is not generation.', 'Demand.', undefined, '27 December 2026'],
+  PA: ['PT10M', 'CND (Panama)', 'https://sitr.cnd.com.pa/m/pub/gen.html', 'Gas, coal and biomass are the sum of the units that burn them; the other thermal units are shown as oil.', 'Demand.', undefined, '27 December 2026'],
   GE: ['PT15M', 'Georgian State Electrosystem', 'https://gse.com.ge/en/for-customer-60/data-from-the-power-system-61/power-balance-64', 'Average of three minutes, every quarter of an hour. Thermal plants, which burn gas, are shown as gas.', 'Consumption.'],
   RO: ['PT10M', 'Transelectrica', 'https://www.transelectrica.ro/en/web/tel/home', 'Coal is mostly lignite.', 'Consumption.'],
   MD: ['PT10M', 'Moldelectrica', 'https://moldelectrica.md/en/activity/system_state', 'Thermal is all heat and power plants together.', 'Consumption.'],
@@ -487,6 +505,18 @@ export async function stored({ since, until }, env, id) {
   return build(rows, {
     resolution, source: { name, url, licence: licence || NONE, credit: name },
     note: ARCHIVE[id] ? note : `Collected by GridTrackr since ${begun}. ${note}`, load: { rows: lrows, resolution, note: use },
+  });
+}
+
+/* ---------------- Latvia: AST, hourly, since 2015 ---------------- */
+const AST = { Hidro: 'hydro', Siltums: 'thermal', 'Vējš': 'wind', 'Mazās stacijas': 'other' };
+export async function lv({ since, until }) {
+  const days = daysOf(since, until, 'Europe/Riga').map(([y, m, d]) => `${y}-${p2(m)}-${p2(d)}`), a = days[0], b = days.at(-1), base = 'https://www.ast.lv/en/ajax/charts';
+  const [gen, use] = await Promise.all([getJson(`${base}/generations-daily?generationsDate=${a}&generationsDateTo=${b}`), getJson(`${base}/consumptions-daily?consumptionsDate=${a}&consumptionsDateTo=${b}`)]);
+  const points = (s) => (s?.data || []).filter((p) => p.y !== null && p.x >= since && p.x < until && p.x < Date.now());
+  return build(gen.filter((s) => AST[s.id]).flatMap((s) => points(s).map((p) => [p.x, AST[s.id], Math.max(0, p.y)])), {
+    resolution: 'PT1H', source: { name: 'AST', url: 'https://www.ast.lv/en', licence: NONE, credit: 'Augstsprieguma tīkls (AST)' },
+    note: 'Other is small plants, solar included.', load: { rows: points(use.find((s) => s.id === 'Patēriņš')).map((p) => [p.x, p.y]), resolution: 'PT1H', note: 'Consumption.' },
   });
 }
 

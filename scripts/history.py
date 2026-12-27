@@ -19,6 +19,7 @@ import pathlib
 import re
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -997,6 +998,104 @@ def georgia(a, b):
     return {'GE': m.days(1, 'Asia/Tbilisi')}
 
 
+def plain(s):
+    """Upper case, without accents."""
+    return ''.join(c for c in unicodedata.normalize('NFD', s) if not unicodedata.combining(c)).upper()
+
+
+def months_of(a, b):
+    """[first day, last day] of every month from a to b."""
+    out = []
+    while a <= b:
+        end = min(b, (a.replace(day=1) + dt.timedelta(days=32)).replace(day=1) - DAY)
+        out.append((a, end))
+        a = end + DAY
+    return out
+
+
+def latvia(a, b):
+    """AST's charts, hourly, a month at a time."""
+    F, m, z = {'Hidro': 'hydro', 'Siltums': 'thermal', 'Vējš': 'wind', 'Mazās stacijas': 'other', 'Patēriņš': 'load'}, Mean(), zoneinfo.ZoneInfo('Europe/Riga')
+    ask = lambda k, x, y: get(f'https://www.ast.lv/en/ajax/charts/{k}s-daily', **{f'{k}sDate': str(x), f'{k}sDateTo': str(y)})
+    for s in (s for part in pool(lambda x, y: ask('generation', x, y) + ask('consumption', x, y), months_of(a, b), 2) for s in part):
+        for p in s['data'] if s['id'] in F else ():
+            if p['y'] is not None:
+                m.add(dt.datetime.fromtimestamp(p['x'] / 1000, z).date(), F[s['id']], max(0, p['y']))
+    return {'LV': m.days(1, 'Europe/Riga')}
+
+
+def costa_rica(a, b):
+    """ICE: every plant hourly, a day at a time; load every quarter of an hour, a month at a time."""
+    base, tz = 'https://apps.grupoice.com/CenceWeb/data/sen/json', 'America/Costa_Rica'
+    F = {'HIDROELECTRICA': 'hydro', 'GEOTERMICA': 'geothermal', 'EOLICA': 'wind', 'SOLAR': 'solar', 'TERMICA': 'thermal', 'BAGAZO': 'biomass', 'BIOGAS': 'biomass', 'INTERCAMBIO': None}
+
+    def read(d):
+        s, at = collections.defaultdict(float), set()
+        for r in get(f'{base}/EnergiaHorariaFuentePlanta', anno=d.year, mes=d.month, dia=d.day).get('data') or []:
+            f = F.get(plain(r['fuente']), 'other')
+            if f and r['fecha'][:10] == str(d):
+                s[f] += max(0, r['dato'] or 0)
+                at.add(r['fecha'][11:13])
+        return d, {f: v / len(at) for f, v in s.items()} if len(at) >= 22 else {}
+    out, m = {d: v for d, v in pool(read, each_day(a, b), 3) if v}, Mean()
+    for j in pool(lambda x, y: get(f'{base}/DemandaMW', intervalo=15, inicio=f'{x:%Y%m%d}', fin=f'{y:%Y%m%d}'), months_of(a, b), 2):
+        for r in j.get('data') or []:
+            if r['MW'] and r['MW'] > 0:
+                m.add(dt.date.fromisoformat(r['fechaHora'][:10]), 'load', r['MW'])
+    for d, v in m.days(4, tz).items():
+        if d in out:
+            out[d]['load'] = v['load']
+    return {'CR': out}
+
+
+def bolivia(a, b):
+    """CNDC: 96 quarters a day by fuel and by department; -1 is missing."""
+    F = {'TERMO': 'thermal', 'HIDRO': 'hydro', 'SOLAR': 'solar', 'EOL': 'wind', 'BAGAZO': 'biomass'}
+
+    def read(d):
+        ask = lambda k: get(f'https://www.cndc.bo/wp-json/cndc/v1/rt/{k}', fecha=str(d)) or []
+        mean = lambda v: (lambda x: sum(x) / len(x) if len(x) >= 87 else None)([max(0, i) for i in v or [] if i is not None and i != -1])
+        o = {F[s['codigo']]: mean(s['valores']) for s in ask('generacion') if s['codigo'] in F}
+        use = [mean(s['valores']) for s in ask('demanda') if not re.match('prev|tot', s['codigo'], re.I)]
+        return d, {k: v for k, v in {**o, 'load': sum(use) if use and None not in use else None}.items() if v is not None}
+    return {'BO': {d: v for d, v in pool(read, each_day(a, b), 3) if 'hydro' in v and 'thermal' in v}}
+
+
+def guatemala(a, b):
+    """AMM: a reading on each of the 24 hours of a day."""
+    F = {'AGUA': 'hydro', 'BIOGAS': 'biomass', 'BIOMASA': 'biomass', 'BIOMASA/CARBON': 'other', 'BUNKER': 'oil', 'DIESEL': 'oil', 'CARBON': 'coal', 'CARBON/PETCOKE': 'coal', 'GAS NATURAL': 'gas',
+         'IRRADIACION': 'solar', 'SYNGAN': 'other', 'VAPOR': 'geothermal', 'VIENTO': 'wind', 'DEM SNI': 'load'}
+
+    def read(d):
+        s, at = collections.defaultdict(float), set()
+        for r in get(f'https://wl12.amm.org.gt/GraficaPW/graficaCombustible?dt={d:%d/%m/%Y}') or []:
+            f = F.get(plain(r['tipo'] or ''))
+            if f:
+                s[f] += max(0, r['potencia'] or 0)
+                if f == 'load' and r['potencia']:
+                    at.add(r['hora'])
+        return d, {f: v / len(at) for f, v in s.items()} if len(at) >= 22 else {}
+    return {'GT': {d: v for d, v in pool(read, each_day(a, b), 2) if v}}
+
+
+def barbados(a, b):
+    """The energy ministry's dashboard: a table of 24 hours for each day, sent the day after, or stamped with the day itself for older ones."""
+    base = 'https://dataservices.acelerex.com/api'
+    key = json.loads(text(f'{base}/authentication', b'{"dashboardId":"barbados","strategy":"jwt-public"}', {'Content-Type': 'application/json'}))['accessToken']
+    F = {'monitored solar production': 'solar', 'monitored wind production': 'wind', 'storage discharging': 'storage', 'fossil production': 'thermal', 'net demand': 'load'}
+
+    def read(d):
+        q = urllib.parse.urlencode({'name': 'operational-data', '$sort[created_at]': -1, '$limit': 3, 'created_at[$lt]': f'{d + 2 * DAY}T00:00:00Z'})
+        for x in json.loads(text(f'{base}/barbados/uploads?{q}', headers={'Authorization': f'Bearer {key}'}))['data']:
+            head, *body = x['data']['data']
+            body = [r for r in body if r[0].startswith(str(d))]
+            if len(body) >= 22:
+                cols = {F.get(h.lower().removeprefix('24 hr ').strip()): i for i, h in enumerate(head)}
+                return d, {f: sum(max(0, float(r[i] or 0)) for r in body) / len(body) for f, i in cols.items() if f}
+        return d, {}
+    return {'BB': {d: v for d, v in pool(read, each_day(a, b), 3) if v}}
+
+
 def edf(zone, name, tz, per_hour):
     """The French places outside the mainland's grid: EDF's hourly file for 2019 to 2024, then the live figures we keep ourselves."""
     live = dt.date(2026, 12, 28)
@@ -1054,6 +1153,10 @@ SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), 
            'US-REGIONS': (us_regions, dt.date(2019, 1, 1)), 'BR': (br, dt.date(2018, 1, 1)), 'AU': (au, dt.date(2018, 1, 1)),
            'TW': (own('zone=TW', 'TW', 'Asia/Taipei', 6, 8, 0), dt.date(2026, 12, 27)),  # Taiwan only from the day we began to store it
            'AU-WA': (wa, dt.date(2020, 11, 4)), 'UY': (uy, dt.date(2019, 1, 1)), 'CY': (cy, dt.date(2018, 1, 1)), 'PE': (pe, dt.date(2018, 1, 1)),
+           'LV': (latvia, dt.date(2018, 1, 1)), 'CR': (costa_rica, dt.date(2018, 1, 1)), 'BO': (bolivia, dt.date(2024, 3, 1)), 'GT': (guatemala, dt.date(2025, 7, 1)), 'BB': (barbados, dt.date(2023, 3, 10)),
+           # only today is shown, so from the day we began to store them
+           'AX': (own('zone=AX', 'AX', 'Europe/Helsinki', 4, 8, 0), dt.date(2026, 12, 28)), 'EC': (own('zone=EC', 'EC', 'America/Guayaquil', 2, 8, 0), dt.date(2026, 12, 28)),
+           'PA': (own('zone=PA', 'PA', 'America/Panama', 6, 8, 0), dt.date(2026, 12, 28)), 'NI': (own('zone=NI', 'NI', 'America/Managua', 1, 8, 0), dt.date(2026, 12, 28)),
            'IN': (india, dt.date(2025, 9, 11)), 'GE': (georgia, dt.date(2026, 11, 28)),
            'RE': (edf('RE', '974', 'Indian/Reunion', 12), dt.date(2019, 1, 1)), 'GP': (edf('GP', 'guadeloupe', 'America/Guadeloupe', 12), dt.date(2019, 1, 1)),
            'GF': (edf('GF', 'guyane', 'America/Cayenne', 12), dt.date(2019, 1, 1)), 'MQ': (edf('MQ', 'martinique', 'America/Martinique', 12), dt.date(2019, 1, 1)),
@@ -1066,7 +1169,7 @@ SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), 
            'RO': (ro, dt.date(2018, 1, 1)), 'MD': (own('zone=MD', 'MD', 'Europe/Chisinau', 6, 8, 0), dt.date(2026, 12, 27)), 'HR': (own('zone=HR', 'HR', 'Europe/Zagreb', 6, 8, 0), dt.date(2026, 12, 28)),
            'BA': (ba, dt.date(2020, 1, 1))}
 FILES = {'DE': 'DE', 'LU': 'LU', 'FI': 'FI', 'US': 'US', 'US-REGIONS': 'US-TEX', 'BR': 'BR', 'AU': 'AU-NSW1', 'TW': 'TW', 'FR': 'FR', 'BE': 'BE', 'GB': 'GB-GBN', 'DK': 'DK1', 'IE': 'IE', 'NO': 'NO1', 'SE': 'SE1',
-         **{c: c for c in ('EE', 'PL', 'CZ', 'HU', 'SI', 'BG', 'LT', 'RO', 'MD', 'BA', 'IT', 'AU-WA', 'UY', 'CY', 'PE', 'IN', 'GE', 'HR', 'RE', 'GP', 'GF', 'MQ', 'COR')}}
+         **{c: c for c in ('EE', 'PL', 'CZ', 'HU', 'SI', 'BG', 'LT', 'RO', 'MD', 'BA', 'IT', 'AU-WA', 'UY', 'CY', 'PE', 'IN', 'GE', 'LV', 'CR', 'BO', 'GT', 'BB', 'AX', 'EC', 'PA', 'NI', 'HR', 'RE', 'GP', 'GF', 'MQ', 'COR')}}
 
 # Read in full every day: our own store of Italy still fills with older months. Saved once two years are in.
 WHOLE = {'IT'}

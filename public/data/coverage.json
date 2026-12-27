@@ -221,6 +221,58 @@
    "url": "https://gse.com.ge/en/for-customer-60/data-from-the-power-system-61/power-balance-64",
    "licence": "No licence stated",
    "caveat": "Since the end of November 2026."
+  },
+  "ast": {
+   "name": "AST",
+   "url": "https://www.ast.lv/en",
+   "licence": "No licence stated"
+  },
+  "kraftnat": {
+   "name": "Kraftnät Åland",
+   "url": "https://www.kraftnat.ax/",
+   "licence": "No licence stated",
+   "caveat": "Since 27 December 2026."
+  },
+  "ice": {
+   "name": "ICE (DOCSE)",
+   "url": "https://apps.grupoice.com/CenceWeb/CenceMain.jsf",
+   "licence": "No licence stated"
+  },
+  "cndcbo": {
+   "name": "CNDC (Bolivia)",
+   "url": "https://www.cndc.bo/",
+   "licence": "No licence stated",
+   "caveat": "Since March 2024."
+  },
+  "amm": {
+   "name": "AMM",
+   "url": "https://www.amm.org.gt/",
+   "licence": "No licence stated",
+   "caveat": "Since July 2025."
+  },
+  "bbenergy": {
+   "name": "Ministry of Energy, Barbados",
+   "url": "https://energy.gov.bb/dashboard/",
+   "licence": "No licence stated",
+   "caveat": "Yesterday arrives each morning."
+  },
+  "cenace": {
+   "name": "CENACE",
+   "url": "https://www.cenace.gob.ec/info-operativa/InformacionOperativa.htm",
+   "licence": "No licence stated",
+   "caveat": "Since 27 December 2026."
+  },
+  "cndpa": {
+   "name": "CND (Panama)",
+   "url": "https://sitr.cnd.com.pa/m/pub/gen.html",
+   "licence": "No licence stated",
+   "caveat": "Since 27 December 2026."
+  },
+  "cndcni": {
+   "name": "CNDC (Nicaragua)",
+   "url": "https://www.cndc.gob.ni/",
+   "licence": "No licence stated",
+   "caveat": "Since 27 December 2026."
   }
  },
  "zones": {
@@ -1293,6 +1345,141 @@
      "gse"
     ]
    ]
+  },
+  "LV": {
+   "name": "Latvia",
+   "data": [
+    [
+     "Generation by fuel",
+     "hourly",
+     "ast"
+    ],
+    [
+     "Load",
+     "hourly",
+     "ast"
+    ]
+   ]
+  },
+  "AX": {
+   "name": "Åland",
+   "data": [
+    [
+     "Generation by fuel",
+     "15 min",
+     "kraftnat"
+    ],
+    [
+     "Load",
+     "15 min",
+     "kraftnat"
+    ]
+   ]
+  },
+  "CR": {
+   "name": "Costa Rica",
+   "data": [
+    [
+     "Generation by fuel",
+     "hourly",
+     "ice"
+    ],
+    [
+     "Load",
+     "15 min",
+     "ice"
+    ]
+   ]
+  },
+  "BO": {
+   "name": "Bolivia",
+   "data": [
+    [
+     "Generation by fuel",
+     "15 min",
+     "cndcbo"
+    ],
+    [
+     "Load",
+     "15 min",
+     "cndcbo"
+    ]
+   ]
+  },
+  "GT": {
+   "name": "Guatemala",
+   "data": [
+    [
+     "Generation by fuel",
+     "hourly",
+     "amm"
+    ],
+    [
+     "Load",
+     "hourly",
+     "amm"
+    ]
+   ]
+  },
+  "BB": {
+   "name": "Barbados",
+   "data": [
+    [
+     "Generation by fuel",
+     "hourly",
+     "bbenergy"
+    ],
+    [
+     "Load",
+     "hourly",
+     "bbenergy"
+    ]
+   ]
+  },
+  "EC": {
+   "name": "Ecuador",
+   "data": [
+    [
+     "Generation by fuel",
+     "30 min",
+     "cenace"
+    ],
+    [
+     "Load",
+     "30 min",
+     "cenace"
+    ]
+   ]
+  },
+  "PA": {
+   "name": "Panama",
+   "data": [
+    [
+     "Generation by fuel",
+     "10 min",
+     "cndpa"
+    ],
+    [
+     "Load",
+     "10 min",
+     "cndpa"
+    ]
+   ]
+  },
+  "NI": {
+   "name": "Nicaragua",
+   "data": [
+    [
+     "Generation by fuel",
+     "hourly",
+     "cndcni"
+    ],
+    [
+     "Load",
+     "hourly",
+     "cndcni"
+    ]
+   ]
   }
  },
  "countries": {
@@ -1563,6 +1750,60 @@
    "name": "Georgia",
    "zones": [
     "GE"
+   ]
+  },
+  "LV": {
+   "name": "Latvia",
+   "zones": [
+    "LV"
+   ]
+  },
+  "AX": {
+   "name": "Åland",
+   "zones": [
+    "AX"
+   ]
+  },
+  "CR": {
+   "name": "Costa Rica",
+   "zones": [
+    "CR"
+   ]
+  },
+  "BO": {
+   "name": "Bolivia",
+   "zones": [
+    "BO"
+   ]
+  },
+  "GT": {
+   "name": "Guatemala",
+   "zones": [
+    "GT"
+   ]
+  },
+  "BB": {
+   "name": "Barbados",
+   "zones": [
+    "BB"
+   ]
+  },
+  "EC": {
+   "name": "Ecuador",
+   "zones": [
+    "EC"
+   ]
+  },
+  "PA": {
+   "name": "Panama",
+   "zones": [
+    "PA"
+   ]
+  },
+  "NI": {
+   "name": "Nicaragua",
+   "zones": [
+    "NI"
    ]
   }
  }

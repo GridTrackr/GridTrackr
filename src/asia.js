@@ -4,7 +4,7 @@ import { HOUR, iso, getJson, build } from './common.js';
 
 const DAY = 24 * HOUR, NONE = 'No licence stated by the source';
 // The calendar days, on a clock that is `ahead` of UTC, which the period touches.
-const daysOf = ({ since, until }, ahead) => {
+export const daysOf = ({ since, until }, ahead) => {
   const out = [];
   for (let d = Math.floor((since + ahead) / DAY) * DAY; d < Math.min(until, Date.now()) + ahead; d += DAY) out.push(iso(d).slice(0, 10));
   return out;

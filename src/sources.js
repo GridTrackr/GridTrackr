@@ -7,8 +7,9 @@
 
 import { REGIONS as AU_REGIONS, collect as auCollect, regionRows as auRows } from './aemo.js';
 import { FUELS, HOUR, iso, getJson, getRaw, build, localMs } from './common.js';
-import { nordic, statnett, SETTLED, ee, pl, cz, hu, si, bg, it, uy, cy, pe, stored } from './europe.js';
+import { nordic, statnett, SETTLED, ee, lv, pl, cz, hu, si, bg, it, uy, cy, pe, stored } from './europe.js';
 import { india } from './asia.js';
+import { cr, bo, gt, bb } from './america.js';
 import { collect as waCollect } from './wa.js';
 import { OFF } from '../public/js/off.js';
 export { collectEU, collectIT } from './europe.js';
@@ -561,6 +562,15 @@ const ALL = {
   BD: { country: 'BD', name: 'Bangladesh', fn: bd },
   GE: { country: 'GE', name: 'Georgia', fn: stored, arg: 'GE' },
   CY: { country: 'CY', name: 'Cyprus', fn: cy },
+  LV: { country: 'LV', name: 'Latvia', fn: lv },
+  AX: { country: 'AX', name: 'Åland', fn: stored, arg: 'AX' },
+  CR: { country: 'CR', name: 'Costa Rica', fn: cr },
+  BO: { country: 'BO', name: 'Bolivia', fn: bo },
+  GT: { country: 'GT', name: 'Guatemala', fn: gt },
+  BB: { country: 'BB', name: 'Barbados', fn: bb },
+  EC: { country: 'EC', name: 'Ecuador', fn: stored, arg: 'EC' },
+  PA: { country: 'PA', name: 'Panama', fn: stored, arg: 'PA' },
+  NI: { country: 'NI', name: 'Nicaragua', fn: stored, arg: 'NI' },
   HR: { country: 'HR', name: 'Croatia', fn: stored, arg: 'HR' },
   ...Object.fromEntries(Object.entries({ RE: 'Réunion', GP: 'Guadeloupe', GF: 'French Guiana', MQ: 'Martinique', COR: 'Corsica' }).map(([id, name]) => [id, { country: id, name, fn: stored, arg: id }])),
   'NZ-N': { country: 'NZ', name: 'North Island', fn: nz, arg: 'N' },

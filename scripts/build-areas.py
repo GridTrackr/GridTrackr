@@ -6,7 +6,7 @@ Input (Natural Earth, public domain, https://github.com/nvkelso/natural-earth-ve
     python -I scripts/build-areas.py map_units.geojson admin_1.geojson public/data/areas.json
 
 Only the parts a grid operator's data covers are included: mainland France (Corsica and the overseas places on their own),
-the lower 48 US states, Australia without the Northern Territory, Cyprus without the north. Coasts are generous on purpose, because the map draws its own water on top.
+the lower 48 US states, Australia without the Northern Territory, Cyprus without the north, Ecuador without the Galápagos. Coasts are generous on purpose, because the map draws its own water on top.
 """
 import json
 import sys
@@ -17,7 +17,7 @@ UNITS = {'France': ('FR', 'FR'), 'Belgium': ('BE', 'BE'), 'Ireland': ('IE', 'IE'
 # Belgium's three regions are separate map units
 UNITS |= {k: ('BE', 'BE') for k in ('Flemish Region', 'Walloon Region', 'Brussels Capital Region', 'Flemish', 'Walloon', 'Brussels')}
 UNITS |= {'Estonia': ('EE', 'EE'), 'Lithuania': ('LT', 'LT'), 'Poland': ('PL', 'PL'), 'Czechia': ('CZ', 'CZ'), 'Hungary': ('HU', 'HU'), 'Slovenia': ('SI', 'SI'), 'Italy': ('IT', 'IT'), 'Romania': ('RO', 'RO'),
-          'Bulgaria': ('BG', 'BG'), 'Greece': ('GR', 'GR'), 'India': ('IN', 'IN'), 'Bangladesh': ('BD', 'BD'), 'Georgia': ('GE', 'GE'), 'Ajaria': ('GE', 'GE'), 'Moldova': ('MD', 'MD'), **{k: ('BA', 'BA') for k in ('Bosnia and Herzegovina', 'Republic Srpska', 'Brcko District')}}
+          'Bulgaria': ('BG', 'BG'), 'Greece': ('GR', 'GR'), 'India': ('IN', 'IN'), 'Bangladesh': ('BD', 'BD'), 'Georgia': ('GE', 'GE'), 'Aland': ('AX', 'AX'), **{k: (v, v) for k, v in {'Latvia': 'LV', 'Costa Rica': 'CR', 'Bolivia': 'BO', 'Guatemala': 'GT', 'Barbados': 'BB', 'Ecuador': 'EC', 'Panama': 'PA', 'Nicaragua': 'NI'}.items()}, 'Ajaria': ('GE', 'GE'), 'Moldova': ('MD', 'MD'), **{k: ('BA', 'BA') for k in ('Bosnia and Herzegovina', 'Republic Srpska', 'Brcko District')}}
 STATES = {'New South Wales': 'AU-NSW1', 'Australian Capital Territory': 'AU-NSW1', 'Jervis Bay Territory': 'AU-NSW1', 'Queensland': 'AU-QLD1',
           'Victoria': 'AU-VIC1', 'South Australia': 'AU-SA1', 'Tasmania': 'AU-TAS1', 'Western Australia': 'AU-WA',
           'Nordjylland': 'DK1', 'Midtjylland': 'DK1', 'Syddanmark': 'DK1', 'Hovedstaden': 'DK2', 'Sjaælland': 'DK2', 'Sjælland': 'DK2'}
@@ -27,7 +27,7 @@ STATES |= {f'SE-{s}': z for z, v in {'SE1': 'BD', 'SE2': 'AC Z Y X', 'SE3': 'W S
 # Brazil's subsystems follow the states, by their ISO code
 STATES |= {f'BR-{s}': z for z, v in {'BR-N': 'AM AP PA TO MA RR', 'BR-NE': 'PI CE RN PB PE AL SE BA', 'BR-S': 'PR SC RS', 'BR-SE': 'ES MG RJ SP GO DF MT MS AC RO'}.items() for s in v.split()}
 STATES |= {f'NZ-{s}': 'NZ-N' if s in 'AUK WKO WGN MWT TKI NTL BOP GIS HKB' else 'NZ-S' for s in 'AUK WKO WGN MWT TKI NTL BOP GIS HKB STL MBH NSN TAS WTC OTA CAN'.split()}
-KEEP = {'US': (-126, 24, -66, 50), 'FR': (-6, 41, 10, 52), 'AU': (112, -45, 155, -9), 'BR': (-75, -34.5, -34, 6), 'NZ': (166, -47.5, 179, -34)}  # lon/lat box; parts outside are left out
+KEEP = {'US': (-126, 24, -66, 50), 'FR': (-6, 41, 10, 52), 'AU': (112, -45, 155, -9), 'BR': (-75, -34.5, -34, 6), 'NZ': (166, -47.5, 179, -34), 'EC': (-82, -6, -75, 2), 'CR': (-86.5, 8, -82, 12)}  # lon/lat box; parts outside are left out
 
 
 def simplify(p, tol):
