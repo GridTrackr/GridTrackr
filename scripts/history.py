@@ -1058,7 +1058,11 @@ def bolivia(a, b):
         o = {F[s['codigo']]: mean(s['valores']) for s in ask('generacion') if s['codigo'] in F}
         use = [mean(s['valores']) for s in ask('demanda') if not re.match('prev|tot', s['codigo'], re.I)]
         return d, {k: max(0, v) for k, v in {**o, 'load': sum(use) if use and None not in use and min(use) > 0 else None}.items() if v is not None}
-    return {'BO': {d: v for d, v in pool(read, each_day(a, b), 3) if 'hydro' in v and 'thermal' in v}}
+    out = {d: v for d, v in pool(read, each_day(a, b), 3) if 'hydro' in v and 'thermal' in v}
+    for v in out.values():  # Bolivia hardly trades power: demand far from generation is missing a part
+        if 'load' in v and not 0.8 < v['load'] / sum(x for k, x in v.items() if k != 'load') < 1.25:
+            del v['load']
+    return {'BO': out}
 
 
 def guatemala(a, b):

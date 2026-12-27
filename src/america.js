@@ -34,7 +34,8 @@ export async function cr({ since, until }) {
 
 /* ---------------- Bolivia: CNDC, 15 min, since March 2024 ---------------- */
 // 96 values a day; the first is the quarter that ends at 00:15. -1 is a quarter still to come.
-// On a few days in 2025 departments have a negative demand: those quarters are left out.
+// On a few days in 2025 departments have a negative demand: those quarters are left out,
+// and so is demand far from generation, as Bolivia hardly trades power: then part of it is missing.
 const CNDC_BO = { TERMO: 'thermal', HIDRO: 'hydro', SOLAR: 'solar', EOL: 'wind', BAGAZO: 'biomass' };
 export async function bo({ since, until }) {
   const ahead = -4 * HOUR, rows = [], sums = new Map(), ask = (what, d) => getJson(`https://www.cndc.bo/wp-json/cndc/v1/rt/${what}?fecha=${d}`);
@@ -45,9 +46,12 @@ export async function bo({ since, until }) {
     const places = use.filter((s) => !/^(prev|tot)/i.test(s.codigo)); // the departments, without the forecast
     for (const s of places) each(s, (ms, v) => { const x = sums.get(ms) || [0, 0]; sums.set(ms, [x[0] + v, x[1] + (v > 0 ? 1 / places.length : 0)]); });
   }));
+  const made = new Map();
+  for (const [ms, , v] of rows) made.set(ms, (made.get(ms) || 0) + v);
+  const fits = (ms, v) => v > 0.8 * made.get(ms) && v < 1.25 * made.get(ms);
   return build(rows, {
     resolution: 'PT15M', source: { name: 'CNDC (Bolivia)', url: 'https://www.cndc.bo/', licence: NONE, credit: 'Comité Nacional de Despacho de Carga' },
-    note: 'Generation on the national interconnected system.', load: { rows: [...sums].filter(([, x]) => x[1] > 0.99).map(([ms, x]) => [ms, x[0]]), resolution: 'PT15M', note: 'Demand of all departments.' },
+    note: 'Generation on the national interconnected system.', load: { rows: [...sums].filter(([ms, x]) => x[1] > 0.99 && fits(ms, x[0])).map(([ms, x]) => [ms, x[0]]), resolution: 'PT15M', note: 'Demand of all departments.' },
   });
 }
 
