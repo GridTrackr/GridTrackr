@@ -831,7 +831,7 @@ def load(zone):
 
 
 def save(zone, days):
-    days = {d: v for d, v in days.items() if any(k != 'load' for k in v) and str(d) not in WRONG.get(zone, ())}
+    days = {d: v for d, v in days.items() if any(k != 'load' for k in v) and str(d) not in WRONG.get(zone, ()) and (zone != 'FI' or 'nuclear' in v)}  # Finland never runs without nuclear: then its measurements are missing
     if not days:
         return
     first, last = min(days), max(days)
