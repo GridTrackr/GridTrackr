@@ -185,11 +185,16 @@ async function be({ since, until }) {
 // One request returns both price areas. The zones of one visitor's request share the download while it runs (span is that request's own object);
 // other requests only ever get a finished answer, because Cloudflare cuts off work that belongs to someone else's request.
 const running = new WeakMap(), dkDone = { at: 0, key: '', d: null };
+// A single past day is fetched as its whole week, so going from day to day does not run into Energinet's limit.
+const dkSpan = ({ since, until }) => {
+  const W = 7 * 86400e3, from = Math.floor((since + HOUR) / W) * W - HOUR; // weeks start at 23:00 UTC, when Danish winter days do
+  return until < Date.now() && until - since <= 25 * HOUR && until <= from + W ? { since: from, until: from + W } : { since, until };
+};
 function dkFetch(span) {
-  const key = `${span.since}-${span.until}`;
+  const { since, until } = dkSpan(span), key = `${since}-${until}`;
   if (dkDone.key === key && Date.now() - dkDone.at < 4 * 60e3) return dkDone.d;
   if (running.has(span)) return running.get(span);
-  const q = new URLSearchParams({ start: iso(span.since).slice(0, 16), end: iso(span.until).slice(0, 16), timezone: 'UTC', limit: '0', sort: 'Minutes5UTC asc',
+  const q = new URLSearchParams({ start: iso(since).slice(0, 16), end: iso(until).slice(0, 16), timezone: 'UTC', limit: '0', sort: 'Minutes5UTC asc',
     columns: 'Minutes5UTC,PriceArea,ProductionLt100MW,ProductionGe100MW,OffshoreWindPower,OnshoreWindPower,SolarPower,ExchangeGreatBelt,ExchangeGermany,ExchangeNetherlands,ExchangeGreatBritain,ExchangeNorway,ExchangeSweden,BornholmSE4' });
   const url = `https://api.energidataservice.dk/dataset/ElectricityProdex5MinRealtime?${q}`;
   // On Cloudflare the answer is kept for a few minutes, so Denmark, DK1 and DK2 together cost one request.
@@ -207,7 +212,7 @@ function dkFetch(span) {
       }
       try {
         const d = await getJson(url);
-        await store?.put(url, new Response(JSON.stringify(d), { headers: { 'cache-control': `public, max-age=${span.until < Date.now() - 3 * 86400e3 ? 86400 : 240}` } }));
+        await store?.put(url, new Response(JSON.stringify(d), { headers: { 'cache-control': `public, max-age=${until < Date.now() - 3 * 86400e3 ? 86400 : 240}` } }));
         return d;
       } catch (e) {
         if (!/429/.test(e.message)) throw e;
@@ -229,6 +234,7 @@ async function dk(span, env, area) {
   for (const r of d.records) {
     if (r.PriceArea !== area) continue;
     const ms = Date.parse(r.Minutes5UTC + 'Z');
+    if (ms < span.since || ms >= span.until) continue;
     if (P.every((k) => r[k] !== null)) lrows.push([ms, P.concat(X).reduce((a, k) => a + (r[k] ?? 0), 0)]);
     rows.push([ms, 'thermal', (r.ProductionGe100MW ?? 0) + (r.ProductionLt100MW ?? 0)], [ms, 'wind_offshore', r.OffshoreWindPower],
       [ms, 'wind_onshore', r.OnshoreWindPower], [ms, 'solar', r.SolarPower]);
