@@ -1,7 +1,7 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
 import { makeMap, zoomFor } from '/js/map.js?v=26';
-import { power, dominant, colorOf, FUELS, OTHER, inside } from '/js/power.js?v=19';
+import { power, dominant, colorOf, FUELS, OTHER, inside } from '/js/power.js?v=20';
 import { makePeriod, bins, total, native, nameOf } from '/js/period.js?v=8';
 import { icon } from '/js/icons.js?v=3';
 
@@ -129,7 +129,7 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   }
   const made = await Promise.all(Object.keys(d.series).map((f) => (id === selected ? inside(selected, f, asked).catch(() => null) : null))); // what is in figures not split by fuel, for whole countries
   if (old()) return;
-  if (made.some((m) => m?.source === 'Eurostat') && panel.querySelector('#est')) {
+  if ((d.est || made.some((m) => m?.source === 'Eurostat')) && panel.querySelector('#est')) {
     panel.querySelector('#est').innerHTML = ', <a href="https://ec.europa.eu/eurostat/databrowser/view/nrg_cb_pem" target="_blank" rel="noopener">Eurostat</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener license">CC BY 4.0</a>)';
     panel.querySelector('#many').textContent = 's';
   }
@@ -226,13 +226,13 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     box.querySelector('#unit').textContent = u.name;
     box.querySelector('#wf').textContent = whenF && `, ${whenF.split(' · ')[0]}`;
     const most = Math.max(...mix.map(pos)) || 1, all = stacked(mix).at(-1);
-    const row = (f, v, tip, part) => { // part: a fuel inside the figure above it, worked out from its share
+    const row = (f, v, tip, part, est = part) => { // part: a fuel inside the figure above it, worked out from its share
       const share = all ? (pos(v) / all) * 100 : 0;
-      return `<tr${part ? ' class="part"' : ''}${tip ? ` title="${esc(tip)}"` : ''}><td style="--c:${colorOf(f)}">${icon(f)}${esc(part && f === 'coal' ? 'Coal' : FUELS[f] || f)}</td><td class="len"><i style="width:${((pos(v) / most) * 100).toFixed(1)}%;background:${colorOf(f)}"></i></td><td>${part && v != null ? '~' : ''}${u.num(v)}</td><td class="q">${v == null ? '' : `${share > 0 && share < 0.5 ? '&lt;1' : Math.round(share)}%`}</td></tr>`;
+      return `<tr${part ? ' class="part"' : ''}${tip ? ` title="${esc(tip)}"` : ''}><td style="--c:${colorOf(f)}">${icon(f)}${esc(part && f === 'coal' ? 'Coal' : FUELS[f] || f)}</td><td class="len"><i style="width:${((pos(v) / most) * 100).toFixed(1)}%;background:${colorOf(f)}"></i></td><td>${est && v != null ? '~' : ''}${u.num(v)}</td><td class="q">${v == null ? '' : `${share > 0 && share < 0.5 ? '&lt;1' : Math.round(share)}%`}</td></tr>`;
     };
     box.querySelector('.mix tbody').innerHTML = rows.map((k) => {
       const v = mix[k];
-      return `${row(fuels[k], v, fuels[k] === 'other' ? OTHER[selected] : '')}${pos(sumG.cols[k]) && made[k] ? made[k].shares.map(([f, part]) => row(f, v == null ? null : v * part, `Estimated from ${made[k].source}, ${made[k].when}`, true)).join('') : ''}`;
+      return `${d.est?.includes(fuels[k]) ? row(fuels[k], v, 'Estimated from Eurostat', false, true) : row(fuels[k], v, fuels[k] === 'other' ? OTHER[selected] : '')}${pos(sumG.cols[k]) && made[k] ? made[k].shares.map(([f, part]) => row(f, v == null ? null : v * part, `Estimated from ${made[k].source}, ${made[k].when}`, true)).join('') : ''}`;
     }).join('');
   };
   // The box beside the finger or mouse: the fuel pointed at with its amount, the total above the colours, and the load on the second chart.
@@ -250,7 +250,7 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     const u = scale(top, long), f = c ? -1 : under(px, py, i), tip = tips[c];
     const [label, v] = c ? ['Load', LV[j]] : f < 0 ? ['Generation', stack[i].at(-1)] : [esc(FUELS[fuels[f]] || fuels[f]), G0.cols[f][i]];
     hide();
-    tip.innerHTML = `<p>${c ? when(L0, j, d.load.resolution) : when(G0, i, d.resolution)}</p><div>${f < 0 ? '' : `<i style="background:${colorOf(fuels[f])}"></i>`}<span>${label}</span><b>${u.num(v)} ${u.name}</b></div>`;
+    tip.innerHTML = `<p>${c ? when(L0, j, d.load.resolution) : when(G0, i, d.resolution)}</p><div>${f < 0 ? '' : `<i style="background:${colorOf(fuels[f])}"></i>`}<span>${label}</span><b>${d.est?.includes(fuels[f]) ? '~' : ''}${u.num(v)} ${u.name}</b></div>`;
     tip.hidden = false;
     const wide = tip.parentNode.clientWidth, by = wide / W, at0 = (c ? x(LT[j]) : x(T[i])) * by, w = tip.offsetWidth, h = tip.offsetHeight;
     tip.style.left = `${Math.max(0, at0 + 12 + w <= wide ? at0 + 12 : at0 - 12 - w)}px`;
