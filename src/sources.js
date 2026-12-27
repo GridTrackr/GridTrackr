@@ -203,7 +203,12 @@ export async function collectDK(env, off = []) { // when the newest figure is ha
   if (off.includes('DK')) return;
   const today = dkStart(Date.now()), kept = (await env.GT.get(dkKey(today), 'json')) || (await env.GT.get(dkKey(today - DKDAY), 'json'));
   if (kept && Date.now() - Date.parse(kept.at(-1).Minutes5UTC + 'Z') < 30 * 60e3) return;
-  const { records } = await getJson(dkUrl(today - (kept ? 1 : 14) * DKDAY, today + DKDAY)), days = {};
+  const ask = (k) => getJson(dkUrl(today - (kept ? 1 : 14) * DKDAY, today + DKDAY)).catch(async (e) => { // wait as long as Energinet says, then ask again
+    if (k > 3 || !/429/.test(e.message)) throw e;
+    await new Promise((ok) => setTimeout(ok, (Math.min(60, e.wait || 20) + 1 + Math.random() * 2) * 1000));
+    return ask(k + 1);
+  });
+  const { records } = await ask(0), days = {};
   for (const x of records) (days[dkKey(Date.parse(x.Minutes5UTC + 'Z'))] ||= []).push(x);
   await Promise.all(Object.entries(days).map(([k, v]) => env.GT.put(k, JSON.stringify(v), { expirationTtl: 25 * 86400 })));
 }
