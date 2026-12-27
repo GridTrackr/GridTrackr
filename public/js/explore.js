@@ -16,7 +16,7 @@ const stage = document.getElementById('map');
 const home = () => ({ center: [10, 50], zoom: zoomFor(small() ? 62 : 100, stage.clientWidth) });
 const mark = () => { zones.setAttribute('aria-checked', split); view?.mark(selected && { country: selected, ...(split && zone !== selected && { zone }) }); view?.split(split ? Object.keys(countries).filter(multi) : []); };
 let moved = false; // the map has been moved by hand since it was last set on the country
-const frame = (ms) => { moved = false; view?.frame(selected, small() ? Math.min(32, stage.clientHeight * 0.12) : { top: 70, bottom: 130, right: 70, left: 490 }, ms); }; // clear of the panel
+const frame = (ms) => { if (small() && stage.clientHeight < 60) return; moved = false; view?.frame(selected, small() ? Math.min(32, stage.clientHeight * 0.12) : { top: 70, bottom: 130, right: 70, left: 490 }, ms); }; // clear of the panel
 
 
 /* ---------- panel ---------- */
@@ -51,7 +51,18 @@ zones.addEventListener('click', () => {
   try { localStorage.setItem('zones', split ? 'on' : 'off'); } catch {}
   if (selected && multi(selected)) openZone(selected); else { mark(); colour(); }
 });
+let gliding = 0; // counts the moves of the phone's handle, so that a new one stops the last
+const useful = (v) => v >= 14 && v <= 50; // percent of the screen: the map and the box can both be seen
+// A country always opens with its box in sight: the map gets the size chosen last if that leaves room, or else its usual one.
+function room() {
+  let v = 0;
+  try { v = parseFloat(localStorage.getItem('map')); } catch {}
+  gliding++;
+  stage.style.setProperty('--map', `${useful(v) ? v : 30}dvh`);
+  document.body.classList.remove('full');
+}
 function select(id, z) {
+  room();
   selected = countries[id] ? id : null;
   document.body.classList.toggle('open', Boolean(selected));
   view?.map.resize();
@@ -59,7 +70,7 @@ function select(id, z) {
   else { zone = null; panel.innerHTML = ''; mark(); colour(); view?.map.flyTo({ ...home(), duration: 900 }); }
   history.replaceState(null, '', selected ? `#${z || selected}` : location.pathname);
   panel.scrollTop = 0;
-  if (!selected) scrollTo(0, 0);
+  if (!selected || small()) scrollTo(0, 0);
 }
 
 /* ---------- period and colours ---------- */
@@ -285,30 +296,55 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
 /* ---------- on a phone: the handle between the map and the panel ---------- */
 const grip = document.getElementById('grip');
 const most = () => Math.round((1 - (56 + grip.offsetHeight + document.getElementById('dock').offsetHeight) / innerHeight) * 100);
-function share(v) { // the map's part of the screen's height, in percent
-  v = Math.max(12, Math.min(most(), v));
+function share(v) { // the map's part of the screen's height, in percent; at 0 the panel has the whole screen
+  v = Math.max(0, Math.min(most(), v));
   stage.style.setProperty('--map', `${v.toFixed(1)}dvh`);
   grip.setAttribute('aria-valuenow', Math.round(v));
+  document.body.classList.toggle('full', v === 0);
   view?.map.resize();
   view?.map.redraw(); // at once, or the map blinks while the handle moves
   return v;
 }
-const keep = (v) => { try { localStorage.setItem('map', v.toFixed(1)); } catch {} if (!moved) frame(300); };
-try { const v = parseFloat(localStorage.getItem('map')); if (v) stage.style.setProperty('--map', `${Math.max(12, Math.min(80, v))}dvh`); } catch {}
+const part = () => (stage.offsetHeight / innerHeight) * 100;
+function settle(v) { // where the handle comes to rest: at the top, or with a map of a useful size
+  v = v < 10 ? 0 : Math.max(14, v);
+  const from = part(), t0 = performance.now(), mine = ++gliding;
+  const step = () => {
+    if (mine !== gliding) return; // the handle has been taken again
+    const k = Math.min(1, (performance.now() - t0) / 180);
+    share(k < 1 ? from + (v - from) * (1 - (1 - k) ** 3) : v);
+    if (k < 1) requestAnimationFrame(step); else { gliding++; if (!moved) frame(300); }
+  };
+  step();
+  setTimeout(step, 260); // it always arrives, also when the browser skips frames
+  if (useful(v)) try { localStorage.setItem('map', v.toFixed(1)); } catch {}
+}
 grip.addEventListener('pointerdown', (e) => {
   if (e.button) return;
+  gliding++;
+  if (document.body.classList.contains('full')) scrollTo(0, 0); // the map comes back above the figures
   const from = stage.offsetHeight - e.clientY;
-  let v = null;
+  let v = null, last = { y: e.clientY, at: e.timeStamp }, speed = 0; // pixels per millisecond, down is positive
   grip.setPointerCapture(e.pointerId);
   grip.classList.add('held');
-  const move = (m) => { v = share(((from + m.clientY) / innerHeight) * 100); };
-  const end = () => { grip.removeEventListener('pointermove', move); grip.classList.remove('held'); if (v !== null) keep(v); };
+  const move = (m) => {
+    if (m.timeStamp > last.at) speed = 0.6 * ((m.clientY - last.y) / (m.timeStamp - last.at)) + 0.4 * speed;
+    last = { y: m.clientY, at: m.timeStamp };
+    v = share(((from + m.clientY) / innerHeight) * 100);
+  };
+  const end = (u) => {
+    grip.removeEventListener('pointermove', move);
+    grip.classList.remove('held');
+    if (v === null) return;
+    const flick = u.timeStamp - last.at < 80 ? speed : 0; // a quick swipe carries on by itself
+    settle(flick < -0.7 ? 0 : flick > 0.7 ? Math.max(v, 30) : v);
+  };
   grip.addEventListener('pointermove', move);
   grip.addEventListener('lostpointercapture', end, { once: true });
 });
 grip.addEventListener('keydown', (e) => {
   const by = { ArrowUp: -5, ArrowDown: 5 }[e.key];
-  if (by) { e.preventDefault(); keep(share((stage.offsetHeight / innerHeight) * 100 + by)); }
+  if (by) { e.preventDefault(); settle(by > 0 && !part() ? 14 : part() + by); }
 });
 
 /* ---------- start ---------- */
