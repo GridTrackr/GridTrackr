@@ -1,7 +1,9 @@
 """Greece: public/data/gr/<month>.json (hourly, for the API) and public/data/history/GR.json (per day).
 
     python scripts/gr.py                 bring the last two months up to date
-    python scripts/gr.py --from 2018-01  build every month from then on (--to 2018-12 stops there)
+    python scripts/gr.py --from 2025-07  build every month from then on (--to 2025-12 stops there)
+
+Not before July 2025: until 29 June 2025 IPTO's file of small plants held only about half of them.
 
 Source: IPTO (ADMIE), one spreadsheet per day of each kind, published the next morning.
   SystemRealizationSCADA  output of every plant on the transmission grid, and the load on it

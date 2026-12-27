@@ -327,7 +327,24 @@ export async function it({ since, until }, env) {
 // Kept in KV as one entry per UTC day: { RO: { ms: { fuel: MW, load: MW } }, ... }.
 const EDF = { photovoltaique: 'solar', eolien: 'wind', hydraulique: 'hydro', micro_hydro: 'hydro', bioenergies: 'biomass', geothermie: 'geothermal', charbon: 'coal', diesel: 'oil', moteur_diesel: 'oil',
   moteurs_diesels: 'oil', turbines_combustion: 'oil', tac: 'oil', stockage: 'storage', solde_stockage: 'storage' };
+// Georgia's grid company puts up a small file every three minutes, named by Georgia's clock (UTC+4), and keeps them for about four weeks. Its heat and power plants burn gas.
+const GSE = { HydroPP: 'hydro', ThermoPP: 'gas', WindPP: 'wind', SPP: 'solar', Moxmareb: 'load' };
+async function gse(times) { // moments in ms, on a quarter of an hour
+  const got = await Promise.all(times.map(async (ms) => {
+    const [d, h] = iso(ms + 4 * HOUR).split('T');
+    try {
+      const x = await getRaw(`https://admin.gse.com.ge/storage/uploads/fact/GSE_EXPORT_NEW_PERIOD_03M_${d.split('-').reverse().join('')}_${h.slice(0, 5).replace(':', '')}.XML`, 'text');
+      return [ms, Object.fromEntries([...x.matchAll(/B1='AllGeorg' B2='(\w+)'[^>]*VALUE='([-\d.]+)'/g)].flatMap(([, k, v]) => (GSE[k] ? [[GSE[k], Math.max(0, Number(v))]] : [])))];
+    } catch { return null; } // not there (yet)
+  }));
+  return got.filter((r) => r?.[1].load && r[1].hydro !== undefined);
+}
 const COLLECT = {
+  async GE() { // the last three quarters
+    const q = Math.floor(Date.now() / 900e3) * 900e3, got = await gse([q, q - 900e3, q - 1800e3]);
+    if (!got.length) throw new Error('admin.gse.com.ge has no new file');
+    return Object.fromEntries(got);
+  },
   async RO() { // one set of readings, refreshed every few seconds
     const o = Object.assign({}, ...(await getJson('https://www.transelectrica.ro/sen-filter')));
     const [, y, m, d, h, mi] = o.row1_HARTASEN_DATA.match(/(\d+)\/(\d+)\/(\d+) (\d+):(\d+)/).map(Number), ms = localMs('Europe/Bucharest', 2000 + y, m, d, h, mi);
@@ -406,6 +423,7 @@ export async function collectEU(env, off = []) {
   }
 }
 const STORED = {
+  GE: ['PT15M', 'Georgian State Electrosystem', 'https://gse.com.ge/en/for-customer-60/data-from-the-power-system-61/power-balance-64', 'Average of three minutes, every quarter of an hour. Thermal plants, which burn gas, are shown as gas.', 'Consumption.'],
   RO: ['PT10M', 'Transelectrica', 'https://www.transelectrica.ro/en/web/tel/home', 'Coal is mostly lignite.', 'Consumption.'],
   MD: ['PT10M', 'Moldelectrica', 'https://moldelectrica.md/en/activity/system_state', 'Thermal is all heat and power plants together.', 'Consumption.'],
   LT: ['PT15M', 'Litgrid', 'https://www.litgrid.eu/sistemos-duomenys', 'Plants on and below the transmission grid.', 'National consumption.', 'CC BY 4.0'],
@@ -417,6 +435,11 @@ const STORED = {
 };
 // Days from before our own collection began, from the operator's archive: [ms, { fuel: MW, load: MW }] each.
 const ARCHIVE = {
+  GE: (since, until) => { // one file for each hour, or fewer over more than a day and a half
+    const step = Math.ceil((until - since) / (36 * HOUR)) * HOUR, times = [];
+    for (let t = Math.ceil(since / HOUR) * HOUR; t < until; t += step) times.push(t);
+    return gse(times);
+  },
   async RO(since, until) { // Transelectrica's chart as a spreadsheet, a reading about every ten minutes, newest first, on Romania's clock
     const P = '_SENGrafic_WAR_SENGraficportlet_', tz = 'Europe/Bucharest';
     const q = new URLSearchParams({ p_p_id: 'SENGrafic_WAR_SENGraficportlet', p_p_lifecycle: 2, p_p_state: 'maximized', p_p_mode: 'view', p_p_cacheability: 'cacheLevelPage', [`${P}random`]: 'random', [`${P}excel`]: 'true' });

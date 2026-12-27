@@ -204,6 +204,23 @@
    "name": "IPTO (ADMIE)",
    "url": "https://www.admie.gr/en/market/market-statistics/detail-data",
    "licence": "No licence stated"
+  },
+  "cea": {
+   "name": "Central Electricity Authority (National Power Portal)",
+   "url": "https://npp.gov.in/dashBoard/gc-map-dashboard-meritchart",
+   "licence": "No licence stated",
+   "caveat": "Since September 2025."
+  },
+  "pgb": {
+   "name": "Power Grid Bangladesh",
+   "url": "https://erp.powergrid.gov.bd/w/generations/view_generations",
+   "licence": "No licence stated"
+  },
+  "gse": {
+   "name": "Georgian State Electrosystem",
+   "url": "https://gse.com.ge/en/for-customer-60/data-from-the-power-system-61/power-balance-64",
+   "licence": "No licence stated",
+   "caveat": "Since the end of November 2026."
   }
  },
  "zones": {
@@ -1231,6 +1248,51 @@
      "ipto"
     ]
    ]
+  },
+  "IN": {
+   "name": "India",
+   "data": [
+    [
+     "Generation by fuel",
+     "5 min",
+     "cea"
+    ],
+    [
+     "Load",
+     "5 min",
+     "cea"
+    ]
+   ]
+  },
+  "BD": {
+   "name": "Bangladesh",
+   "data": [
+    [
+     "Generation by fuel",
+     "hourly",
+     "pgb"
+    ],
+    [
+     "Load",
+     "hourly",
+     "pgb"
+    ]
+   ]
+  },
+  "GE": {
+   "name": "Georgia",
+   "data": [
+    [
+     "Generation by fuel",
+     "15 min",
+     "gse"
+    ],
+    [
+     "Load",
+     "15 min",
+     "gse"
+    ]
+   ]
   }
  },
  "countries": {
@@ -1483,6 +1545,24 @@
    "name": "Greece",
    "zones": [
     "GR"
+   ]
+  },
+  "IN": {
+   "name": "India",
+   "zones": [
+    "IN"
+   ]
+  },
+  "BD": {
+   "name": "Bangladesh",
+   "zones": [
+    "BD"
+   ]
+  },
+  "GE": {
+   "name": "Georgia",
+   "zones": [
+    "GE"
    ]
   }
  }

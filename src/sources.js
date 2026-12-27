@@ -8,6 +8,7 @@
 import { REGIONS as AU_REGIONS, collect as auCollect, regionRows as auRows } from './aemo.js';
 import { FUELS, HOUR, iso, getJson, getRaw, build, localMs } from './common.js';
 import { nordic, statnett, SETTLED, ee, pl, cz, hu, si, bg, it, uy, cy, pe, stored } from './europe.js';
+import { india, bangladesh } from './asia.js';
 import { collect as waCollect } from './wa.js';
 import { OFF } from '../public/js/off.js';
 export { collectEU, collectIT } from './europe.js';
@@ -546,6 +547,9 @@ const ALL = {
   TW: { country: 'TW', name: 'Taiwan', fn: tw },
   UY: { country: 'UY', name: 'Uruguay', fn: uy },
   PE: { country: 'PE', name: 'Peru', fn: pe },
+  IN: { country: 'IN', name: 'India', fn: india },
+  BD: { country: 'BD', name: 'Bangladesh', fn: bangladesh },
+  GE: { country: 'GE', name: 'Georgia', fn: stored, arg: 'GE' },
   CY: { country: 'CY', name: 'Cyprus', fn: cy },
   HR: { country: 'HR', name: 'Croatia', fn: stored, arg: 'HR' },
   ...Object.fromEntries(Object.entries({ RE: 'Réunion', GP: 'Guadeloupe', GF: 'French Guiana', MQ: 'Martinique', COR: 'Corsica' }).map(([id, name]) => [id, { country: id, name, fn: stored, arg: id }])),

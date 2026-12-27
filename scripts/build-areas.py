@@ -17,7 +17,7 @@ UNITS = {'France': ('FR', 'FR'), 'Belgium': ('BE', 'BE'), 'Ireland': ('IE', 'IE'
 # Belgium's three regions are separate map units
 UNITS |= {k: ('BE', 'BE') for k in ('Flemish Region', 'Walloon Region', 'Brussels Capital Region', 'Flemish', 'Walloon', 'Brussels')}
 UNITS |= {'Estonia': ('EE', 'EE'), 'Lithuania': ('LT', 'LT'), 'Poland': ('PL', 'PL'), 'Czechia': ('CZ', 'CZ'), 'Hungary': ('HU', 'HU'), 'Slovenia': ('SI', 'SI'), 'Italy': ('IT', 'IT'), 'Romania': ('RO', 'RO'),
-          'Bulgaria': ('BG', 'BG'), 'Greece': ('GR', 'GR'), 'Moldova': ('MD', 'MD'), **{k: ('BA', 'BA') for k in ('Bosnia and Herzegovina', 'Republic Srpska', 'Brcko District')}}
+          'Bulgaria': ('BG', 'BG'), 'Greece': ('GR', 'GR'), 'India': ('IN', 'IN'), 'Bangladesh': ('BD', 'BD'), 'Georgia': ('GE', 'GE'), 'Ajaria': ('GE', 'GE'), 'Moldova': ('MD', 'MD'), **{k: ('BA', 'BA') for k in ('Bosnia and Herzegovina', 'Republic Srpska', 'Brcko District')}}
 STATES = {'New South Wales': 'AU-NSW1', 'Australian Capital Territory': 'AU-NSW1', 'Jervis Bay Territory': 'AU-NSW1', 'Queensland': 'AU-QLD1',
           'Victoria': 'AU-VIC1', 'South Australia': 'AU-SA1', 'Tasmania': 'AU-TAS1', 'Western Australia': 'AU-WA',
           'Nordjylland': 'DK1', 'Midtjylland': 'DK1', 'Syddanmark': 'DK1', 'Hovedstaden': 'DK2', 'Sjaælland': 'DK2', 'Sjælland': 'DK2'}
@@ -61,7 +61,7 @@ def main(units, states, dst):
                 continue
             rings = []
             for r in poly:
-                s = [[round(x, 3), round(y, 3)] for x, y in simplify([q[:2] for q in r], 0.01 if country in ('US', 'AU', 'BR') else 0.004)]
+                s = [[round(x, 3), round(y, 3)] for x, y in simplify([q[:2] for q in r], 0.01 if country in ('US', 'AU', 'BR', 'IN') else 0.004)]
                 if len(s) >= 4:
                     rings.append(s)
             if rings:

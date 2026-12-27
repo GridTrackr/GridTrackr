@@ -955,6 +955,75 @@ def pe(a, b):
     return {'PE': {d: {**v, **load.get(d, {})} for d, v in out.items()}}
 
 
+NPP = {'THERMAL': 'coal', 'GAS': 'gas', 'NUCLEAR': 'nuclear', 'HYDRO': 'hydro', 'WIND': 'wind', 'SOLAR': 'solar'}
+
+
+def india(a, b):
+    """National Power Portal: a reading every two to four minutes, averaged per hour first, as the readings are unevenly spread."""
+    ist, m = dt.timezone(dt.timedelta(hours=5.5)), Mean()
+
+    def read(d):
+        s = collections.defaultdict(list)
+        for n in (1, 2):
+            for r in get(f'https://npp.gov.in/dashBoard/demandmet{n}chartdata', date=str(d)):
+                t = dt.datetime.fromtimestamp(r['updated_on'] / 1000, ist)
+                f = 'load' if r['name_of_data'] == 'DEMAND MET' else NPP.get(r['name_of_data'].replace(' GENERATION', ''), 'other')
+                if t.date() == d and (r['value_of_data'] or -1) >= 0:
+                    s[f, t.hour].append(r['value_of_data'])
+        return d, s
+    for d, s in pool(read, each_day(a, b), 2):
+        for (f, _), v in s.items():
+            m.add(d, f, sum(v) / len(v))
+        for hour in {k[1] for k in s} if s else ():  # a reading of nothing is left out above, and counts as zero
+            for f in {k[0] for k in s} - {k[0] for k in s if k[1] == hour}:
+                m.add(d, f, 0)
+    return {'IN': m.days(1, 'Asia/Kolkata')}
+
+
+def bangladesh(a, b):
+    """Power Grid Bangladesh: a page per day with a reading on every hour. Load is everything supplied, imports included."""
+    F, m = ('gas', 'oil', 'coal', 'hydro', 'solar', 'wind', 'nuclear'), Mean()
+
+    def read(d):
+        time.sleep(0.3)
+        s = re.sub(r'<!--.*?-->', '', text(f'https://erp.powergrid.gov.bd/w/generations/view_generations?search={d:%d-%m-%Y}').decode('utf-8', 'replace'), flags=re.S)
+        out = {}
+        for tr in re.findall(r'<tr>(.*?)</tr>', s, flags=re.S):
+            c = [x.strip() for x in re.findall(r'<td[^>]*>(.*?)</td>', tr, flags=re.S)]
+            if len(c) >= 14 and c[0] == f'{d:%d-%m-%Y}' and re.match(r'\d\d:00', c[1]):
+                try:
+                    v = [float(x or 0) for x in c[2:14]]
+                except ValueError:
+                    continue
+                if v[0] and abs(v[0] - sum(v[1:])) <= 0.15 * v[0]:  # typed in by hand: a slip shows when the parts and the total are far apart
+                    out[c[1][:2]] = v
+        return d, out
+    for d, out in pool(read, each_day(a, b), 2):
+        for v in out.values():
+            m.add(d, 'load', v[0])
+            for f, x in zip(F, v[1:]):
+                m.add(d, f, x)
+    days = m.days(1, 'Asia/Dhaka')
+    return {'BD': {d: {k: x for k, x in v.items() if x or k not in ('nuclear', 'wind', 'solar')} for d, v in days.items()}}
+
+
+def georgia(a, b):
+    """Georgian State Electrosystem: a file every three minutes, kept for about four weeks; the one on each hour is read."""
+    F, m, have = {'HydroPP': 'hydro', 'ThermoPP': 'gas', 'WindPP': 'wind', 'SPP': 'solar', 'Moxmareb': 'load'}, Mean(), load('GE')
+
+    def read(d, hour):
+        try:
+            x = text(f'https://admin.gse.com.ge/storage/uploads/fact/GSE_EXPORT_NEW_PERIOD_03M_{d:%d%m%Y}_{hour:02}00.XML').decode('latin-1')
+        except urllib.error.HTTPError:
+            return d, {}
+        return d, {F[k]: max(0, float(v)) for k, v in re.findall(r"B1='AllGeorg' B2='(\w+)'[^>]*VALUE='([-\d.]+)'", x) if k in F}
+    for d, v in pool(read, [(d, i) for (d,) in each_day(max(a, TODAY - 30 * DAY), b) if d not in have for i in range(24)], 4):
+        if v.get('load') and 'hydro' in v:
+            for f, x in v.items():
+                m.add(d, f, x)
+    return {'GE': m.days(1, 'Asia/Tbilisi')}
+
+
 def edf(zone, name, tz, per_hour):
     """The French places outside the mainland's grid: EDF's hourly file for 2019 to 2024, then the live figures we keep ourselves."""
     live = dt.date(2026, 12, 28)
@@ -1012,6 +1081,7 @@ SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), 
            'US-REGIONS': (us_regions, dt.date(2019, 1, 1)), 'BR': (br, dt.date(2018, 1, 1)), 'AU': (au, dt.date(2018, 1, 1)),
            'TW': (own('zone=TW', 'TW', 'Asia/Taipei', 6, 8, 0), dt.date(2026, 12, 27)),  # Taiwan only from the day we began to store it
            'AU-WA': (wa, dt.date(2020, 11, 4)), 'UY': (uy, dt.date(2019, 1, 1)), 'CY': (cy, dt.date(2018, 1, 1)), 'PE': (pe, dt.date(2018, 1, 1)),
+           'IN': (india, dt.date(2025, 9, 11)), 'BD': (bangladesh, dt.date(2018, 1, 1)), 'GE': (georgia, dt.date(2026, 11, 28)),
            'RE': (edf('RE', '974', 'Indian/Reunion', 12), dt.date(2019, 1, 1)), 'GP': (edf('GP', 'guadeloupe', 'America/Guadeloupe', 12), dt.date(2019, 1, 1)),
            'GF': (edf('GF', 'guyane', 'America/Cayenne', 12), dt.date(2019, 1, 1)), 'MQ': (edf('MQ', 'martinique', 'America/Martinique', 12), dt.date(2019, 1, 1)),
            'COR': (edf('COR', 'corse', 'Europe/Paris', 4), dt.date(2019, 1, 1)),
@@ -1023,7 +1093,7 @@ SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), 
            'RO': (ro, dt.date(2018, 1, 1)), 'MD': (own('zone=MD', 'MD', 'Europe/Chisinau', 6, 8, 0), dt.date(2026, 12, 27)), 'HR': (own('zone=HR', 'HR', 'Europe/Zagreb', 6, 8, 0), dt.date(2026, 12, 28)),
            'BA': (ba, dt.date(2020, 1, 1))}
 FILES = {'DE': 'DE', 'LU': 'LU', 'FI': 'FI', 'US': 'US', 'US-REGIONS': 'US-TEX', 'BR': 'BR', 'AU': 'AU-NSW1', 'TW': 'TW', 'FR': 'FR', 'BE': 'BE', 'GB': 'GB-GBN', 'DK': 'DK1', 'IE': 'IE', 'NO': 'NO1', 'SE': 'SE1',
-         **{c: c for c in ('EE', 'PL', 'CZ', 'HU', 'SI', 'BG', 'LT', 'RO', 'MD', 'BA', 'IT', 'AU-WA', 'UY', 'CY', 'PE', 'HR', 'RE', 'GP', 'GF', 'MQ', 'COR')}}
+         **{c: c for c in ('EE', 'PL', 'CZ', 'HU', 'SI', 'BG', 'LT', 'RO', 'MD', 'BA', 'IT', 'AU-WA', 'UY', 'CY', 'PE', 'IN', 'BD', 'GE', 'HR', 'RE', 'GP', 'GF', 'MQ', 'COR')}}
 
 # Read in full every day: our own store of Italy still fills with older months. Saved once two years are in.
 WHOLE = {'IT'}
