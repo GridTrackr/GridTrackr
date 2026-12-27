@@ -1,0 +1,27 @@
+# Brings Bangladesh (public/data/bd and its daily history) up to date every four hours.
+name: Update Bangladesh
+on:
+  schedule:
+    - cron: '50 */4 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['scripts/bd.py', '.github/workflows/bangladesh.yml'] # shows at once whether a change works
+permissions:
+  contents: write
+concurrency: history
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the last three days from Power Grid Bangladesh
+        run: python3 scripts/bd.py
+        timeout-minutes: 6
+      - name: Save
+        run: |
+          git add public/data/bd public/data/history/BD.json
+          git diff --cached --quiet && exit 0
+          git -c user.name="GridTrackr history" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Bangladesh: the last hours"
+          git pull -q --rebase && git push

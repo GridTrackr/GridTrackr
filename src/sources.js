@@ -8,7 +8,7 @@
 import { REGIONS as AU_REGIONS, collect as auCollect, regionRows as auRows } from './aemo.js';
 import { FUELS, HOUR, iso, getJson, getRaw, build, localMs } from './common.js';
 import { nordic, statnett, SETTLED, ee, pl, cz, hu, si, bg, it, uy, cy, pe, stored } from './europe.js';
-import { india, bangladesh } from './asia.js';
+import { india } from './asia.js';
 import { collect as waCollect } from './wa.js';
 import { OFF } from '../public/js/off.js';
 export { collectEU, collectIT } from './europe.js';
@@ -466,6 +466,16 @@ async function gr(period, env) {
   });
 }
 
+/* ---------------- Bangladesh: Power Grid Bangladesh, hourly, a few hours behind ---------------- */
+// scripts/bd.py reads the operator's page every four hours into one small file per month (Bangladesh time).
+async function bd(period, env) {
+  const { rows, lrows } = await months('bd', 'BD', 60, 6, period, env);
+  return build(rows, {
+    resolution: 'PT1H', source: { name: 'Power Grid Bangladesh', url: 'https://erp.powergrid.gov.bd/w/generations/view_generations', licence: 'No licence stated by the source', credit: 'Power Grid Bangladesh PLC' },
+    note: 'Reading on the hour. Imports from India and Nepal are not generation.', load: { rows: lrows, resolution: 'PT1H', note: 'Everything supplied, imports from India and Nepal included.' },
+  });
+}
+
 // Readings from this site's own monthly files, public/data/<dir>. ahead: hours the source's clock is ahead of UTC.
 async function months(dir, zone, step, ahead, { since, until }, env) {
   const live = until > Date.now(), rows = [], lrows = [];
@@ -548,7 +558,7 @@ const ALL = {
   UY: { country: 'UY', name: 'Uruguay', fn: uy },
   PE: { country: 'PE', name: 'Peru', fn: pe },
   IN: { country: 'IN', name: 'India', fn: india },
-  BD: { country: 'BD', name: 'Bangladesh', fn: bangladesh },
+  BD: { country: 'BD', name: 'Bangladesh', fn: bd },
   GE: { country: 'GE', name: 'Georgia', fn: stored, arg: 'GE' },
   CY: { country: 'CY', name: 'Cyprus', fn: cy },
   HR: { country: 'HR', name: 'Croatia', fn: stored, arg: 'HR' },

@@ -980,33 +980,6 @@ def india(a, b):
     return {'IN': m.days(1, 'Asia/Kolkata')}
 
 
-def bangladesh(a, b):
-    """Power Grid Bangladesh: a page per day with a reading on every hour. Load is everything supplied, imports included."""
-    F, m = ('gas', 'oil', 'coal', 'hydro', 'solar', 'wind', 'nuclear'), Mean()
-
-    def read(d):
-        time.sleep(0.3)
-        s = re.sub(r'<!--.*?-->', '', text(f'https://erp.powergrid.gov.bd/w/generations/view_generations?search={d:%d-%m-%Y}').decode('utf-8', 'replace'), flags=re.S)
-        out = {}
-        for tr in re.findall(r'<tr>(.*?)</tr>', s, flags=re.S):
-            c = [x.strip() for x in re.findall(r'<td[^>]*>(.*?)</td>', tr, flags=re.S)]
-            if len(c) >= 14 and c[0] == f'{d:%d-%m-%Y}' and re.match(r'\d\d:00', c[1]):
-                try:
-                    v = [float(x or 0) for x in c[2:14]]
-                except ValueError:
-                    continue
-                if v[0] and abs(v[0] - sum(v[1:])) <= 0.15 * v[0]:  # typed in by hand: a slip shows when the parts and the total are far apart
-                    out[c[1][:2]] = v
-        return d, out
-    for d, out in pool(read, each_day(a, b), 2):
-        for v in out.values():
-            m.add(d, 'load', v[0])
-            for f, x in zip(F, v[1:]):
-                m.add(d, f, x)
-    days = m.days(1, 'Asia/Dhaka')
-    return {'BD': {d: {k: x for k, x in v.items() if x or k not in ('nuclear', 'wind', 'solar')} for d, v in days.items()}}
-
-
 def georgia(a, b):
     """Georgian State Electrosystem: a file every three minutes, kept for about four weeks; the one on each hour is read."""
     F, m, have = {'HydroPP': 'hydro', 'ThermoPP': 'gas', 'WindPP': 'wind', 'SPP': 'solar', 'Moxmareb': 'load'}, Mean(), load('GE')
@@ -1081,7 +1054,7 @@ SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), 
            'US-REGIONS': (us_regions, dt.date(2019, 1, 1)), 'BR': (br, dt.date(2018, 1, 1)), 'AU': (au, dt.date(2018, 1, 1)),
            'TW': (own('zone=TW', 'TW', 'Asia/Taipei', 6, 8, 0), dt.date(2026, 12, 27)),  # Taiwan only from the day we began to store it
            'AU-WA': (wa, dt.date(2020, 11, 4)), 'UY': (uy, dt.date(2019, 1, 1)), 'CY': (cy, dt.date(2018, 1, 1)), 'PE': (pe, dt.date(2018, 1, 1)),
-           'IN': (india, dt.date(2025, 9, 11)), 'BD': (bangladesh, dt.date(2018, 1, 1)), 'GE': (georgia, dt.date(2026, 11, 28)),
+           'IN': (india, dt.date(2025, 9, 11)), 'GE': (georgia, dt.date(2026, 11, 28)),
            'RE': (edf('RE', '974', 'Indian/Reunion', 12), dt.date(2019, 1, 1)), 'GP': (edf('GP', 'guadeloupe', 'America/Guadeloupe', 12), dt.date(2019, 1, 1)),
            'GF': (edf('GF', 'guyane', 'America/Cayenne', 12), dt.date(2019, 1, 1)), 'MQ': (edf('MQ', 'martinique', 'America/Martinique', 12), dt.date(2019, 1, 1)),
            'COR': (edf('COR', 'corse', 'Europe/Paris', 4), dt.date(2019, 1, 1)),
@@ -1093,7 +1066,7 @@ SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), 
            'RO': (ro, dt.date(2018, 1, 1)), 'MD': (own('zone=MD', 'MD', 'Europe/Chisinau', 6, 8, 0), dt.date(2026, 12, 27)), 'HR': (own('zone=HR', 'HR', 'Europe/Zagreb', 6, 8, 0), dt.date(2026, 12, 28)),
            'BA': (ba, dt.date(2020, 1, 1))}
 FILES = {'DE': 'DE', 'LU': 'LU', 'FI': 'FI', 'US': 'US', 'US-REGIONS': 'US-TEX', 'BR': 'BR', 'AU': 'AU-NSW1', 'TW': 'TW', 'FR': 'FR', 'BE': 'BE', 'GB': 'GB-GBN', 'DK': 'DK1', 'IE': 'IE', 'NO': 'NO1', 'SE': 'SE1',
-         **{c: c for c in ('EE', 'PL', 'CZ', 'HU', 'SI', 'BG', 'LT', 'RO', 'MD', 'BA', 'IT', 'AU-WA', 'UY', 'CY', 'PE', 'IN', 'BD', 'GE', 'HR', 'RE', 'GP', 'GF', 'MQ', 'COR')}}
+         **{c: c for c in ('EE', 'PL', 'CZ', 'HU', 'SI', 'BG', 'LT', 'RO', 'MD', 'BA', 'IT', 'AU-WA', 'UY', 'CY', 'PE', 'IN', 'GE', 'HR', 'RE', 'GP', 'GF', 'MQ', 'COR')}}
 
 # Read in full every day: our own store of Italy still fills with older months. Saved once two years are in.
 WHOLE = {'IT'}
