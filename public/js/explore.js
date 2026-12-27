@@ -177,7 +177,7 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     return { y, g };
   };
   const pts = (ts, y, f) => ts.map((ms, i) => `${x(ms).toFixed(1)},${y(f(i)).toFixed(1)}`);
-  const chart = (H, g, label) => `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="${label}">${g}<line class="cursor" y1="${P.t}" y2="${H - P.b}" x1="-10" x2="-10"/></svg>`;
+  const chart = (H, g, label) => `<div class="plot"><svg viewBox="0 0 ${W} ${H}" class="chart${long ? ' dense' : ''}" role="img" aria-label="${label}">${g}<line class="cursor" y1="${P.t}" y2="${H - P.b}" x1="-10" x2="-10"/></svg><div class="tip" hidden></div></div>`;
   const HG = 200, HL = 140;
   const G = frame(HG, 0, maxG);
   const slot = (b0, i) => { const a = Math.max(P.l, x(b0.t[i])), b = Math.min(W - P.r, x(b0.end[i])), gap = Math.min(4, (b - a) * 0.18), w = Math.min(48, b - a - gap); return [(a + b - w) / 2, w]; };
@@ -213,8 +213,8 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     ${d.stale ? `<div class="stale">The source isn't answering right now. Showing the last data received, fetched ${fmtTime(Date.parse(d.fetched))}.</div>` : ''}
     <section><div class="now" id="now"></div><div class="when" id="when"></div></section>
     <table class="grid mix"><thead><tr><th colspan="2">Generation by fuel<span id="wf"></span></th><th id="unit"></th><th>Share</th></tr></thead><tbody></tbody></table>
-    <section><div class="cap"><h2>Generation over time</h2><span id="rg"></span></div>${chart(HG, G.g, 'Generation by fuel, stacked')}</section>
-    ${L ? `<section><div class="cap"><h2>Load over time</h2><span id="rl"></span></div>${chart(HL, L.g, 'Load')}</section>` : ''}`;
+    <section><h2>Generation</h2>${chart(HG, G.g, 'Generation by fuel, stacked')}</section>
+    ${L ? `<section><h2>Load</h2>${chart(HL, L.g, 'Load')}</section>` : ''}`;
   const put = (vals, load, whenG, whenL, energy, mix = vals, whenF = '') => {
     const tot = stacked(vals).at(-1), u = energy ? scale(Math.max(tot, load || 0), true) : power1, same = !L || whenG === whenL;
     const figure = (name, v, when) => `<div><span>${name}</span><b>${u.num(v)}<small>${u.name}</small></b>${same ? '' : `<div class="when">${when}</div>`}</div>`;
@@ -232,21 +232,31 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
       return `${row(fuels[k], v, fuels[k] === 'other' ? OTHER[selected] : '')}${pos(v) && made[k] ? made[k].shares.map(([f, part]) => row(f, v * part, `Estimated from ${made[k].source}, ${made[k].when}`, true)).join('') : ''}`;
     }).join('');
   };
-  // What the finger or mouse points at is also written above the charts, as the figures at the top may be off the screen.
-  const say = (i, j) => { const w = (id, t) => { const el = box.querySelector(id); if (el) el.textContent = t; }, u = scale(top, long); w('#rg', i == null ? '' : `${when(G0, i, d.resolution)}: ${u.num(stack[i].at(-1))} ${u.name}`); w('#rl', j == null || !L ? '' : `${when(L0, j, d.load.resolution)}: ${u.num(LV[j])} ${u.name}`); };
+  // The box beside the finger or mouse: every fuel with its amount on the first chart, the load on the second.
+  const tips = [...box.querySelectorAll('.tip')], hide = () => tips.forEach((t) => { t.hidden = true; });
+  const tell = (c, i, j) => {
+    const u = scale(top, long), line1 = (name, v, color) => `<div>${color ? `<i style="background:${color}"></i>` : ''}<span>${name}</span><b>${u.num(v)} ${u.name}</b></div>`;
+    const rows = order.filter((k) => /[1-9]/.test(u.num(pos(G0.cols[k][i])))).map((k) => line1(esc(FUELS[fuels[k]] || fuels[k]), G0.cols[k][i], colorOf(fuels[k])));
+    const tip = tips[c], px = c ? x(LT[j]) : x(T[i]);
+    hide();
+    tip.innerHTML = c ? `<p>${when(L0, j, d.load.resolution)}</p>${line1('Load', LV[j])}` : `<p>${when(G0, i, d.resolution)}</p>${rows.join('')}${rows.length === 1 ? '' : `<div class="sum"><span>Generation</span><b>${u.num(stack[i].at(-1))} ${u.name}</b></div>`}`;
+    tip.hidden = false;
+    const at0 = (px / W) * tip.parentNode.clientWidth, w = tip.offsetWidth, room = tip.parentNode.clientWidth - w;
+    tip.style.left = `${Math.max(0, Math.min(room, at0 + 12 + w <= room + w ? at0 + 12 : at0 - 12 - w))}px`;
+  };
   const at = (i, j) => { const f = known(i), col = (x) => G0.cols.map((c) => c[x]); put(col(i), LV[j], when(G0, i, d.resolution), L && when(L0, j, d.load.resolution), long, col(f), f === i ? '' : when(G0, f, d.resolution)); };
   if (sumL) { const got = total(keep.map((i) => d.load.t[i]), [], d.load.resolution); sumL.hours = got.hours; sumL.n = got.n; }
   const name = (s, t, res) => `Total ${mine.name ? `for ${mine.name}` : `since ${new Date(t[0]).getFullYear()}`}${cover(s, mine.from ?? t[0], mine.to ?? t.at(-1) + (native(res) === 'd' ? 24 : 0) * 3600e3, res)}`;
   const charts = [...box.querySelectorAll('.chart')], curs = charts.map((c) => c.querySelector('.cursor'));
   const line = (px) => curs.forEach((c) => { c.setAttribute('x1', px); c.setAttribute('x2', px); });
-  const rest = () => { line(-10); say(); if (mine.kind === 'live') at(n - 1, LV.length - 1); else put(sumG.cols, sumL?.cols[0], name(sumG, d.t, d.resolution), sumL && name(sumL, d.load.t, d.load.resolution), true); };
+  const rest = () => { line(-10); hide(); if (mine.kind === 'live') at(n - 1, LV.length - 1); else put(sumG.cols, sumL?.cols[0], name(sumG, d.t, d.resolution), sumL && name(sumL, d.load.t, d.load.resolution), true); };
   rest();
-  charts.forEach((ch) => { // pointing at either chart reads both at the same moment
+  charts.forEach((ch, c) => { // pointing at either chart reads both at the same moment
     const read = (e) => {
       const px = new DOMPoint(e.clientX, e.clientY).matrixTransform(ch.getScreenCTM().inverse()).x;
       const i = near(T, t0 + ((px - P.l) / (W - P.l - P.r)) * (t1 - t0));
       const j = L ? near(LT, T[i]) : null;
-      line(x(T[i])); at(i, j); say(i, j);
+      line(x(T[i])); at(i, j); tell(c, i, j);
     };
     ch.addEventListener('pointermove', read);
     ch.addEventListener('pointerdown', read);

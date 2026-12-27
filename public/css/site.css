@@ -121,17 +121,23 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .now b { font-size: 28px; line-height: 1.2; font-weight: 600; letter-spacing: -0.03em; }
 .now b small { font-size: 14px; font-weight: 400; letter-spacing: 0; color: var(--muted); margin-left: 4px; }
 .when { font-size: 12px; color: var(--dim); margin-top: 2px; }
-.cap { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
-.cap h2 { font-size: 14px; font-weight: 500; margin: 0; white-space: nowrap; }
-.cap span { text-align: right; }
+.live h2 { font-size: 14px; font-weight: 500; margin: 0 0 8px; }
 .wait { height: 200px; display: grid; place-items: center; text-align: center; padding: 0 24px; color: var(--dim); border: 1px solid var(--line); border-radius: 6px; font-size: 13px; }
 .chart { width: 100%; display: block; touch-action: pan-y; cursor: crosshair; }
 .chart .gl { stroke: var(--line); }
 .chart .ax { fill: var(--dim); font: 11px var(--sans); }
 .chart polygon, .chart rect { stroke: var(--bg); stroke-width: .6; }
+.chart.dense polygon { stroke: none; }
 .chart .loadbar { fill: var(--muted); }
 .chart .loadline { fill: none; stroke: var(--text); stroke-width: 2; stroke-linejoin: round; }
 .chart .cursor { stroke: var(--text); }
+.plot { position: relative; }
+.tip { position: absolute; top: 0; z-index: 2; pointer-events: none; background: var(--bg); border: 1px solid var(--line-2); border-radius: 6px; padding: 8px 10px; font-size: 12px; line-height: 1.55; white-space: nowrap; box-shadow: 0 4px 14px rgb(0 0 0 / .08); }
+.tip p { margin: 0 0 4px; color: var(--muted); }
+.tip div { display: flex; align-items: center; gap: 7px; }
+.tip i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+.tip b { margin-left: auto; padding-left: 14px; font-weight: 500; }
+.tip .sum { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
 .stale { font-size: 13px; border: 1px solid var(--line-2); border-radius: 6px; padding: 10px 12px; }
 
 /* sections below the map */
