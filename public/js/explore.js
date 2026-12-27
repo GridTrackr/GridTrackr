@@ -1,7 +1,7 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
 import { makeMap, zoomFor } from '/js/map.js?v=29';
-import { power, dominant, colorOf, FUELS, OTHER, inside } from '/js/power.js?v=24';
+import { power, dominant, colorOf, FUELS, OTHER, inside } from '/js/power.js?v=25';
 import { makePeriod, bins, total, native, nameOf } from '/js/period.js?v=8';
 import { icon } from '/js/icons.js?v=3';
 
@@ -28,8 +28,7 @@ const EXTRA = { Amprion: { name: 'Amprion', url: 'https://www.amprion.net/' },
 function sourceLine(section, d, extra = []) {
   const all = cited[section].filter((k) => d.source || !countries[selected]?.total?.includes(k)).map((k) => cov.sources[k]).filter((x, i, a) => a.findIndex((y) => y.name === x.name) === i); // each operator once; one that gives a country's live total is not in the daily files
   const said = all.filter((x) => d.source?.name.includes(x.name.split(' ')[0])); // where a country has several, the ones behind this very period
-  const both = said.length === 2 && said.some((x) => x.name === 'Statnett'); // Norway live: Statnett has the total and the load, Elhub the fuels
-  const mine = !said.length ? all : both && section !== 'generation' ? said.filter((x) => (x.name === 'Statnett') === (section === 'load')) : said;
+  const mine = !said.length ? all : section === 'load' && said.some((x) => x.name === 'Elhub') ? said.filter((x) => x.name === 'Statnett') : said; // Norway's live load is all Statnett's
   const list = [...mine, ...extra.filter(Boolean).map((k) => EXTRA[k])];
   return `<p class="src">Source${list.length > 1 ? 's' : ''}: ${list.map((x) => {
     const licence = !x.licence || x.credit || x.licence === 'No licence stated' ? '' : x.terms ? ` (<a href="${esc(x.terms)}" target="_blank" rel="noopener license">${esc(x.licence)}</a>)` : ` (${esc(x.licence)})`;
@@ -200,6 +199,11 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     }
     return { y, g };
   };
+  // Where hours are missing nothing is drawn: [first, after last] of each stretch without a gap.
+  const runs = (ts) => {
+    const wide = Math.max(3 * 3600e3, 4 * Math.min(Infinity, ...ts.slice(1).map((t, i) => t - ts[i]))), at = [0, ...ts.map((t, i) => i).filter((i) => i && ts[i] - ts[i - 1] > wide), ts.length];
+    return at.slice(1).map((b, i) => [at[i], b]);
+  };
   const pts = (ts, y, f) => ts.map((ms, i) => `${x(ms).toFixed(1)},${y(f(i)).toFixed(1)}`);
   const chart = (H, g, label) => `<div class="plot"><svg viewBox="0 0 ${W} ${H}" class="chart${long ? ' dense' : ''}" role="img" aria-label="${label}">${g}<line class="cursor" y1="${P.t}" y2="${H - P.b}" x1="-10" x2="-10"/></svg><div class="tip" hidden></div></div>`;
   const HG = 200, HL = 140;
@@ -210,13 +214,13 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
       const [left, w] = slot(G0, i);
       fuels.forEach((f, k) => { const lo = k ? stack[i][k - 1] : 0, hi = stack[i][k]; if (hi > lo) G.g += `<rect x="${left.toFixed(1)}" width="${w.toFixed(1)}" y="${G.y(hi).toFixed(1)}" height="${(G.y(lo) - G.y(hi)).toFixed(1)}" style="fill:${colorOf(f)}"/>`; });
     });
-  } else fuels.forEach((f, k) => { G.g += `<polygon points="${pts(T, G.y, (i) => stack[i][k]).concat(pts(T, G.y, (i) => (k ? stack[i][k - 1] : 0)).reverse()).join(' ')}" style="fill:${colorOf(f)}"/>`; });
+  } else for (const run of runs(T)) fuels.forEach((f, k) => { G.g += `<polygon points="${pts(T, G.y, (i) => stack[i][k]).slice(...run).concat(pts(T, G.y, (i) => (k ? stack[i][k - 1] : 0)).slice(...run).reverse()).join(' ')}" style="fill:${colorOf(f)}"/>`; });
   let L = null;
   if (hasLoad) {
     const st = niceStep((bars ? maxL : maxL - minL) || maxL || 1);
     L = frame(HL, bars ? 0 : Math.max(0, Math.floor(minL / st) * st), Math.ceil(maxL / st + 1e-9) * st);
     if (bars) LV.forEach((v, i) => { const [left, w] = slot(L0, i); L.g += `<rect x="${left.toFixed(1)}" width="${w.toFixed(1)}" y="${L.y(v).toFixed(1)}" height="${(L.y(0) - L.y(v)).toFixed(1)}" class="loadbar"/>`; });
-    else L.g += `<polyline points="${pts(LT, L.y, (i) => LV[i]).join(' ')}" class="loadline"/>`;
+    else for (const run of runs(LT)) L.g += `<polyline points="${pts(LT, L.y, (i) => LV[i]).slice(...run).join(' ')}" class="loadline"/>`;
   }
   const near = (ts, ms) => ts.reduce((b, t, j) => (Math.abs(t - ms) < Math.abs(ts[b] - ms) ? j : b), 0);
   // Says so when a total does not cover its whole period: it is still running, or the source has gaps.

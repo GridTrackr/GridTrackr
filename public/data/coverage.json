@@ -65,7 +65,7 @@
    "url": "https://dados.ons.org.br",
    "licence": "CC BY",
    "terms": "https://creativecommons.org/licenses/by/4.0/",
-   "caveat": "Published about two days later. Thermal includes nuclear."
+   "caveat": "Live. Thermal includes nuclear."
   },
   "taipower": {
    "name": "Taiwan Power Company",
@@ -148,7 +148,7 @@
    "name": "Statnett",
    "url": "https://www.statnett.no/en/for-stakeholders-in-the-power-industry/data-from-the-power-system/",
    "licence": "No licence stated",
-   "caveat": "Live total from Statnett."
+   "caveat": "Live."
   },
   "elhub": {
    "name": "Elhub",
@@ -1669,6 +1669,9 @@
     "SE2",
     "SE3",
     "SE4"
+   ],
+   "total": [
+    "statnett"
    ]
   },
   "EE": {

@@ -20,7 +20,7 @@ PROXY_HOSTS = {'api.energidataservice.dk', 'www.smartgriddashboard.com', 'data.f
                'www.ceps.cz', 'rtdwweb.mavir.hu', 'www.eles.si', 'www.eso.bg', 'driftsdata.statnett.no', 'api.elhub.no', 'www.transelectrica.ro',
                'moldelectrica.md', 'www.litgrid.eu', 'www.nosbih.ba', 'data.wa.aemo.com.au', 'pronos.adme.com.uy', 'opendata-corse.edf.fr', 'opendata-guadeloupe.edf.fr', 'www.hops.hr', 'tsoc.org.cy', 'www.coes.org.pe', 'npp.gov.in', 'admin.gse.com.ge',
                'www.ast.lv', 'apps.grupoice.com', 'www.cndc.bo', 'wl12.amm.org.gt', 'dataservices.acelerex.com', 'sitr.cnd.com.pa', 'www.cndc.gob.ni', 'www.cenace.gob.ec', 'grafik.kraftnat.ax',
-               'dashboard.energy.mn', 'gendata.pucsl.gov.lk', 'ytbsbilgi.teias.gov.tr', 'www.amprion.net'}
+               'dashboard.energy.mn', 'gendata.pucsl.gov.lk', 'ytbsbilgi.teias.gov.tr', 'www.amprion.net', 'integra.ons.org.br'}
 
 RELOAD = b"""<script>
 (() => {

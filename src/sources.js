@@ -7,13 +7,15 @@
 
 import { REGIONS as AU_REGIONS, collect as auCollect, regionRows as auRows } from './aemo.js';
 import { FUELS, HOUR, iso, getJson, getRaw, build, localMs } from './common.js';
-import { nordic, statnett, SETTLED, ee, lv, pl, cz, hu, si, bg, it, uy, cy, pe, stored } from './europe.js';
+import { liveOf, perHour, LIVE_FOR } from './live.js';
+import { nordic, statnett, sweden, SETTLED, ee, lv, pl, cz, hu, si, bg, it, uy, cy, pe, stored } from './europe.js';
 import { india, mn, lk } from './asia.js';
 import { cr, bo, gt, bb } from './america.js';
 import { collect as waCollect } from './wa.js';
 import { OFF } from '../public/js/off.js';
 export { collectEU, collectIT } from './europe.js';
 export { collectLK } from './asia.js';
+export { collectLive } from './live.js';
 
 /* ---------------- Germany: SMARD (Bundesnetzagentur), 15 min ---------------- */
 const SMARD = { 1223: 'lignite', 1224: 'nuclear', 1225: 'wind_offshore', 1226: 'hydro', 1227: 'other', 1228: 'other',
@@ -447,13 +449,19 @@ async function br({ since, until }, env, sub) {
       if (c[7] !== '') lrows.push([ms, Number(c[7])]);
     }
   }
+  // The newest days from ONS's live page, which is minutes old; they also replace the file's own newest day, where solar on roofs is still missing.
+  const own = perHour(await liveOf(sub === 'SIN' ? 'BR' : `BR-${sub}`, { since, until }, env)), mine = new Set(own.map(([ms]) => ms));
+  if (mine.size) {
+    for (const list of [rows, lrows]) list.splice(0, list.length, ...list.filter((r) => !mine.has(r[0])));
+    for (const [ms, { load, ...o }] of own) { lrows.push([ms, load]); for (const [f, v] of Object.entries(o)) rows.push([ms, f, v]); }
+  }
   if (live) { const last = Math.max(0, ...lrows.map((r) => r[0])), keep = (r) => r[0] > last - 48 * HOUR; return brOut(rows.filter(keep), lrows.filter(keep)); }
   return brOut(rows, lrows);
 }
 const brOut = (rows, lrows) => build(rows, {
   resolution: 'PT1H',
-  source: { name: 'ONS Dados Abertos', url: 'https://dados.ons.org.br', licence: 'CC BY', credit: 'Operador Nacional do Sistema Elétrico (ONS)' },
-  note: 'Published about two days later. Thermal includes nuclear. Small solar on roofs is not included.',
+  source: { name: 'ONS', url: 'https://dados.ons.org.br', licence: 'CC BY', credit: 'Operador Nacional do Sistema Elétrico (ONS)' },
+  note: 'Live figures collected by GridTrackr since 27 December 2026; the hourly file before that. Thermal includes nuclear, solar includes roofs.',
   load: { rows: lrows, resolution: 'PT1H', note: 'Load of the interconnected system.' },
 });
 
@@ -642,6 +650,7 @@ const ALL = {
 export const ZONES = Object.fromEntries(Object.entries(ALL).filter(([, z]) => !OFF.includes(z.country)));
 // Countries whose operator publishes its own total; used instead of adding the zones up.
 const COUNTRY_TOTAL = { US: { fn: us, arg: 'US48' }, BR: { fn: br, arg: 'SIN' },
+  SE: { fn: sweden, recent: LIVE_FOR, zones: true },
   NO: { fn: statnett, recent: SETTLED } }; // only for this long back; before that the zones are added up
 export const COUNTRY_NAMES = { DE: 'Germany', GR: 'Greece', LU: 'Luxembourg', FR: 'France', GB: 'United Kingdom', BE: 'Belgium', DK: 'Denmark', IE: 'Ireland', FI: 'Finland', NO: 'Norway', SE: 'Sweden', US: 'United States', AU: 'Australia', BR: 'Brazil', TW: 'Taiwan', NZ: 'New Zealand' };
 export const zonesOf = (country) => Object.keys(ZONES).filter((z) => ZONES[z].country === country && !ZONES[z].within);
@@ -720,11 +729,14 @@ export async function getCountry(country, env, period) {
   const own = COUNTRY_TOTAL[country];
   if (own && !(own.recent && period && period.to < Date.now() - own.recent)) {
     const { fn, arg } = own;
-    const span = spanOf(period), out = trim(await fn(span, env, arg), span, period);
+    const span = spanOf(period), out = trim(await fn(span, env, own.zones ? () => addUp(country, zs, env, period, span) : arg), span, period);
     return { zone: null, country, name: COUNTRY_NAMES[country] || country, aggregated: true, zones: zs, ...out,
       fuels: Object.fromEntries(Object.keys(out.series).map((f) => [f, FUELS[f]])), fetched: iso(Date.now()) };
   }
-  const span = spanOf(period), parts = await Promise.all(zs.map((z) => getPower(z, env, period, span)));
+  return addUp(country, zs, env, period, spanOf(period));
+}
+async function addUp(country, zs, env, period, span) {
+  const parts = await Promise.all(zs.map((z) => getPower(z, env, period, span)));
   const res = coarsest(parts.map((p) => p.resolution));
   const { T, series } = sumZones(parts, res);
   let load = null;

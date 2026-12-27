@@ -3,6 +3,7 @@
 import { HOUR, iso, getJson, getRaw, fetchOk, build, localMs, localDay } from './common.js';
 import { ec, ni, pa } from './america.js';
 import { tr } from './asia.js';
+import { liveOf, perHour } from './live.js';
 
 const DAY = 24 * HOUR, Q = 15 * 60e3;
 const NONE = 'No licence stated by the source';
@@ -78,19 +79,41 @@ async function elhub(span, zone) {
 }
 
 /* ---------------- Norway as a whole: Statnett, hourly and live; split by source up to where Elhub has got ---------------- */
-export async function statnett({ since, until }) {
-  const end = Math.min(until, Date.now());
-  const [d, split] = await Promise.all([
+export async function statnett(span, env) {
+  const { since, until } = span, end = Math.min(until, Date.now());
+  const [d, split, own] = await Promise.all([
     getJson(`https://driftsdata.statnett.no/restapi/ProductionConsumption/GetData?${new URLSearchParams({ FromInTicks: since, ToInTicks: end, Frequency: 'Hours' })}`),
     elhubFuel(since, Math.ceil(end / HOUR) * HOUR).catch((e) => { console.error('elhub', e.message); return []; }), // the live total alone is still worth showing
+    liveOf('NO', span, env).then(perHour),
   ]);
   const sums = new Map(), done = split.reduce((m, r) => Math.max(m, r[0]), 0);
   for (const [ms, f, v] of split) sums.set(`${ms} ${f}`, [ms, f, (sums.get(`${ms} ${f}`)?.[2] || 0) + v]); // the five areas together
   const at = (v) => v.map((x, i) => [d.StartPointUTC + i * d.PeriodTickMs, x]).filter((r) => r[0] >= since);
-  return build([...sums.values(), ...at(d.Production).filter((r) => r[0] > done).map(([ms, x]) => [ms, 'total', x])], {
+  const now = own.filter(([ms]) => ms > done), mine = new Set(now.map(([ms]) => ms)); // Statnett's own split by source, for the hours Elhub does not have yet
+  const fresh = now.flatMap(([ms, { load, ...o }]) => Object.entries(o).map(([f, v]) => [ms, f, v]));
+  return build([...sums.values(), ...fresh, ...at(d.Production).filter((r) => r[0] > done && !mine.has(r[0])).map(([ms, x]) => [ms, 'total', x])], {
     whole: true, resolution: 'PT1H', source: { name: 'Elhub + Statnett', url: 'https://elhub.no/data/', licence: `CC BY 4.0 (Elhub) + ${NONE} (Statnett)`, credit: 'Elhub, Statnett' },
-    note: 'Metered production by source (Elhub) through yesterday, then the live total (Statnett), which is not split by source.',
+    note: 'Metered production by source (Elhub) through yesterday, then live figures from Statnett.',
     load: { rows: at(d.Consumption), resolution: 'PT1H', note: 'Production plus net imports.' },
+  });
+}
+
+/* ---------------- Sweden as a whole: live from Statnett, before that the settled figures of the four zones ---------------- */
+// Statnett, Norway's operator, shows Sweden's figures as Svenska kraftnät sends them, by the quarter of an hour.
+export async function sweden(span, env, zones) {
+  const live = span.until > Date.now(), own = await liveOf('SE', { ...span, since: span.since - (live ? DAY : 0) }, env), newest = own.at(-1)?.[0];
+  const from = live && newest ? newest - 2 * DAY : span.since, old = own.length && own[0][0] <= from + HOUR ? null : await zones(); // two full days of live figures need nothing else
+  const settled = old ? Math.max(0, ...old.t.map((x) => Date.parse(x))) : from - 1, fresh = own.filter(([ms]) => ms > settled);
+  if (!fresh.length) return old;
+  const keep = (ms) => ms > from - 1, rows = fresh.filter(([ms]) => keep(ms)).flatMap(([ms, { load, ...o }]) => Object.entries(o).map(([f, v]) => [ms, f, v])), lrows = fresh.filter(([ms]) => keep(ms)).map(([ms, o]) => [ms, o.load]);
+  if (old) {
+    for (const [f, v] of Object.entries(old.series)) v.forEach((x, i) => { const ms = Date.parse(old.t[i]); if (keep(ms)) rows.push([ms, f, x]); });
+    old.load?.t.forEach((x, i) => { const ms = Date.parse(x); if (keep(ms) && ms <= settled) lrows.push([ms, old.load.mw[i]]); });
+  }
+  return build(rows, {
+    whole: true, resolution: 'PT15M', source: { name: old ? 'eSett + Statnett' : 'Statnett', url: 'https://www.statnett.no/en/for-stakeholders-in-the-power-industry/data-from-the-power-system/', licence: old ? `CC0 1.0 (eSett) + ${NONE} (Statnett)` : NONE, credit: old ? 'eSett, Statnett' : 'Statnett' },
+    note: 'Live figures from Statnett, collected by GridTrackr since 27 December 2026; settled figures from eSett before that. Live, solar and heat and power plants are in other.',
+    load: { rows: lrows, resolution: 'PT15M', note: 'Consumption.' },
   });
 }
 
