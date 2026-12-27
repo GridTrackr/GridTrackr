@@ -77,7 +77,7 @@ async function lkDay(day) { // { ms: { fuel: MW } } of a UTC day
   return Object.fromEntries(Object.entries(out).filter(([, o]) => o.hydro > 0 && o.coal !== undefined));
 }
 export async function collectLK(env, off = []) {
-  if (off.includes('LK') || new Date().getUTCMinutes() >= 5) return; // once an hour
+  if (off.includes('LK') || new Date().getUTCMinutes() >= 15) return; // once an hour, with two more tries: its server is slow
   const today = Math.floor(Date.now() / DAY) * DAY;
   for (let d = today - 8 * DAY; d < today; d += DAY) {
     const day = iso(d).slice(0, 10), n = Object.keys((await env.GT.get(`lk:${day}`, 'json')) || {}).length;
