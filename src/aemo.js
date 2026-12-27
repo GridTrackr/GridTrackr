@@ -3,6 +3,8 @@
 // (a few intervals per run, newest first) instead of being fetched when someone opens the page.
 //   Dispatch_SCADA      output of every plant unit (DUID), MW
 //   DispatchIS_Reports  REGIONSUM: TOTALDEMAND per region (operational demand, excludes rooftop solar)
+//   ROOFTOP_PV          rooftop solar per region and half hour, some 20 minutes later; it is added to solar and to demand.
+//                       AEMO's own forecast stands in until then.
 // NEMWEB times are market time (AEST, UTC+10 all year) and mark the END of the interval.
 import { DUIDS } from './aemo-duids.js';
 
@@ -60,6 +62,41 @@ function parseDemand(text) {
   return d;
 }
 
+// Rooftop solar per half hour: { region: MW } by start of the half hour.
+function parseRoof(text, at, value) {
+  const by = {};
+  let head = null;
+  for (const line of text.split('\n')) {
+    const c = line.split(',').map((x) => x.replace(/"/g, ''));
+    if (c[0] === 'I') head = [at, 'REGIONID', value].map((k) => c.indexOf(k));
+    if (c[0] !== 'D') continue;
+    const [t, r, mw] = head.map((i) => c[i]);
+    if (REGIONS[r] && mw !== '') (by[startMs(t.replace(/\D/g, '')) - 25 * 60e3] ||= {})[r] = Number(mw);
+  }
+  return by;
+}
+async function rooftop(state, get, now, max) {
+  const latest = (html, kind) => [...new Set([...html.matchAll(new RegExp(`PUBLIC_ROOFTOP_PV_${kind}_(\\d{12})\\d*_\\d+\\.zip`, 'g'))].map((m) => m[0]))].sort().reverse();
+  const base = `${NEMWEB}/ROOFTOP_PV`, half = 30 * 60e3;
+  state.roof ||= {};
+  for (const k of Object.keys(state.roof)) if (now - +k > KEEP + 3 * 3600e3) delete state.roof[k];
+  const last = Math.max(0, ...Object.keys(state.roof).map(Number)), full = Object.keys(state.roof).length >= KEEP / half;
+  if (full && now - last < 2 * half - 12 * 60e3) return; // nothing new to expect yet
+  const stamp = (f) => startMs(f.match(/_(\d{12})\d*_\d+\.zip/)[1]) - 25 * 60e3;
+  // The time in a file's name is when it was made: the half hour it holds ended up to half an hour earlier.
+  const files = latest(await get(`${base}/ACTUAL/`, 'text'), 'ACTUAL_MEASUREMENT').filter((f) => now - stamp(f) < KEEP + 2 * half && !(state.roofFiles || []).includes(f)).slice(0, max);
+  await Promise.all(files.map(async (f) => {
+    try { Object.assign(state.roof, parseRoof(await unzipText(await get(`${base}/ACTUAL/${f}`, 'bytes')), 'INTERVAL_DATETIME', 'POWER')); (state.roofFiles ||= []).push(f); } catch { /* tried again next run */ }
+  }));
+  state.roofFiles = (state.roofFiles || []).sort().slice(-110);
+  const [f] = latest(await get(`${base}/FORECAST/`, 'text'), 'FORECAST');
+  if (f && f !== state.roofNextFile) {
+    const all = parseRoof(await unzipText(await get(`${base}/FORECAST/${f}`, 'bytes')), 'INTERVAL_DATETIME', 'POWERMEAN');
+    state.roofNext = { ...Object.fromEntries(Object.entries(state.roofNext || {}).filter(([k]) => now - +k < 4 * 3600e3)), ...Object.fromEntries(Object.entries(all).filter(([k]) => +k - now < 3 * 3600e3)) };
+    state.roofNextFile = f;
+  }
+}
+
 // Add missing intervals to the store, newest first, at most `max` per kind (each costs one request).
 // state: { iv: { [startMs]: { g?: {region: {fuel: MW}}, d?: {region: MW} } } }
 export async function collect(state, get, max = 8) {
@@ -84,6 +121,7 @@ export async function collect(state, get, max = 8) {
       (state.iv[k] || (state.iv[k] = {}))[kind] = kind === 'g' ? parseScada(text) : parseDemand(text);
     } catch { /* skipped this run, tried again next run */ }
   }));
+  await rooftop(state, get, now, max).catch((e) => console.error('rooftop', e.message));
   state.updated = new Date(now).toISOString();
   return { state, added: todo.length };
 }
@@ -93,8 +131,10 @@ export function regionRows(state, region, since) {
   const rows = [], lrows = [];
   for (const [k, o] of Object.entries(state?.iv || {})) {
     const ms = +k; if (ms < since) continue;
-    if (o.g?.[region]) for (const [f, v] of Object.entries(o.g[region])) rows.push([ms, f, v]);
-    if (o.d?.[region] !== undefined) lrows.push([ms, o.d[region]]);
+    const half = Math.floor(ms / (30 * 60e3)) * 30 * 60e3, roof = state.roof?.[half]?.[region] ?? state.roofNext?.[half]?.[region];
+    if (roof === undefined) continue; // too low without it
+    if (o.g?.[region]) { for (const [f, v] of Object.entries(o.g[region])) rows.push([ms, f, v]); rows.push([ms, 'solar', roof]); }
+    if (o.d?.[region] !== undefined) lrows.push([ms, o.d[region] + roof]);
   }
   return { rows, lrows };
 }

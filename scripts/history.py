@@ -144,18 +144,52 @@ def be(a, b):
         d = dt.date.fromisoformat(r['d'])
         if a <= d <= b and r['n'] >= 84:  # Elia leaves the value empty while a plant type is not producing: that counts as zero
             out[d][fuels.get(r['fueltypeentsoe'], 'other')] += (r['p'] or 0) / (hours(d, 'Europe/Brussels') * 4)
-    for r in get(f'{base}/ods003/exports/json', select='avg(eliagridload) as p,count(eliagridload) as n', group_by="date_format(datetime, 'yyyy-MM-dd') as d", **q):
+    for r in get(f'{base}/ods001/exports/json', select='avg(totalload) as p,count(totalload) as n', group_by="date_format(datetime, 'yyyy-MM-dd') as d", **q):
         d = dt.date.fromisoformat(r['d'])
         if d in out and r['p'] is not None and r['n'] >= 84:
             out[d]['load'] = r['p']
     return {'BE': out}
 
 
-def gb_load(a, b):
+def gb_local(a, b):
+    """Solar and small wind on Britain's local networks, NESO's estimates per half hour: { utc: (solar, wind) }.
+    Also kept per month in public/data/gb for the API, with the forecast for the coming days in case NESO does not answer."""
+    api, out, z = 'https://api.neso.energy/api/3/action', {}, zoneinfo.ZoneInfo('Europe/London')
+    years = {r['name'][-4:]: r['id'] for r in get(f'{api}/package_show', id='historic-demand-data')['result']['resources'] if r['format'] == 'CSV'}
+    for k, rid in enumerate([years[str(y)] for y in range(a.year, b.year + 1) if str(y) in years] + ['177f6fa4-ae49-4182-81ea-0c6b35f26ca6']):  # the last one is the newest two months
+        if k:
+            time.sleep(31)  # NESO allows two of these requests a minute
+        q = f'SELECT "SETTLEMENT_DATE" AS d,"SETTLEMENT_PERIOD" AS p,"EMBEDDED_SOLAR_GENERATION" AS s,"EMBEDDED_WIND_GENERATION" AS w FROM "{rid}"'
+        for r in get(f'{api}/datastore_search_sql', sql=q)['result']['records']:
+            d = dt.date.fromisoformat(r['d'][:10]) if r['d'][:4].isdigit() else dt.datetime.strptime(r['d'], '%d-%b-%Y' if len(r['d']) == 11 else '%d-%b-%y').date()  # each year writes its dates in its own way
+            if a - DAY <= d <= b + 4 * DAY and r['s'] is not None and r['w'] is not None:
+                out[dt.datetime.combine(d, dt.time(), z).astimezone(UTC) + (int(r['p']) - 1) * dt.timedelta(minutes=30)] = (round(float(r['s'])), round(float(r['w'])))
+    folder, by = OUT.parent / 'gb', collections.defaultdict(dict)
+    folder.mkdir(exist_ok=True)
+    for t, v in out.items():
+        by[f'{t:%Y-%m}'][t] = v
+    for m, new in by.items():
+        t0, p = dt.datetime.fromisoformat(f'{m}-01T00:00+00:00'), folder / f'{m}.json'
+        n = round(((t0 + 32 * DAY).replace(day=1) - t0) / dt.timedelta(minutes=30))
+        old = json.loads(p.read_text()) if p.exists() else {'solar': [None] * n, 'wind': [None] * n}
+        for t, v in new.items():
+            i = round((t - t0) / dt.timedelta(minutes=30))
+            old['solar'][i], old['wind'][i] = v
+        p.write_text(json.dumps({'t0': f'{t0:%Y-%m-%dT%H:%MZ}', 'solar': old['solar'], 'wind': old['wind']}, separators=(',', ':')))
+    return out
+
+
+def gb_half(day, period):
+    return dt.datetime.combine(dt.date.fromisoformat(day), dt.time(), zoneinfo.ZoneInfo('Europe/London')).astimezone(UTC) + (period - 1) * dt.timedelta(minutes=30)
+
+
+def gb_load(a, b, local):
     m = Mean()
     for y in range(a.year, b.year + 1):
         for r in get('https://data.elexon.co.uk/bmrs/api/v1/demand/outturn/stream', settlementDateFrom=max(a, dt.date(y, 1, 1)), settlementDateTo=min(b, dt.date(y, 12, 31))):
-            m.add(dt.date.fromisoformat(r['settlementDate']), 'load', r['initialDemandOutturn'])
+            e = local.get(gb_half(r['settlementDate'], r['settlementPeriod']))
+            if e and r['initialDemandOutturn'] is not None:
+                m.add(dt.date.fromisoformat(r['settlementDate']), 'load', r['initialDemandOutturn'] + sum(e))
     return {d: v['load'] for d, v in m.days(2, 'Europe/London').items()}
 
 
@@ -170,15 +204,23 @@ def gb(a, b):
             if r['fuelType'] in fuels and r['generation'] is not None:
                 by[r['settlementDate'], r['settlementPeriod'], r['fuelType']] = r['generation']
         return by
-    m = Mean()
+    m, local = Mean(), gb_local(a, b)
     half = collections.defaultdict(float)
     for by in pool(one, list(months(a, b)), 5):
         for (d, p, f), v in by.items():
             half[d, p, fuels[f]] += v
+    for d, p in {k[:2] for k in half}:
+        e = local.get(gb_half(d, p))
+        if e:
+            half[d, p, 'solar'] += e[0]
+            half[d, p, 'wind'] += e[1]
+        else:  # without the local part the total would be too low
+            for f in set(fuels.values()):
+                half.pop((d, p, f), None)
     for (d, p, f), v in half.items():
         m.add(dt.date.fromisoformat(d), f, v)
     out = m.days(2, 'Europe/London')
-    for d, v in gb_load(a, b).items():
+    for d, v in gb_load(a, b, local).items():
         if d in out:
             out[d]['load'] = v
     return {'GB-GBN': out}
@@ -301,6 +343,8 @@ def au_file(url):
         except urllib.error.HTTPError as e:
             if e.code == 404 or k == 3:
                 raise
+            if e.code in (403, 429):
+                time.sleep(60)
         except (urllib.error.URLError, TimeoutError, ConnectionError):
             if k == 3:
                 raise
@@ -352,6 +396,49 @@ def au_sums(scada, regions):
     return dict(s), {k: len(v) for k, v in times.items()}, unknown
 
 
+def au_roof(days):
+    """Rooftop solar per region and day: { (region, day): MW }. AEMO publishes it apart from the plants, and its demand leaves it out."""
+    days, old, new, jobs = set(days), set(), set(), []
+    for m in {d.replace(day=1) for d in days}:
+        nxt = (m + 32 * DAY).replace(day=1)
+        if (TODAY - nxt).days >= 20:
+            name = f'PUBLIC_ARCHIVE%23ROOFTOP_PV_ACTUAL%23FILE01%23{m:%Y%m}010000.zip' if m >= dt.date(2024, 8, 1) else f'PUBLIC_DVD_ROOFTOP_PV_ACTUAL_{m:%Y%m}010000.zip'
+            jobs.append(f'{NEMWEB}/Data_Archive/Wholesale_Electricity/MMSDM/{m:%Y}/MMSDM_{m:%Y_%m}/MMSDM_Historical_Data_SQLLoader/DATA/{name}')
+        else:
+            new |= {d for d in days if d.replace(day=1) == m}
+    for where in ('Archive', 'Current'):  # one file per week, named after its first day, then one per half hour
+        if new:
+            page = text(f'{NEMWEB}/Reports/{where}/ROOFTOP_PV/ACTUAL/').decode('utf-8', 'replace')
+            for n, t in sorted(set(re.findall(r'(PUBLIC_ROOFTOP_PV_ACTUAL_MEASUREMENT_(\d{8})\w*\.zip)', page))):
+                f = dt.datetime.strptime(t, '%Y%m%d').date()
+                held = {f + i * DAY for i in range(7)} if where == 'Archive' else {f, f - DAY}
+                if held & new:
+                    jobs.append(f'{NEMWEB}/Reports/{where}/ROOFTOP_PV/ACTUAL/{n}')
+                    old |= held if where == 'Archive' else set()
+            new -= old
+    best = {}
+
+    def one(url):
+        head, out = None, []
+        time.sleep(0.5)  # NEMWEB refuses whoever asks for too much at once
+        for line in au_file(url):
+            c = line.rstrip().split(',')
+            if c[0] == 'I':
+                head = [c.index(k) for k in ('INTERVAL_DATETIME', 'REGIONID', 'POWER', 'QI', 'TYPE')]
+            elif c[0] == 'D' and c[head[2]]:
+                t, r, mw, qi, kind = (c[i].strip('"') for i in head)
+                out.append((t, r, float(qi or 0), kind == 'MEASUREMENT', float(mw)))
+        return out
+    for rows in pool(one, [(j,) for j in jobs], 2):
+        for t, r, *v in rows:
+            if r in NEM and v > best.get((t, r), []):
+                best[t, r] = v
+    s = collections.defaultdict(list)
+    for (t, r), v in best.items():
+        s[r, (dt.datetime.strptime(t, '%Y/%m/%d %H:%M:%S') - dt.timedelta(minutes=30)).date()].append(v[2])
+    return {k: sum(v) / len(v) for k, v in s.items() if k[1] in days and len(v) >= 44}
+
+
 def au(a, b):
     """AEMO's monthly archive, and its daily one for the months that are not in there yet. Days are in market time (UTC+10)."""
     have = set(load('AU-NSW1')) if (b - a).days < 60 else set()  # the daily run reads only what is new
@@ -386,6 +473,15 @@ def au(a, b):
         n = count[d, 'l' if f == 'load' else 'g']
         if a <= d <= b and n >= 260 and f'AU-{r}' in out:  # of 288
             out[f'AU-{r}'][d][f] = v / n
+    roof = au_roof({d for v in out.values() for d in v})
+    for zone, v in out.items():
+        for d in list(v):
+            if (zone[3:], d) not in roof:
+                del v[d]  # too low without it; tried again the next day
+                continue
+            v[d]['solar'] = v[d].get('solar', 0) + roof[zone[3:], d]
+            if 'load' in v[d]:
+                v[d]['load'] += roof[zone[3:], d]
     return out
 
 
@@ -653,7 +749,7 @@ def si(a, b):
 
 
 def bg(a, b):
-    """The page shows one day at a time; generation only."""
+    """The page shows one day at a time. Load comes from another one, which holds only the last ten days, so older days have none."""
     fuels = {'АЕЦ': 'nuclear', 'Кондензационни ТЕЦ': 'thermal', 'Топлофикационни ТЕЦ': 'thermal', 'Заводски ТЕЦ': 'thermal', 'ВЕЦ': 'hydro', 'Малки ВЕЦ': 'hydro',
              'ВяЕЦ': 'wind', 'ФЕЦ': 'solar', 'Био ЕЦ': 'biomass', 'ССЕБ - разреждане': 'storage'}
 
@@ -667,7 +763,15 @@ def bg(a, b):
             if v:
                 by[fuels.get(name, 'other')] += sum(v) / len(v)
         return d, dict(by) if n >= 22 else {}
-    return {'BG': {d: v for d, v in pool(one, each_day(a, b), 3) if v.get('nuclear') is not None and sum(v.values())}}
+    out = {d: v for d, v in pool(one, each_day(a, b), 3) if v.get('nuclear') is not None and sum(v.values())}
+    for r in json.loads(text('https://www.eso.bg/api/load_plus_forecast.json.php').decode('utf-8-sig')):
+        d = dt.datetime.strptime(r['name'], '%d.%m.%Y').date()
+        if d in out and d < TODAY and len(r['data']) == 24 and all(r['data']):  # from today on it is a forecast
+            out[d]['load'] = sum(map(float, r['data'])) / 24
+    for d, v in load('BG').items():  # keep the load of days that are no longer on the page
+        if d in out and 'load' in v:
+            out[d].setdefault('load', v['load'])
+    return {'BG': out}
 
 
 def lt(a, b):

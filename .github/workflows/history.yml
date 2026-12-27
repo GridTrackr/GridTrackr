@@ -30,7 +30,7 @@ jobs:
         continue-on-error: true
       - name: Save
         run: |
-          git add public/data/history public/data/nz public/data/fuels.json
+          git add public/data/history public/data/gb public/data/nz public/data/fuels.json
           git diff --cached --quiet && exit 0
           git -c user.name="GridTrackr history" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Daily history"
           git push

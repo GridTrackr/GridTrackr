@@ -11,6 +11,8 @@ A world map of live power generation by fuel and load, straight from grid operat
 - **History** `public/data/history/<zone>.json`: daily averages for the month, year and all-years views, built with `scripts/history.py` and brought up to date every morning by `.github/workflows/history.yml`.
 - **Store** the KV namespace `gridtrackr-data` (binding `GT`). A timer in the Worker runs every 5 minutes and keeps what the sources themselves do not: Australia's newest files (AEMO) and Taiwan's current figures (Taipower, one entry per day). Every 10 minutes it also keeps those of Romania, Lithuania and Bosnia (and Moldova, now off: its site refuses our server), whose operators show only the present (one entry per UTC day, `eu:YYYY-MM-DD`).
 - **New Zealand** the source files are too large to read on request, so `scripts/nz.py` turns them into one small file per month (`public/data/nz`) in the daily job.
+- **Great Britain** Elexon measures only the transmission grid, so NESO's half-hourly estimates of solar and small wind on local networks are added to generation and to load. `scripts/history.py` keeps them per month in `public/data/gb`; the timer reads the last days from NESO every half hour.
+- **Australia** AEMO publishes rooftop solar apart from the plants, per half hour; it is added to solar and to demand.
 - **Map** MapLibre GL JS (in `public/vendor`, BSD-3) with OpenFreeMap's Positron basemap. The coloured areas are `public/data/areas.json`, built with `scripts/build-areas.py` from Natural Earth, and after it `scripts/build-us-regions.py` for EIA's 13 regions (whole counties, so their borders are approximate).
 
 ## Local preview

@@ -221,19 +221,29 @@ export async function si({ since, until }) {
   });
 }
 
-/* ---------------- Bulgaria: ESO, hourly, generation only ---------------- */
+/* ---------------- Bulgaria: ESO, hourly; load for the last ten days ---------------- */
 const ESO = { 'АЕЦ': 'nuclear', 'Кондензационни ТЕЦ': 'thermal', 'Топлофикационни ТЕЦ': 'thermal', 'Заводски ТЕЦ': 'thermal', 'ВЕЦ': 'hydro', 'Малки ВЕЦ': 'hydro', 'ВяЕЦ': 'wind', 'ФЕЦ': 'solar', 'Био ЕЦ': 'biomass', 'ССЕБ - разреждане': 'storage' };
 export async function bg({ since, until }) {
-  const rows = [];
+  const rows = [], lrows = [];
+  // One list per day: the last ten days as measured, then (today left out) the forecast for the next nine.
+  const load = Date.now() - since > 11 * 24 * HOUR ? null : getRaw('https://www.eso.bg/api/load_plus_forecast.json.php', 'text').then((s) => {
+    for (const { name, data } of JSON.parse(s)) {
+      const [d, m, y] = name.split('.').map(Number), at = Array.from({ length: 24 }, (_, i) => localMs('Europe/Sofia', y, m, d, i));
+      if (data.length !== 24 || localMs('Europe/Sofia', y, m, d + 1) > Date.now()) continue;
+      data.forEach((v, i) => { if (num(v) !== null && at[i] >= since && at[i] < until) lrows.push([at[i], num(v)]); });
+    }
+  }).catch(() => {}); // generation is shown without it
   await Promise.all(daysOf(since, until, 'Europe/Sofia').map(async ([y, m, d]) => {
     const page = await getRaw(`https://www.eso.bg/doc/?generation_per_day&date=${p2(d)}.${p2(m)}.${y}`, 'text');
     const t = page.match(/xValues = \[([\d,]*)\]/)?.[1]?.split(',').map(Number) || [];
     t.forEach((x, i) => { if (x === t[i + 1]) t[i] -= HOUR; }); // in autumn the page gives both hours from 3 to 4 the same stamp
     for (const [, name, vals] of page.matchAll(/name: '([^']+)', y: \[([^\]]*)\]/g)) vals.split(',').forEach((x, i) => { if (t[i] >= since && num(x) !== null) rows.push([t[i], ESO[name] || 'other', num(x)]); });
   }));
+  await load;
   return build(rows, {
     resolution: 'PT1H', source: { name: 'ESO', url: 'https://www.eso.bg/doc/?generation_per_day', licence: NONE, credit: 'ESO (Electricity System Operator, Bulgaria)' },
-    note: 'Thermal is condensing, district heating and factory plants together. ESO publishes no past load.',
+    note: 'Thermal is condensing, district heating and factory plants together. Load is published for the last ten days only.',
+    ...(lrows.length && { load: { rows: lrows, resolution: 'PT1H', note: 'Measured load, up to yesterday.' } }),
   });
 }
 

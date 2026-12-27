@@ -17,8 +17,14 @@
    "name": "Elexon",
    "url": "https://bmrs.elexon.co.uk",
    "licence": "BMRS licence",
-   "credit": "Contains BMRS data © Elexon Limited copyright and database right 2026",
-   "caveat": "Excludes small local solar and wind."
+   "credit": "Contains BMRS data © Elexon Limited copyright and database right 2026"
+  },
+  "neso": {
+   "name": "NESO",
+   "url": "https://www.neso.energy/data-portal",
+   "licence": "NESO Open Data Licence",
+   "terms": "https://www.neso.energy/data-portal/neso-open-licence",
+   "credit": "Supported by National Energy SO Open Data"
   },
   "elia": {
    "name": "Elia",
@@ -45,8 +51,7 @@
   "aemo": {
    "name": "AEMO",
    "url": "https://nemweb.com.au",
-   "licence": "Reuse with credit",
-   "caveat": "Excludes rooftop solar."
+   "licence": "Reuse with credit"
   },
   "fingrid": {
    "name": "Fingrid",
@@ -113,14 +118,13 @@
   "transelectrica": {
    "name": "Transelectrica",
    "url": "https://www.transelectrica.ro/en/web/tel/home",
-   "licence": "No licence stated",
-   "caveat": "Collected since 26 December 2026."
+   "licence": "No licence stated"
   },
   "eso": {
    "name": "ESO",
    "url": "https://www.eso.bg/doc/?generation_per_day",
    "licence": "No licence stated",
-   "caveat": "No load published."
+   "caveat": "Load since 17 December 2026, published the next day."
   },
   "moldelectrica": {
    "name": "Moldelectrica",
@@ -139,7 +143,7 @@
    "name": "NOSBiH",
    "url": "https://www.nosbih.ba/en/ees/graf-potrosnje/",
    "licence": "No licence stated",
-   "caveat": "Not split by source. Collected since 26 December 2026."
+   "caveat": "Not split by source."
   },
   "statnett": {
    "name": "Statnett",
@@ -239,6 +243,11 @@
      "Load",
      "30 min",
      "elexon"
+    ],
+    [
+     "Local solar and wind",
+     "30 min",
+     "neso"
     ]
    ]
   },
@@ -967,6 +976,11 @@
    "data": [
     [
      "Generation by fuel",
+     "hourly",
+     "eso"
+    ],
+    [
+     "Load",
      "hourly",
      "eso"
     ]

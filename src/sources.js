@@ -71,20 +71,51 @@ async function fr({ since, until }) {
 
 /* ---------------- Great Britain: Elexon BMRS FUELINST, 5 min ---------------- */
 const ELEXON = { CCGT: 'gas', OCGT: 'gas', COAL: 'coal', OIL: 'oil', NUCLEAR: 'nuclear', WIND: 'wind', NPSHYD: 'hydro', PS: 'pumped_storage', BIOMASS: 'biomass', OTHER: 'other' };
-async function gb({ since, until }) {
+// Solar panels and small wind farms on local networks: NESO's estimates per half hour, about a tenth of all generation.
+// Finished months come from small files (scripts/history.py, every morning), the last days from the store that collectGB keeps up to date.
+async function gbLocal(since, until, env) {
+  const by = new Map(), read = ({ t0, solar, wind }) => solar.forEach((s, i) => { if (s !== null) by.set(Date.parse(t0) + i * 30 * 60e3, [s, wind[i]]); });
+  const months = [];
+  for (let d = new Date(since); d <= Math.min(until, Date.now()); d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))) months.push(iso(d.getTime()).slice(0, 7));
+  await Promise.all(months.map(async (m) => {
+    const path = `/data/gb/${m}.json`, r = await (env?.ASSETS ? env.ASSETS.fetch(`https://gridtrackr.com${path}`) : fetch(path));
+    if (r.ok) read(await r.json());
+  }));
+  const now = until > Date.now() - 48 * HOUR && await env?.GT?.get('gb:local', 'json');
+  if (now) read(now);
+  return by;
+}
+export async function collectGB(env, off = []) {
+  const at = new Date();
+  if (off.includes('GB') || at.getUTCMinutes() % 30 >= 5) return;
+  const q = `SELECT "SETTLEMENT_DATE" AS d,"SETTLEMENT_PERIOD" AS p,"EMBEDDED_SOLAR_GENERATION" AS s,"EMBEDDED_WIND_GENERATION" AS w FROM "177f6fa4-ae49-4182-81ea-0c6b35f26ca6" WHERE "SETTLEMENT_DATE">='${iso(at - 48 * HOUR).slice(0, 10)}' AND "SETTLEMENT_DATE"<='${iso(+at + 24 * HOUR).slice(0, 10)}'`;
+  const d = await getJson(`https://api.neso.energy/api/3/action/datastore_search_sql?sql=${encodeURIComponent(q)}`);
+  const r = d.result.records.map((x) => [localMs('Europe/London', ...x.d.slice(0, 10).split('-').map(Number)) + (x.p - 1) * 30 * 60e3, +x.s, +x.w]).sort((a, b) => a[0] - b[0]);
+  if (!r.length) return;
+  const n = (r.at(-1)[0] - r[0][0]) / (30 * 60e3) + 1, solar = Array(n).fill(null), wind = Array(n).fill(null);
+  for (const [ms, s, w] of r) { const i = (ms - r[0][0]) / (30 * 60e3); solar[i] = s; wind[i] = w; }
+  await env.GT.put('gb:local', JSON.stringify({ t0: iso(r[0][0]), solar, wind }));
+}
+async function gb({ since, until }, env) {
   const long = until - since > 60 * HOUR; // half-hourly averages for longer periods: a tenth of the data
   const q = new URLSearchParams({ publishDateTimeFrom: iso(since), publishDateTimeTo: iso(Math.min(until + 5 * 60e3, Date.now())) });
   const day = (ms) => iso(ms).slice(0, 10), days = `settlementDateFrom=${day(since)}&settlementDateTo=${day(Math.min(until, Date.now()))}`;
   const d = await getJson(`https://data.elexon.co.uk/bmrs/api/v1/datasets/${long ? `FUELHH/stream?${days}` : `FUELINST/stream?${q}`}`);
   const rows = [];
-  for (const r of d) { const f = ELEXON[r.fuelType]; if (f) rows.push([Date.parse(r.startTime), f, r.generation]); }
+  const local = await gbLocal(since, until, env), half = (ms) => local.get(Math.floor(ms / (30 * 60e3)) * 30 * 60e3), seen = new Set();
+  for (const r of d) {
+    const f = ELEXON[r.fuelType], ms = Date.parse(r.startTime), e = half(ms);
+    if (!f || !e) continue; // a total without the local part would be too low
+    rows.push([ms, f, r.generation]);
+    if (!seen.has(ms)) { seen.add(ms); rows.push([ms, 'solar', e[0]], [ms, 'wind', e[1]]); }
+  }
   const dem = await getJson(`https://data.elexon.co.uk/bmrs/api/v1/demand/outturn/stream?${days}`);
-  const lrows = dem.map((r) => [Date.parse(r.startTime), r.initialDemandOutturn]);
+  const lrows = dem.map((r) => [Date.parse(r.startTime), r]).filter(([ms]) => half(ms)).map(([ms, r]) => [ms, r.initialDemandOutturn + half(ms)[0] + half(ms)[1]]);
   return build(rows, {
     resolution: long ? 'PT30M' : 'PT5M',
-    source: { name: 'Elexon BMRS (FUELINST)', url: 'https://bmrs.elexon.co.uk', licence: 'BMRS licence', credit: 'Elexon' },
-    note: 'Transmission-connected generation. Solar and small wind on local networks are not included.',
-    load: { rows: lrows, resolution: 'PT30M', note: 'Initial national demand outturn (INDO); demand met by local solar and wind is not included.' },
+    source: { name: 'Elexon BMRS (FUELINST) and NESO', url: 'https://bmrs.elexon.co.uk', licence: 'BMRS licence; NESO Open Data Licence', credit: 'Contains BMRS data © Elexon Limited copyright and database right. Supported by National Energy SO Open Data' },
+    note: 'Measured on the transmission grid, plus NESO estimates of solar and small wind on local networks.',
+    load: { rows: lrows, resolution: 'PT30M', note: 'Initial national demand outturn (INDO), plus the demand met by local solar and wind.' },
   });
 }
 
@@ -100,14 +131,14 @@ async function be({ since, until }) {
   const filled = new Map();
   for (const r of d) if (r.generatedpower !== null) filled.set(r.datetime, (filled.get(r.datetime) || 0) + 1);
   const rows = d.filter((r) => filled.get(r.datetime) >= 5).map((r) => [Date.parse(r.datetime), ELIA[r.fueltypeentsoe] || 'other', r.generatedpower ?? 0]);
-  const lq = new URLSearchParams({ select: 'datetime,eliagridload', where: span, order_by: 'datetime' });
-  const ld = await getJson(`https://opendata.elia.be/api/explore/v2.1/catalog/datasets/ods003/exports/json?${lq}`);
-  const lrows = ld.map((r) => [Date.parse(r.datetime), r.eliagridload]);
+  // Elia's total load: everything used in Belgium. (Its "grid load", ods003, leaves out what is made and used on local networks.) Today's newest hours are in a dataset of their own.
+  const total = async (set, col) => (await getJson(`https://opendata.elia.be/api/explore/v2.1/catalog/datasets/${set}/exports/json?${new URLSearchParams({ select: `datetime,${col}`, where: `${span} and ${col} is not null`, order_by: 'datetime' })}`)).map((r) => [Date.parse(r.datetime), r[col]]);
+  const lrows = (await Promise.all([until > Date.now() - 24 * HOUR ? total('ods002', 'measured') : [], total('ods001', 'totalload')])).flat();
   return build(rows, {
     resolution: 'PT15M',
     source: { name: 'Elia Open Data (ods201)', url: 'https://opendata.elia.be/explore/dataset/ods201/', licence: 'CC BY 4.0', credit: 'Elia' },
     note: 'Published with a delay of a few hours.',
-    load: { rows: lrows, resolution: 'PT15M', note: 'Load on the Elia grid.' },
+    load: { rows: lrows, resolution: 'PT15M', note: 'Total load, including local networks and losses.' },
   });
 }
 
@@ -222,22 +253,27 @@ async function ie({ since, until }, env, region) {
 
 /* ---------------- Finland: Fingrid Open Data, 3 min (needs a free Fingrid API key) ---------------- */
 const FINGRID = { 181: 'wind', 188: 'nuclear', 191: 'hydro', 201: 'thermal', 202: 'thermal', 205: 'other' };
+// Load and wind are also published per quarter of an hour; that fills the times at which the real-time measurements are missing.
+const QUARTERS = { 124: 'load', 75: 'wind' };
 async function fi({ since, until }, env) {
   if (!env?.FINGRID_KEY) throw Object.assign(new Error('Fingrid API key not set yet'), { status: 503 });
-  const rows = [], lrows = [];
+  const rows = [], lrows = [], quarters = [];
   // An answer holds at most 20,000 readings, which is just under six days; longer periods are read in parts, one after the other.
   // In early 2024 every reading was published twice, so a part can still be too long: then the next page is read as well.
   for (let a = since, page = 1; a < until;) {
     const b = Math.min(until, a + 5 * 24 * HOUR);
-    const q = new URLSearchParams({ datasets: '181,188,191,193,201,202,205', startTime: iso(a), endTime: iso(b), format: 'json', oneRowPerTimePeriod: 'false', pageSize: '20000', page: String(page), locale: 'en' });
+    const q = new URLSearchParams({ datasets: '181,188,191,193,201,202,205,124,75', startTime: iso(a), endTime: iso(b), format: 'json', oneRowPerTimePeriod: 'false', pageSize: '20000', page: String(page), locale: 'en' });
     const d = await getJson(`https://data.fingrid.fi/api/data?${q}`, { headers: { 'x-api-key': env.FINGRID_KEY } });
     for (const r of d.data || []) {
       const ms = Date.parse(r.startTime);
       if (ms < a || ms >= b) continue;
-      if (r.datasetId === 193) lrows.push([ms, r.value]); else if (FINGRID[r.datasetId]) rows.push([ms, FINGRID[r.datasetId], r.value]);
+      if (r.datasetId === 193) lrows.push([ms, r.value]); else if (QUARTERS[r.datasetId]) quarters.push([ms, QUARTERS[r.datasetId], r.value]);
+      else if (FINGRID[r.datasetId]) rows.push([ms, FINGRID[r.datasetId], r.value]);
     }
     if (d.data?.length === 20000) page++; else { page = 1; a += 5 * 24 * HOUR; }
   }
+  const quarter = (ms) => Math.floor(ms / 900e3), known = { load: new Set(lrows.map((r) => quarter(r[0]))), wind: new Set(rows.filter((r) => r[1] === 'wind').map((r) => quarter(r[0]))) };
+  for (const [ms, what, v] of quarters) if (!known[what].has(quarter(ms))) for (let k = 0; k < 5; k++) (what === 'load' ? lrows.push([ms + k * 180e3, v]) : rows.push([ms + k * 180e3, 'wind', v]));
   return build(rows, {
     resolution: 'PT3M',
     source: { name: 'Fingrid Open Data', url: 'https://data.fingrid.fi', licence: 'CC BY 4.0', credit: 'Fingrid' },
@@ -271,8 +307,8 @@ async function au({ since }, env, region) {
   return build(rows, {
     resolution: 'PT5M',
     source: { name: 'AEMO NEMWEB', url: 'https://nemweb.com.au', licence: 'AEMO copyright permissions: any purpose, with credit', credit: 'Australian Energy Market Operator (AEMO)' },
-    note: `${AU_REGIONS[region]}. Output of grid-connected plants (AEMO dispatch SCADA), by the fuel AEMO lists for each unit. Rooftop solar is not included; batteries show net output. AEMO does not endorse GridTrackr.`,
-    load: { rows: lrows, resolution: 'PT5M', note: 'Operational demand (TOTALDEMAND); demand met by rooftop solar is not included.' },
+    note: `${AU_REGIONS[region]}. Output of grid-connected plants (AEMO dispatch SCADA), by the fuel AEMO lists for each unit. Solar includes AEMO's estimate of rooftop panels; batteries show net output. AEMO does not endorse GridTrackr.`,
+    load: { rows: lrows, resolution: 'PT5M', note: 'Operational demand (TOTALDEMAND), plus the demand met by rooftop solar.' },
   });
 }
 
