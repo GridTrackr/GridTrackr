@@ -455,12 +455,12 @@ async function br({ since, until }, env, sub) {
     for (const list of [rows, lrows]) list.splice(0, list.length, ...list.filter((r) => !mine.has(r[0])));
     for (const [ms, { load, ...o }] of own) { lrows.push([ms, load]); for (const [f, v] of Object.entries(o)) rows.push([ms, f, v]); }
   }
-  if (live) { const last = Math.max(0, ...lrows.map((r) => r[0])), keep = (r) => r[0] > last - 48 * HOUR; return brOut(rows.filter(keep), lrows.filter(keep)); }
-  return brOut(rows, lrows);
+  if (live) { const last = Math.max(0, ...lrows.map((r) => r[0])), keep = (r) => r[0] > last - 48 * HOUR; return brOut(rows.filter(keep), lrows.filter(keep), mine.size); }
+  return brOut(rows, lrows, mine.size);
 }
-const brOut = (rows, lrows) => build(rows, {
+const brOut = (rows, lrows, live) => build(rows, {
   resolution: 'PT1H',
-  source: { name: 'ONS', url: 'https://dados.ons.org.br', licence: 'CC BY', credit: 'Operador Nacional do Sistema Elétrico (ONS)' },
+  source: { name: 'ONS', url: 'https://dados.ons.org.br', licence: live ? 'No licence stated by the source for its live figures' : 'CC BY', credit: 'Operador Nacional do Sistema Elétrico (ONS)' },
   note: 'Live figures collected by GridTrackr since 27 December 2026; the hourly file before that. Thermal includes nuclear, solar includes roofs.',
   load: { rows: lrows, resolution: 'PT1H', note: 'Load of the interconnected system.' },
 });

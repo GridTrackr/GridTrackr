@@ -31,7 +31,7 @@ function sourceLine(section, d, extra = []) {
   const mine = !said.length ? all : section === 'load' && said.some((x) => x.name === 'Elhub') ? said.filter((x) => x.name === 'Statnett') : section === 'load' ? said.filter((x) => x.name !== 'Transpower') : said; // Norway's live load is all Statnett's, and Transpower shows no load
   const list = [...mine, ...extra.filter(Boolean).map((k) => EXTRA[k])];
   return `<p class="src">Source${list.length > 1 ? 's' : ''}: ${list.map((x) => {
-    const licence = !x.licence || x.credit || x.licence === 'No licence stated' ? '' : x.terms ? ` (<a href="${esc(x.terms)}" target="_blank" rel="noopener license">${esc(x.licence)}</a>)` : ` (${esc(x.licence)})`;
+    const licence = !x.licence || d.source?.licence?.startsWith('No licence') || x.credit || x.licence === 'No licence stated' ? '' : x.terms ? ` (<a href="${esc(x.terms)}" target="_blank" rel="noopener license">${esc(x.licence)}</a>)` : ` (${esc(x.licence)})`;
     return `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>${licence}`;
   }).join(', ')}</p>`;
 }
