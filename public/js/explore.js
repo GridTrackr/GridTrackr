@@ -15,7 +15,8 @@ let view = null; // the map, once it has loaded
 const stage = document.getElementById('map');
 const home = () => ({ center: [10, 50], zoom: zoomFor(small() ? 62 : 100, stage.clientWidth) });
 const mark = () => { zones.setAttribute('aria-checked', split); view?.mark(selected && { country: selected, ...(split && zone !== selected && { zone }) }); view?.split(split ? Object.keys(countries).filter(multi) : []); };
-const frame = (ms) => view?.frame(selected, small() ? 32 : { top: 70, bottom: 130, right: 70, left: 490 }, ms); // clear of the panel
+let moved = false; // the map has been moved by hand since it was last set on the country
+const frame = (ms) => { moved = false; view?.frame(selected, small() ? Math.min(32, stage.clientHeight * 0.12) : { top: 70, bottom: 130, right: 70, left: 490 }, ms); }; // clear of the panel
 
 
 /* ---------- panel ---------- */
@@ -281,6 +282,35 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   });
 }
 
+/* ---------- on a phone: the handle between the map and the panel ---------- */
+const grip = document.getElementById('grip');
+const most = () => Math.round((1 - (56 + grip.offsetHeight + document.getElementById('dock').offsetHeight) / innerHeight) * 100);
+function share(v) { // the map's part of the screen's height, in percent
+  v = Math.max(12, Math.min(most(), v));
+  stage.style.setProperty('--map', `${v.toFixed(1)}dvh`);
+  grip.setAttribute('aria-valuenow', Math.round(v));
+  view?.map.resize();
+  view?.map.redraw(); // at once, or the map blinks while the handle moves
+  return v;
+}
+const keep = (v) => { try { localStorage.setItem('map', v.toFixed(1)); } catch {} if (!moved) frame(300); };
+try { const v = parseFloat(localStorage.getItem('map')); if (v) stage.style.setProperty('--map', `${Math.max(12, Math.min(80, v))}dvh`); } catch {}
+grip.addEventListener('pointerdown', (e) => {
+  if (e.button) return;
+  const from = stage.offsetHeight - e.clientY;
+  let v = null;
+  grip.setPointerCapture(e.pointerId);
+  grip.classList.add('held');
+  const move = (m) => { v = share(((from + m.clientY) / innerHeight) * 100); };
+  const end = () => { grip.removeEventListener('pointermove', move); grip.classList.remove('held'); if (v !== null) keep(v); };
+  grip.addEventListener('pointermove', move);
+  grip.addEventListener('lostpointercapture', end, { once: true });
+});
+grip.addEventListener('keydown', (e) => {
+  const by = { ArrowUp: -5, ArrowDown: 5 }[e.key];
+  if (by) { e.preventDefault(); keep(share((stage.offsetHeight / innerHeight) * 100 + by)); }
+});
+
 /* ---------- start ---------- */
 function fromHash() {
   const h = location.hash.slice(1).toUpperCase();
@@ -300,7 +330,7 @@ makeMap(wrap, {
     else if (t.country !== selected) select(t.country, t.zone);
     else if (t.zone) openZone(t.zone);
   },
-}).then((v) => { view = v; mark(); colour(); if (selected) frame(0); })
+}).then((v) => { view = v; v.map.on('movestart', (m) => { if (m.originalEvent) moved = true; }); mark(); colour(); if (selected) frame(0); })
   .catch((e) => { console.error(e); wrap.classList.add('nomap'); });
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && selected) select(null); });
 setInterval(() => { // new readings every five minutes

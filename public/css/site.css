@@ -52,6 +52,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 /* map page */
 .stage { position: relative; height: calc(100dvh - 56px); overflow: hidden; }
 .stage .map { position: absolute; inset: 0; overflow: hidden; }
+.grip { display: none; }
 
 /* the bar at the bottom: period, date, time step */
 .dock { position: absolute; bottom: 16px; left: 12px; right: 12px; width: 440px; max-width: calc(100% - 24px); margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 8px; background: var(--bg); border: 1px solid var(--line-2); border-radius: 10px; box-shadow: 0 4px 20px rgba(0, 0, 0, .08); z-index: 4; }
@@ -174,14 +175,19 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
   .world::after { background: linear-gradient(#fff, rgba(255, 255, 255, 0) 12%); }
   .gridlines { mask-image: linear-gradient(#000 calc(100% - max(420px, 60dvh) - 90px), transparent calc(100% - max(420px, 60dvh))); }
   .open .stage { height: auto; overflow: visible; }
-  .open .stage .map { position: relative; height: 30dvh; }
+  .open .stage .map { position: relative; height: var(--map, 30dvh); }
+  /* the handle between the map and the panel: drag it to share the screen between them */
+  .open .grip { position: relative; z-index: 5; display: grid; place-items: center; height: 22px; background: var(--bg); touch-action: none; cursor: row-resize; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  .grip::before { content: ""; position: absolute; inset: -12px 0 -4px; } /* easier to catch with a thumb */
+  .grip::after { content: ""; width: 40px; height: 5px; border-radius: 3px; background: var(--line-2); }
+  .grip.held::after { background: var(--text); }
 
   .dock { left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); width: auto; max-width: none; }
   .dock .kind { flex: 1 0 100%; }
   .dock .seg { flex: 1 0 100%; }
 .dock .seg button { padding: 6px 4px; }
   .open .stage { display: flex; flex-direction: column; }
-  .open .dock { margin: 0; position: sticky; top: 56px; left: 0; right: 0; bottom: auto; order: 1; border-width: 1px 0; border-color: var(--line); border-radius: 0; box-shadow: none; padding: 8px 16px; }
+  .open .dock { margin: 0; position: sticky; top: 56px; left: 0; right: 0; bottom: auto; order: 1; border-width: 0 0 1px; border-color: var(--line); border-radius: 0; box-shadow: none; padding: 4px 16px 8px; }
   .open .panel { order: 2; }
   .panel { position: static; width: 100%; border: 0; padding: 20px 16px; }
   main { padding: 0 16px; }
