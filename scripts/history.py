@@ -888,6 +888,66 @@ def uy(a, b):
     return {'UY': m.days(1, 'Etc/GMT+3')}
 
 
+def cy(a, b):
+    """TSOC's archive page, 15 days at a time. The demand column was empty in older years; without cables abroad it is the sum."""
+    m = Mean()
+
+    def read(x):
+        page = text(f'https://tsoc.org.cy/electrical-system/archive-total-daily-system-generation-on-the-transmission-system/?startdt={x:%d-%m-%Y}&enddt=%2B15days').decode('utf-8', 'replace')
+        out, night = [], {}
+        for part in page.split('var dateStr = "')[1:]:
+            v = re.search(r'\[dateStrFormat, ([^,\]]+), ([^,\]]+), ([^,\]]+), ([^,\]]+), ([^,\]]+)\]', part)
+            if v and 'null' not in (v[2], v[3], v[5]) and float(v[5]) > 0:
+                w, r, t = float(v[2]), float(v[3]), float(v[5])
+                d = dt.date.fromisoformat(part[:10])
+                if int(re.search(r'hourStr = "(\d+)', part)[1]) < 4:
+                    night[d] = min(r, night.get(d, r))
+                out.append((d, w, r, t, (0 if v[4] == 'null' else float(v[4])) or w + r + t))
+        # the small plants' level after midnight is not solar, see cy() in src/europe.js
+        return [(d, {'wind': w, 'solar': r - min(r, night.get(d, 0)), 'other': min(r, night.get(d, 0)), 'thermal': t, 'load': s}) for d, w, r, t, s in out]
+    for rows in pool(read, [(a + i * DAY,) for i in range(0, (b - a).days + 1, 15)], 3):
+        for d, v in rows:
+            if a <= d <= b:
+                for k, x in v.items():
+                    m.add(d, k, x)
+    return {'CY': m.days(4, 'Asia/Nicosia')}
+
+
+COES = {'BIOGÁS': 'biomass', 'CARBÓN': 'coal', 'DIESEL': 'oil', 'RESIDUAL': 'oil', 'EÓLICA': 'wind', 'GAS': 'gas', 'NAFTA & GAS REFINERÍA': 'gas', 'HÍDRICO': 'hydro'}
+
+
+def pe(a, b):
+    """COES, half-hourly and a day at a time. The names of solar and bagasse are the wrong way round there: solar is the one that is off at night."""
+    def ask(what, x, y):
+        q = urllib.parse.urlencode({'fechaInicial': f'{x:%d/%m/%Y}', 'fechaFinal': f'{y:%d/%m/%Y}', 'indicador': 0}).encode()
+        for k in range(4):
+            try:
+                return json.loads(text(f'https://www.coes.org.pe/Portal/portalinformacion/{what}', q))
+            except ValueError:  # an error page now and then
+                time.sleep(5 * (k + 1))
+        raise ValueError(f'COES has nothing for {x}')
+
+    def read(d):
+        o = collections.Counter()
+        all_ = {s['Name'].strip(): [p['Valor'] or 0 for p in s['Data']] for s in ask('Generacion', d, d)['GraficoTipoCombustible']['Series'] or []}
+        if not all_ or min(map(len, all_.values())) < 48:
+            return d, None
+        sun = min(('BAGAZO', 'SOLAR'), key=lambda n: sum(all_.get(n, [])[:8]))
+        for n, v in all_.items():
+            f = ('solar' if n == sun else 'biomass') if n in ('BAGAZO', 'SOLAR') else COES.get(n)
+            UNKNOWN[n] += f is None
+            o[f or 'other'] += sum(v) / len(v)
+        return d, dict(o)
+    out = {d: v for d, v in pool(read, each_day(a, b), 4) if v}
+    m = Mean()
+    for j in pool(lambda x, y: ask('Demanda', x, y), list(months(a, b)), 2):
+        for p in next((s['Data'] for s in j['Chart']['Series'] if s['Name'] == 'Ejecutado'), []):
+            if p['Valor']:
+                m.add((dt.datetime.strptime(p['Nombre'], '%Y/%m/%d %H:%M:%S') - dt.timedelta(minutes=30)).date(), 'load', p['Valor'])
+    load = m.days(2, 'America/Lima')
+    return {'PE': {d: {**v, **load.get(d, {})} for d, v in out.items()}}
+
+
 def edf(zone, name, tz, per_hour):
     """The French places outside the mainland's grid: EDF's hourly file for 2019 to 2024, then the live figures we keep ourselves."""
     live = dt.date(2026, 12, 28)
@@ -944,7 +1004,7 @@ SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), 
            'FI': (own('zone=FI', 'FI', 'Europe/Helsinki', 20, 5, 7), dt.date(2018, 1, 1)), 'US': (own('country=US', 'US', 'America/New_York', 1, 8, 0), dt.date(2019, 1, 1)),
            'US-REGIONS': (us_regions, dt.date(2019, 1, 1)), 'BR': (br, dt.date(2018, 1, 1)), 'AU': (au, dt.date(2018, 1, 1)),
            'TW': (own('zone=TW', 'TW', 'Asia/Taipei', 6, 8, 0), dt.date(2026, 12, 27)),  # Taiwan only from the day we began to store it
-           'AU-WA': (wa, dt.date(2020, 11, 4)), 'UY': (uy, dt.date(2019, 1, 1)),
+           'AU-WA': (wa, dt.date(2020, 11, 4)), 'UY': (uy, dt.date(2019, 1, 1)), 'CY': (cy, dt.date(2018, 1, 1)), 'PE': (pe, dt.date(2018, 1, 1)),
            'RE': (edf('RE', '974', 'Indian/Reunion', 12), dt.date(2019, 1, 1)), 'GP': (edf('GP', 'guadeloupe', 'America/Guadeloupe', 12), dt.date(2019, 1, 1)),
            'GF': (edf('GF', 'guyane', 'America/Cayenne', 12), dt.date(2019, 1, 1)), 'MQ': (edf('MQ', 'martinique', 'America/Martinique', 12), dt.date(2019, 1, 1)),
            'COR': (edf('COR', 'corse', 'Europe/Paris', 4), dt.date(2019, 1, 1)),
@@ -953,10 +1013,10 @@ SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), 
            'IT': (own('zone=IT', 'IT', 'Europe/Rome', 1, 8, 0), dt.date(2020, 1, 1)),
            'EE': (ee, dt.date(2018, 1, 1)), 'PL': (pl, dt.date(2024, 6, 14)), 'CZ': (cz, dt.date(2018, 1, 1)), 'HU': (hu, dt.date(2018, 1, 1)), 'SI': (si, dt.date(2018, 1, 1)), 'BG': (bg, dt.date(2023, 1, 1)), 'LT': (lt, dt.date(2023, 1, 1)),
            # these show only the current figures, so their history starts when we began to store them
-           'RO': (ro, dt.date(2018, 1, 1)), 'MD': (own('zone=MD', 'MD', 'Europe/Chisinau', 6, 8, 0), dt.date(2026, 12, 27)),
+           'RO': (ro, dt.date(2018, 1, 1)), 'MD': (own('zone=MD', 'MD', 'Europe/Chisinau', 6, 8, 0), dt.date(2026, 12, 27)), 'HR': (own('zone=HR', 'HR', 'Europe/Zagreb', 6, 8, 0), dt.date(2026, 12, 28)),
            'BA': (ba, dt.date(2020, 1, 1))}
 FILES = {'DE': 'DE', 'LU': 'LU', 'FI': 'FI', 'US': 'US', 'US-REGIONS': 'US-TEX', 'BR': 'BR', 'AU': 'AU-NSW1', 'TW': 'TW', 'FR': 'FR', 'BE': 'BE', 'GB': 'GB-GBN', 'DK': 'DK1', 'IE': 'IE', 'NO': 'NO1', 'SE': 'SE1',
-         **{c: c for c in ('EE', 'PL', 'CZ', 'HU', 'SI', 'BG', 'LT', 'RO', 'MD', 'BA', 'IT', 'AU-WA', 'UY', 'RE', 'GP', 'GF', 'MQ', 'COR')}}
+         **{c: c for c in ('EE', 'PL', 'CZ', 'HU', 'SI', 'BG', 'LT', 'RO', 'MD', 'BA', 'IT', 'AU-WA', 'UY', 'CY', 'PE', 'HR', 'RE', 'GP', 'GF', 'MQ', 'COR')}}
 
 # Read in full every day: our own store of Italy still fills with older months. Saved once two years are in.
 WHOLE = {'IT'}

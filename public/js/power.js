@@ -41,7 +41,7 @@ function minutes(id, total, period) {
   let refreshing = false;
   return keep(key, recent ? 280e3 : Infinity, async () => {
     let d;
-    const keyed = local && ['FI', 'US', 'BR', 'TW', 'LT', 'RO', 'MD', 'BA', 'IT', 'RE', 'GP', 'GF', 'MQ', 'COR'].includes(id.split('-')[0]); // their keys or stored data are only on the live site
+    const keyed = local && ['FI', 'US', 'BR', 'TW', 'LT', 'RO', 'MD', 'BA', 'IT', 'RE', 'GP', 'GF', 'MQ', 'COR', 'HR'].includes(id.split('-')[0]); // their keys or stored data are only on the live site
     if (local && !keyed) {
       globalThis.GT_DEV_PROXY = true;
       const m = await import('/__src/sources.js'); // local preview only: the same code the Worker runs
@@ -90,19 +90,19 @@ export function power(id, total, span) {
 // monthly, or yearly for Norway and Estonia. Czech gas has its own row already.
 const BURNT = ['coal', 'gas', 'oil', 'biomass', 'waste'], REST = [...BURNT, 'hydro'];
 const PARTS = {
-  CZ: { thermal: ['coal', 'oil', 'biomass', 'waste'] }, EE: { renewable: ['wind', 'biomass', 'solar', 'hydro'] }, PL: { rest: REST }, IE: { rest: REST }, BR: { thermal: [...BURNT, 'nuclear', 'other'] },
+  CZ: { thermal: ['coal', 'oil', 'biomass', 'waste'] }, EE: { renewable: ['wind', 'biomass', 'solar', 'hydro'] }, PL: { rest: REST }, IE: { rest: REST }, HR: { rest: REST }, CY: { thermal: ['oil', 'gas'] }, BR: { thermal: [...BURNT, 'nuclear', 'other'] },
   ...Object.fromEntries(['BG', 'DK', 'FI', 'IT', 'LT', 'SE', 'SI'].map((c) => [c, { thermal: BURNT }])),
 };
 const YEARLY = { NO: { thermal: [...BURNT, 'other'] }, EE: { rest: ['oil_shale', 'gas', 'oil', 'waste'] } };
 // What each operator counts as "other", from the names it gives its own groups. Shown when the row is pointed at.
-export const OTHER = { AU: 'Energy from waste', DE: 'Small conventional and small renewable groups', LU: 'Small conventional and small renewable groups', BE: 'Waste and other plants', CZ: "Alternative sources and factories' own plants", FI: 'Reserve plants and an estimate for small plants',
+export const OTHER = { AU: 'Energy from waste', CY: 'Small plants that also run at night, such as biogas', DE: 'Small conventional and small renewable groups', LU: 'Small conventional and small renewable groups', BE: 'Waste and other plants', CZ: "Alternative sources and factories' own plants", FI: 'Reserve plants and an estimate for small plants',
   HU: 'Waste, other renewables and other plants', IT: 'Power used on site by its producers' };
 let mixes = null;
 // For the period on the page, or the latest twelve months (or year) when it is too recent: { shares: [[fuel, 0 to 1], ...], when, source }.
 export async function inside(country, fuel, span) {
   const parts = PARTS[country]?.[fuel] || YEARLY[country]?.[fuel], yearly = !PARTS[country]?.[fuel];
   if (!parts) return null;
-  const all = (await (mixes ||= get('/data/fuels.json?v=2').catch((e) => { mixes = null; throw e; })))[yearly ? 'yearly' : 'countries'][country], out = Object.keys(all || {}).sort();
+  const all = (await (mixes ||= get('/data/fuels.json?v=3').catch((e) => { mixes = null; throw e; })))[yearly ? 'yearly' : 'countries'][country], out = Object.keys(all || {}).sort();
   if (!out.length) return null;
   const key = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`.slice(0, yearly ? 4 : 7); };
   let of = span.kind === 'all' ? out : span.kind === 'live' ? [] : out.filter((m) => m >= key(span.from) && m <= key(span.to - 1));

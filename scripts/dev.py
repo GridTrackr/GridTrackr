@@ -18,7 +18,7 @@ port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
 # Data sources the preview may fetch on the page's behalf (some, like Energinet, block browser requests).
 PROXY_HOSTS = {'api.energidataservice.dk', 'www.smartgriddashboard.com', 'data.fingrid.fi', 'nemweb.com.au', 'api.opendata.esett.com', 'dashboard.elering.ee', 'api.raporty.pse.pl',
                'www.ceps.cz', 'rtdwweb.mavir.hu', 'www.eles.si', 'www.eso.bg', 'driftsdata.statnett.no', 'api.elhub.no', 'www.transelectrica.ro',
-               'moldelectrica.md', 'www.litgrid.eu', 'www.nosbih.ba', 'data.wa.aemo.com.au', 'pronos.adme.com.uy', 'opendata-corse.edf.fr', 'opendata-guadeloupe.edf.fr'}
+               'moldelectrica.md', 'www.litgrid.eu', 'www.nosbih.ba', 'data.wa.aemo.com.au', 'pronos.adme.com.uy', 'opendata-corse.edf.fr', 'opendata-guadeloupe.edf.fr', 'www.hops.hr', 'tsoc.org.cy', 'www.coes.org.pe'}
 
 RELOAD = b"""<script>
 (() => {

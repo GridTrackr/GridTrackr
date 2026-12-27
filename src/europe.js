@@ -353,6 +353,13 @@ const COLLECT = {
     out[ms] = { ...out[ms], ...Object.fromEntries(fuel.sources.map((s) => [F[s.title] || 'other', Math.max(0, s.value)])) };
     return out;
   },
+  async HR() { // one set of readings, refreshed every few seconds
+    const { updateTime, resources } = await getJson('https://www.hops.hr/Home/PowerExchange'), [y, m, d, h, mi] = updateTime.match(/\d+/g).map(Number);
+    const v = (name) => Math.max(0, resources.find((r) => r.sourceName === name)?.value || 0), all = v('Ukupna proizvodnja');
+    const wind = v('Proizvodnja VE'), solar = v('Proizvodnja SE'), storage = v('Proizvodnja BS'), load = v('Opterećenje EES-a');
+    if (!all || !load) return {};
+    return { [Math.round(localMs('Europe/Zagreb', y, m, d, h, mi) / 600e3) * 600e3]: { rest: Math.max(0, all - wind - solar - storage), wind, solar, storage, load } };
+  },
   async BA() { // yesterday's and today's hours
     return Object.fromEntries(await ARCHIVE.BA(Date.now() - DAY, Date.now()));
   },
@@ -402,6 +409,7 @@ const STORED = {
   ...Object.fromEntries(Object.entries({ RE: 'reunion', GP: 'guadeloupe', GF: 'guyane', MQ: 'martinique', COR: 'corse' }).map(([id, h]) => [id, [id === 'COR' ? 'PT15M' : 'PT5M', 'EDF', `https://opendata-${h}.edf.fr`,
     `Estimated by EDF from its meters, hourly.${id === 'RE' ? ' Biomass is wood pellets, bagasse and liquid biofuel.' : ''}${id === 'COR' ? ' Imports by cable are not generation.' : ''}`,
     `Everything fed into the grid${id === 'COR' ? ', imports included' : ''}.`, 'Licence Ouverte 2.0', '27 December 2026']])),
+  HR: ['PT10M', 'HOPS', 'https://www.hops.hr/', 'HOPS names wind, solar and batteries; hydro and thermal plants are one figure.', 'Load of the Croatian system, partly estimated.', undefined, '27 December 2026'],
   BA: ['PT1H', 'NOSBiH', 'https://www.nosbih.ba/en/ees/graf-potrosnje/', 'NOSBiH does not split production by source.', 'Consumption.'],
 };
 // Days from before our own collection began, from the operator's archive: [ms, { fuel: MW, load: MW }] each.
@@ -476,5 +484,51 @@ export async function uy({ since, until }) {
     resolution: 'PT10M',
     source: { name: 'ADME', url: 'https://pronos.adme.com.uy/gpf.php', licence: 'Open data (Uruguay, Decree 54/2017)', credit: 'Administracion del Mercado Electrico (ADME)' },
     note: 'Approximate values from the control system. Hydro is the Uruguayan share of Salto Grande and the three plants on the Rio Negro.', load: { rows: lrows, resolution: 'PT10M', note: 'Demand.' },
+  });
+}
+
+/* ---------------- Cyprus: TSOC, 15 min, for the area under the government's control ---------------- */
+// One page holds 1, 3, 7 or 15 days as chart rows: [time, forecast, wind, small plants, demand, conventional].
+export async function cy({ since, until }) {
+  const tz = 'Asia/Nicosia', days = daysOf(since, until, tz), rows = [], lrows = [], night = {}, got = [], [y, m, d] = days[0], n = [1, 3, 7, 15].find((k) => k >= days.length);
+  const page = await getRaw(`https://tsoc.org.cy/electrical-system/archive-total-daily-system-generation-on-the-transmission-system/?startdt=${p2(d)}-${p2(m)}-${y}&enddt=%2B${n}days`, 'text');
+  for (const part of page.split('var dateStr = "').slice(1)) {
+    const t = part.slice(0, 120).match(/\d+/g).map(Number), v = part.match(/\[dateStrFormat, ([^,\]]+), ([^,\]]+), ([^,\]]+), ([^,\]]+), ([^,\]]+)\]/)?.slice(1).map((x) => (x.trim() === 'null' ? null : Number(x)));
+    const ms = localMs(tz, ...t.slice(0, 5));
+    if (!v || v[4] === null || !(v[4] > 0)) continue;
+    const date = t.slice(0, 3).join('-');
+    if (t[3] < 4) night[date] = Math.min(night[date] ?? Infinity, v[2]);
+    if (ms >= since && ms < until) got.push([ms, date, v]);
+  }
+  // The small plants are solar panels plus a few that also run at night: their level after midnight counts as other, the rest as solar.
+  for (const [ms, date, [, wind, small, sum, thermal]] of got) {
+    const other = Math.min(small, night[date] ?? 0);
+    rows.push([ms, 'wind', wind], [ms, 'solar', small - other], [ms, 'other', other], [ms, 'thermal', thermal]);
+    lrows.push([ms, sum || wind + small + thermal]); // older days leave the sum out; Cyprus has no cable to other countries
+  }
+  return build(rows, {
+    resolution: 'PT15M', source: { name: 'TSOC', url: 'https://tsoc.org.cy/', licence: NONE, credit: 'Transmission System Operator Cyprus (TSOC)' },
+    note: 'Solar and other are the small plants on the distribution grid, estimated by TSOC as one figure; other is their level at night. Thermal is the conventional power stations.', load: { rows: lrows, resolution: 'PT15M', note: 'Total demand.' },
+  });
+}
+
+/* ---------------- Peru: COES, 30 min, about 20 minutes behind ---------------- */
+// Fuels come a day at a time, demand for the whole period. Each half hour is named by its end on Peru's clock (UTC-5 all year).
+const COES = { 'BIOGÁS': 'biomass', 'CARBÓN': 'coal', DIESEL: 'oil', RESIDUAL: 'oil', 'EÓLICA': 'wind', GAS: 'gas', 'NAFTA & GAS REFINERÍA': 'gas', 'HÍDRICO': 'hydro' };
+export async function pe({ since, until }) {
+  const ask = async (what, a, b) => (await fetchOk(`https://www.coes.org.pe/Portal/portalinformacion/${what}`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ fechaInicial: a, fechaFinal: b, indicador: 0 }).toString() })).json();
+  const at = (p) => { const [y, m, d, h, mi] = p.Nombre.match(/\d+/g).map(Number); return Date.UTC(y, m - 1, d, h + 5, mi) - HOUR / 2; }, inside = (ms) => ms >= since && ms < until && ms < Date.now();
+  const day = ([y, m, d]) => `${p2(d)}/${p2(m)}/${y}`, days = daysOf(since, until, 'America/Lima').map(day), rows = [], lrows = [];
+  const [demand] = await Promise.all([ask('Demanda', days[0], days.at(-1)), ...days.map(async (d) => {
+    const all = (await ask('Generacion', d, d)).GraficoTipoCombustible.Series || [], night = (s) => s.Data.reduce((a, p) => a + (new Date(at(p)).getUTCHours() < 9 ? p.Valor || 0 : 0), 0); // midnight to four in Peru
+    // COES has the names of solar and bagasse the wrong way round: "BAGAZO" follows the sun and "SOLAR" runs all night.
+    const pair = all.filter((s) => s.Name === 'SOLAR' || s.Name === 'BAGAZO').sort((a, b) => night(a) - night(b) || (a.Name === 'BAGAZO' ? -1 : 1));
+    for (const s of all) { const f = s === pair[0] && pair.length === 2 ? 'solar' : pair.includes(s) ? 'biomass' : COES[s.Name.trim()] || 'other'; for (const p of s.Data) if (inside(at(p))) rows.push([at(p), f, p.Valor || 0]); }
+  })]);
+  for (const p of demand.Chart.Series.find((s) => s.Name === 'Ejecutado')?.Data || []) if (p.Valor > 0 && inside(at(p))) lrows.push([at(p), p.Valor]);
+  return build(rows, {
+    resolution: 'PT30M', source: { name: 'COES', url: 'https://www.coes.org.pe/Portal/portalinformacion/generacion', licence: NONE, credit: 'COES (Peru)' },
+    note: 'Generation on the national interconnected system.', load: { rows: lrows, resolution: 'PT30M', note: 'Demand.' },
   });
 }

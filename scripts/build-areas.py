@@ -6,14 +6,14 @@ Input (Natural Earth, public domain, https://github.com/nvkelso/natural-earth-ve
     python -I scripts/build-areas.py map_units.geojson admin_1.geojson public/data/areas.json
 
 Only the parts a grid operator's data covers are included: mainland France (Corsica and the overseas places on their own),
-the lower 48 US states, Australia without the Northern Territory. Coasts are generous on purpose, because the map draws its own water on top.
+the lower 48 US states, Australia without the Northern Territory, Cyprus without the north. Coasts are generous on purpose, because the map draws its own water on top.
 """
 import json
 import sys
 
 UNITS = {'France': ('FR', 'FR'), 'Belgium': ('BE', 'BE'), 'Ireland': ('IE', 'IE'), 'Germany': ('DE', 'DE'), 'Luxembourg': ('LU', 'LU'), 'Finland': ('FI', 'FI'), 'Taiwan': ('TW', 'TW'),
          'United States of America': ('US', 'US'), 'England': ('GB', 'GB-GBN'), 'Scotland': ('GB', 'GB-GBN'), 'Wales': ('GB', 'GB-GBN'),
-         'Northern Ireland': ('GB', 'GB-NIR'), 'Uruguay': ('UY', 'UY'), 'Réunion': ('RE', 'RE'), 'Reunion': ('RE', 'RE'), 'Guadeloupe': ('GP', 'GP'), 'French Guiana': ('GF', 'GF'), 'Martinique': ('MQ', 'MQ')}
+         'Northern Ireland': ('GB', 'GB-NIR'), 'Uruguay': ('UY', 'UY'), 'Peru': ('PE', 'PE'), 'Croatia': ('HR', 'HR'), 'Cyprus': ('CY', 'CY'), 'Akrotiri Sovereign Base Area': ('CY', 'CY'), 'Dhekelia Sovereign Base Area': ('CY', 'CY'), 'Réunion': ('RE', 'RE'), 'Reunion': ('RE', 'RE'), 'Guadeloupe': ('GP', 'GP'), 'French Guiana': ('GF', 'GF'), 'Martinique': ('MQ', 'MQ')}
 # Belgium's three regions are separate map units
 UNITS |= {k: ('BE', 'BE') for k in ('Flemish Region', 'Walloon Region', 'Brussels Capital Region', 'Flemish', 'Walloon', 'Brussels')}
 UNITS |= {'Estonia': ('EE', 'EE'), 'Lithuania': ('LT', 'LT'), 'Poland': ('PL', 'PL'), 'Czechia': ('CZ', 'CZ'), 'Hungary': ('HU', 'HU'), 'Slovenia': ('SI', 'SI'), 'Italy': ('IT', 'IT'), 'Romania': ('RO', 'RO'),

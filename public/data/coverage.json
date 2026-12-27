@@ -185,6 +185,21 @@
    "url": "https://opendata-corse.edf.fr",
    "licence": "Licence Ouverte 2.0",
    "terms": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/"
+  },
+  "hops": {
+   "name": "HOPS",
+   "url": "https://www.hops.hr/",
+   "licence": "No licence stated"
+  },
+  "tsoc": {
+   "name": "TSOC",
+   "url": "https://tsoc.org.cy/",
+   "licence": "No licence stated"
+  },
+  "coes": {
+   "name": "COES",
+   "url": "https://www.coes.org.pe/Portal/portalinformacion/generacion",
+   "licence": "No licence stated"
   }
  },
  "zones": {
@@ -1152,6 +1167,51 @@
      "edf"
     ]
    ]
+  },
+  "HR": {
+   "name": "Croatia",
+   "data": [
+    [
+     "Generation by fuel",
+     "10 min",
+     "hops"
+    ],
+    [
+     "Load",
+     "10 min",
+     "hops"
+    ]
+   ]
+  },
+  "CY": {
+   "name": "Cyprus",
+   "data": [
+    [
+     "Generation by fuel",
+     "15 min",
+     "tsoc"
+    ],
+    [
+     "Load",
+     "15 min",
+     "tsoc"
+    ]
+   ]
+  },
+  "PE": {
+   "name": "Peru",
+   "data": [
+    [
+     "Generation by fuel",
+     "30 min",
+     "coes"
+    ],
+    [
+     "Load",
+     "30 min",
+     "coes"
+    ]
+   ]
   }
  },
  "countries": {
@@ -1380,6 +1440,24 @@
    "name": "Corsica",
    "zones": [
     "COR"
+   ]
+  },
+  "HR": {
+   "name": "Croatia",
+   "zones": [
+    "HR"
+   ]
+  },
+  "CY": {
+   "name": "Cyprus",
+   "zones": [
+    "CY"
+   ]
+  },
+  "PE": {
+   "name": "Peru",
+   "zones": [
+    "PE"
    ]
   }
  }
