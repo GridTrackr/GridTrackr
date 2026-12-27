@@ -271,7 +271,10 @@ async function fi({ since, until }, env) {
   for (let a = since, page = 1; a < until;) {
     const b = Math.min(until, a + 5 * 24 * HOUR);
     const q = new URLSearchParams({ datasets: '181,188,191,193,201,202,205,124,75', startTime: iso(a), endTime: iso(b), format: 'json', oneRowPerTimePeriod: 'false', pageSize: '20000', page: String(page), locale: 'en' });
-    const d = await getJson(`https://data.fingrid.fi/api/data?${q}`, { headers: { 'x-api-key': env.FINGRID_KEY } });
+    // Fingrid turns away questions that follow each other within about two seconds
+    const ask = () => getJson(`https://data.fingrid.fi/api/data?${q}`, { headers: { 'x-api-key': env.FINGRID_KEY } }), nap = (ms) => new Promise((ok) => setTimeout(ok, ms));
+    if (a > since || page > 1) await nap(2500);
+    const d = await ask().catch((e) => { if (!/429/.test(e.message)) throw e; return nap(4000).then(ask); });
     for (const r of d.data || []) {
       const ms = Date.parse(r.startTime);
       if (ms < a || ms >= b) continue;
