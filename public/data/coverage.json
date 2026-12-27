@@ -331,7 +331,7 @@
    "name": "Ireland",
    "data": [
     [
-     "Generation by fuel",
+     "Generation (wind, solar, all other)",
      "15 min",
      "eirgrid"
     ],
@@ -901,7 +901,7 @@
    "name": "Estonia",
    "data": [
     [
-     "Generation by fuel",
+     "Generation (renewable, other)",
      "15 min",
      "elering"
     ],
@@ -1036,7 +1036,7 @@
    "name": "Bosnia and Herzegovina",
    "data": [
     [
-     "Generation by fuel",
+     "Generation (total)",
      "hourly",
      "nosbih"
     ],
