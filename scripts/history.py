@@ -1135,6 +1135,8 @@ def sri_lanka(a, b):
                 d = (dt.datetime.fromisoformat(r['reportTimestamp']) + dt.timedelta(hours=5.5)).date()
                 f, v = F.get(r['powerPlantId'], 'other'), r['dispatchValueInMW'] / 96
                 out[d][f] += v if f == 'storage' else max(0, v)
+    if out and max(out) > dt.date.today() - dt.timedelta(days=12):
+        out.pop(max(out))  # the newest day is still coming in, quarter by quarter
     return {'LK': {d: {**v, 'load': sum(v.values())} for d, v in out.items() if a <= d <= b and v.get('hydro', 0) > 0 and 'coal' in v}}
 
 
