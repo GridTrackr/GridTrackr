@@ -777,7 +777,7 @@ def sn(old, full):
                   {'name': 'ANSD (statistics office of Senegal), figures from Senelec', 'url': SN_BUL,
                    'licence': 'ANSD open data licence, commercial use allowed with source mention; data of third parties excluded',
                    'terms': 'https://www.ansd.sn/mentions-legales-et-conditions-dutilisation',
-                   'caveat': 'Generation includes what Senelec buys from other producers; the source printed no monthly table of it from 2019 to 2024.'},
+                   'caveat': 'Load is electricity sold, without losses and exports. Generation includes what Senelec buys from other producers; the source printed no monthly table of it from 2019 to 2024.'},
                   ym_text)
 
 
