@@ -1140,6 +1140,21 @@ def sri_lanka(a, b):
     return {'LK': {d: {**v, 'load': sum(v.values())} for d, v in out.items() if a <= d <= b and v.get('hydro', 0) > 0 and 'coal' in v}}
 
 
+def korea(a, b):
+    """KPX (EPSIS): load every five minutes, one day at a time. Generation by fuel is not on this page."""
+    m = Mean()
+
+    def read(d):
+        time.sleep(0.5)
+        s = text('https://epsis.kpx.or.kr/epsisnew/selectEkgeEpsMepRealGridAjax.ajax', data=f'beginDate={d:%Y%m%d}&endDate={d:%Y%m%d}&editYn=N'.encode()).decode('utf-8')
+        return d, {t: float(v) for v, t in re.findall(r'c2 = textFormmat\("([\d.]+)".*?"year":"([\d: -]+)"', s, re.S)}
+    for d, got in pool(read, each_day(a, b), 2):
+        for t, v in got.items():
+            if t.startswith(str(d)) and v > 0:
+                m.add(d, 'load', v)
+    return {'KR': m.days(12, 'Asia/Seoul')}
+
+
 def edf(zone, name, tz, per_hour):
     """The French places outside the mainland's grid: EDF's hourly file for 2019 to 2024, then the live figures we keep ourselves."""
     live = dt.date(2026, 12, 28)
@@ -1198,8 +1213,9 @@ SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), 
            'TW': (own('zone=TW', 'TW', 'Asia/Taipei', 6, 8, 0), dt.date(2026, 12, 27)),  # Taiwan only from the day we began to store it
            'AU-WA': (wa, dt.date(2020, 11, 4)), 'UY': (uy, dt.date(2019, 1, 1)), 'CY': (cy, dt.date(2018, 1, 1)), 'PE': (pe, dt.date(2018, 1, 1)),
            'LV': (latvia, dt.date(2018, 1, 1)), 'CR': (costa_rica, dt.date(2018, 1, 1)), 'BO': (bolivia, dt.date(2024, 3, 1)), 'GT': (guatemala, dt.date(2025, 7, 1)), 'BB': (barbados, dt.date(2023, 3, 10)),
-           'MN': (mongolia, dt.date(2024, 1, 1)), 'LK': (sri_lanka, dt.date(2024, 1, 1)),
+           'MN': (mongolia, dt.date(2024, 1, 1)), 'LK': (sri_lanka, dt.date(2024, 1, 1)), 'KR': (korea, dt.date(2018, 1, 1)),
            # only today is shown, so from the day we began to store them
+           'XK': (own('zone=XK', 'XK', 'Europe/Belgrade', 1, 8, 0), dt.date(2026, 12, 28)),
            'TR': (own('zone=TR', 'TR', 'Europe/Istanbul', 4, 8, 0), dt.date(2026, 12, 28)),
            'AX': (own('zone=AX', 'AX', 'Europe/Helsinki', 4, 8, 0), dt.date(2026, 12, 28)), 'EC': (own('zone=EC', 'EC', 'America/Guayaquil', 2, 8, 0), dt.date(2026, 12, 28)),
            'PA': (own('zone=PA', 'PA', 'America/Panama', 6, 8, 0), dt.date(2026, 12, 28)), 'NI': (own('zone=NI', 'NI', 'America/Managua', 1, 8, 0), dt.date(2026, 12, 28)),
@@ -1215,7 +1231,7 @@ SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), 
            'RO': (ro, dt.date(2018, 1, 1)), 'MD': (own('zone=MD', 'MD', 'Europe/Chisinau', 6, 8, 0), dt.date(2026, 12, 27)), 'HR': (own('zone=HR', 'HR', 'Europe/Zagreb', 6, 8, 0), dt.date(2026, 12, 28)),
            'BA': (ba, dt.date(2020, 1, 1))}
 FILES = {'DE': 'DE', 'LU': 'LU', 'FI': 'FI', 'US': 'US', 'US-REGIONS': 'US-TEX', 'BR': 'BR', 'AU': 'AU-NSW1', 'TW': 'TW', 'FR': 'FR', 'BE': 'BE', 'GB': 'GB-GBN', 'DK': 'DK1', 'IE': 'IE', 'NO': 'NO1', 'SE': 'SE1',
-         **{c: c for c in ('EE', 'PL', 'CZ', 'HU', 'SI', 'BG', 'LT', 'RO', 'MD', 'BA', 'IT', 'AU-WA', 'UY', 'CY', 'PE', 'IN', 'GE', 'LV', 'CR', 'BO', 'GT', 'BB', 'MN', 'LK', 'TR', 'AX', 'EC', 'PA', 'NI', 'HR', 'RE', 'GP', 'GF', 'MQ', 'COR')}}
+         **{c: c for c in ('EE', 'PL', 'CZ', 'HU', 'SI', 'BG', 'LT', 'RO', 'MD', 'BA', 'IT', 'AU-WA', 'UY', 'CY', 'PE', 'IN', 'GE', 'LV', 'CR', 'BO', 'GT', 'BB', 'MN', 'LK', 'KR', 'XK', 'TR', 'AX', 'EC', 'PA', 'NI', 'HR', 'RE', 'GP', 'GF', 'MQ', 'COR')}}
 
 # Read in full every day: our own store of Italy still fills with older months. Saved once two years are in.
 WHOLE = {'IT'}
@@ -1237,7 +1253,7 @@ def load(zone):
 
 
 def save(zone, days):
-    days = {d: v for d, v in days.items() if any(k != 'load' for k in v) and str(d) not in WRONG.get(zone, ()) and (zone != 'FI' or 'nuclear' in v)}  # Finland never runs without nuclear: then its measurements are missing
+    days = {d: v for d, v in days.items() if (zone == 'KR' or any(k != 'load' for k in v)) and str(d) not in WRONG.get(zone, ()) and (zone != 'FI' or 'nuclear' in v)}  # Finland never runs without nuclear: then its measurements are missing
     if not days:
         return
     first, last = min(days), max(days)

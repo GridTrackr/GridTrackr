@@ -1,7 +1,7 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
-import { makeMap, zoomFor } from '/js/map.js?v=29';
-import { power, dominant, colorOf, FUELS, OTHER, inside } from '/js/power.js?v=27';
+import { makeMap, zoomFor } from '/js/map.js?v=30';
+import { power, dominant, colorOf, FUELS, OTHER, inside } from '/js/power.js?v=28';
 import { makePeriod, bins, total, native, nameOf } from '/js/period.js?v=8';
 import { icon } from '/js/icons.js?v=3';
 
@@ -239,19 +239,21 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   const order = fuels.map((f, k) => k).sort((a, b) => (fuels[a] === 'other') - (fuels[b] === 'other') || pos(first[b]) - pos(first[a])); // largest first, "other" last; does not jump about while a finger moves over a chart
   // The rows stay the same for the whole period, also where one has no figure, so that the charts below do not move under the pointer.
   const whole = stacked(sumG.cols).at(-1), rows = order.filter((k) => (fuels[k] === 'total' ? first : sumG.cols)[k] != null && !(fuels[k] === 'other' && pos(sumG.cols[k]) < whole * 0.005));
+  const gen = fuels.length > 0; // some places have load only
   const using = document.activeElement?.id === 'step'; // keep the keyboard on the menu when the charts are drawn again
   box.innerHTML = `
     ${d.stale ? `<div class="stale">The source isn't answering right now. Showing the last data received, fetched ${fmtTime(Date.parse(d.fetched))}.</div>` : ''}
     <section><div class="now" id="now"></div><div class="when" id="when"></div></section>
-    <section><table class="grid mix"><thead><tr><th colspan="2">Generation by fuel<span id="wf"></span></th><th id="unit"></th><th>Share</th></tr></thead><tbody></tbody></table>
+    ${gen ? `<section><table class="grid mix"><thead><tr><th colspan="2">Generation by fuel<span id="wf"></span></th><th id="unit"></th><th>Share</th></tr></thead><tbody></tbody></table>
     ${sourceLine('fuels', d, [...(d.also || []), d.estBy, (d.est && !d.estBy) || made.some((m) => m?.source === 'Eurostat') ? 'Eurostat' : ''])}</section>
-    <section><div class="tools"><h2>Generation</h2><select id="step" aria-label="Time step">${now.menu(own)}</select></div>${chart(HG, G.g, 'Generation by fuel, stacked')}${sourceLine('generation', d, [...(d.also || []), d.est && (d.estBy || 'Eurostat')])}</section>
-    ${L ? `<section><h2>Load</h2>${chart(HL, L.g, 'Load')}${sourceLine('load', d)}</section>` : ''}`;
+    <section><div class="tools"><h2>Generation</h2><select id="step" aria-label="Time step">${now.menu(own)}</select></div>${chart(HG, G.g, 'Generation by fuel, stacked')}${sourceLine('generation', d, [...(d.also || []), d.est && (d.estBy || 'Eurostat')])}</section>` : ''}
+    ${L ? `<section>${gen ? '<h2>Load</h2>' : `<div class="tools"><h2>Load</h2><select id="step" aria-label="Time step">${now.menu(own)}</select></div>`}${chart(HL, L.g, 'Load')}${sourceLine('load', d)}</section>` : ''}`;
   const put = (vals, load, whenG, whenL, energy, mix = vals, whenF = '') => {
     const tot = stacked(vals).at(-1), u = energy ? scale(Math.max(tot, load || 0), true) : power1, same = !L || whenG === whenL;
     const figure = (name, v, when) => `<div><span>${name}</span><b>${u.num(v)}<small>${u.name}</small></b>${same ? '' : `<div class="when">${when}</div>`}</div>`;
-    box.querySelector('#now').innerHTML = figure('Generation', tot, whenG) + (L ? figure('Load', load, whenL) : '');
+    box.querySelector('#now').innerHTML = (gen ? figure('Generation', tot, whenG) : '') + (L ? figure('Load', load, whenL) : '');
     box.querySelector('#when').textContent = same ? whenG : '';
+    if (!gen) return;
     box.querySelector('#unit').textContent = u.name;
     box.querySelector('#wf').textContent = whenF && `, ${whenF.split(' · ')[0]}`;
     const most = Math.max(...mix.map(pos)) || 1, all = stacked(mix).at(-1);
@@ -276,7 +278,7 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     return s.findIndex((v, f) => v > (f ? s[f - 1] : 0) && py >= G.y(v));
   };
   const tell = (c, i, j, px, py, touch) => {
-    const u = scale(top, long), f = c ? -1 : under(px, py, i), tip = tips[c];
+    const u = scale(top, long), f = c ? -1 : under(px, py, i), tip = tips[gen ? c : 0];
     const [label, v] = c ? ['Load', LV[j]] : f < 0 ? ['Generation', stack[i].at(-1)] : [esc(FUELS[fuels[f]] || fuels[f]), G0.cols[f][i]];
     hide();
     tip.innerHTML = `<p>${c ? when(L0, j, d.load.resolution) : when(G0, i, d.resolution)}</p><div>${f < 0 ? '' : `<i style="background:${colorOf(fuels[f])}"></i>`}<span>${label}</span><b>${d.est?.includes(fuels[f]) ? '~' : ''}${u.num(v)} ${u.name}</b></div>`;
@@ -297,7 +299,8 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   const head = box.querySelector('#now').parentNode;
   head.style.minHeight = `${head.offsetHeight}px`; // a shorter date must not pull the charts up either
   if (using) menu.focus({ preventScroll: true }); // only once the table is filled, or the page would be too short for a moment and jump
-  charts.forEach((ch, c) => { // pointing at either chart reads both at the same moment
+  charts.forEach((ch, k) => { // pointing at either chart reads both at the same moment
+    const c = gen ? k : 1; // 0 is generation, 1 is load
     const read = (e) => {
       const { x: px, y: py } = new DOMPoint(e.clientX, e.clientY).matrixTransform(ch.getScreenCTM().inverse());
       const i = near(T, t0 + ((px - P.l) / (W - P.l - P.r)) * (t1 - t0));

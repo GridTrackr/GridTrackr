@@ -303,6 +303,17 @@
    "url": "https://gendata.pucsl.gov.lk/",
    "licence": "No licence stated",
    "caveat": "Published about five days later. Load is calculated from generation."
+  },
+  "kpx": {
+   "name": "Korea Power Exchange (EPSIS)",
+   "url": "https://epsis.kpx.or.kr/epsisnew/selectEkgeEpsMepRealChart.do?menuId=030300",
+   "licence": "No licence stated"
+  },
+  "kostt": {
+   "name": "KOSTT",
+   "url": "https://kostt.com/Transparency/LoadForecast",
+   "licence": "All rights reserved",
+   "caveat": "Published once a day. Not split by source."
   }
  },
  "zones": {
@@ -1565,6 +1576,31 @@
      "pucsl"
     ]
    ]
+  },
+  "KR": {
+   "name": "South Korea",
+   "data": [
+    [
+     "Load",
+     "5 min",
+     "kpx"
+    ]
+   ]
+  },
+  "XK": {
+   "name": "Kosovo",
+   "data": [
+    [
+     "Generation",
+     "hourly",
+     "kostt"
+    ],
+    [
+     "Load",
+     "hourly",
+     "kostt"
+    ]
+   ]
   }
  },
  "countries": {
@@ -1913,6 +1949,18 @@
    "name": "Sri Lanka",
    "zones": [
     "LK"
+   ]
+  },
+  "KR": {
+   "name": "South Korea",
+   "zones": [
+    "KR"
+   ]
+  },
+  "XK": {
+   "name": "Kosovo",
+   "zones": [
+    "XK"
    ]
   }
  }

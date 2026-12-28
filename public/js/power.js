@@ -48,7 +48,7 @@ function minutes(id, total, period) {
   let refreshing = false;
   return keep(key, recent ? 280e3 : Infinity, async () => {
     let d;
-    const keyed = local && (period || id !== 'US-NY') && ['FI', 'US', 'BR', 'TW', 'LT', 'RO', 'BA', 'MD', 'IT', 'RE', 'GP', 'GF', 'MQ', 'COR', 'HR', 'GE', 'AX', 'EC', 'PA', 'NI', 'TR', 'LK'].includes(id.split('-')[0]); // their keys or stored data are only on the live site
+    const keyed = local && (period || id !== 'US-NY') && ['FI', 'US', 'BR', 'TW', 'LT', 'RO', 'BA', 'MD', 'IT', 'RE', 'GP', 'GF', 'MQ', 'COR', 'HR', 'GE', 'AX', 'EC', 'PA', 'NI', 'TR', 'LK', 'XK'].includes(id.split('-')[0]); // their keys or stored data are only on the live site
     if (local && !keyed) {
       globalThis.GT_DEV_PROXY = true;
       const m = await import('/__src/sources.js'); // local preview only: the same code the Worker runs
@@ -77,7 +77,7 @@ async function days(id, total, period) {
   const to = Math.min(period ? utcDay(period.to) : Infinity, ...files.map((f) => f.first + f.load.length));
   const list = Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i);
   // A country is the sum of its own zones; a day one of them is missing is left out rather than shown too low.
-  const has = (f, d) => Object.values(f.series).some((v) => v[d - f.first] != null);
+  const has = (f, d) => (Object.keys(f.series).length ? Object.values(f.series) : [f.load]).some((v) => v[d - f.first] != null); // some places have load only
   const ok = list.filter((d) => files.every((f) => has(f, d)));
   const sum = (d, pick) => { let s = null; for (const f of files) { const v = pick(f)?.[d - f.first]; if (v != null) s = (s ?? 0) + v; } return s; };
   const names = Object.keys(FUELS).filter((k) => files.some((f) => f.series[k]));

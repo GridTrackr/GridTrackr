@@ -1,6 +1,6 @@
-// India and Mongolia: read straight from the government's own page when asked for. Sri Lanka and Turkey are collected. (Georgia is in europe.js, Bangladesh in sources.js.)
+// India, Mongolia and South Korea: read straight from the official page when asked for. Sri Lanka and Turkey are collected. (Georgia is in europe.js, Bangladesh in sources.js.)
 
-import { HOUR, iso, getJson, getRaw, build } from './common.js';
+import { HOUR, iso, getJson, getRaw, fetchOk, build } from './common.js';
 
 const DAY = 24 * HOUR, NONE = 'No licence stated by the source';
 // The calendar days, on a clock that is `ahead` of UTC, which the period touches.
@@ -58,6 +58,20 @@ export async function mn({ since, until }) {
     resolution: 'PT1H', source: { name: 'Ministry of Energy, Mongolia', url: 'https://dashboard.energy.mn/departments/dispatch/overview', licence: NONE, credit: 'Ministry of Energy, Mongolia' },
     note: 'Thermal plants, which burn mostly brown coal, are shown as lignite. Imports from Russia and China are not generation.', load: { rows: lrows, resolution: 'PT1H', note: 'Everything fed into the grid, imports included.' },
   });
+}
+
+/* ---------------- South Korea: Korea Power Exchange (EPSIS), load every 5 min, minutes behind, since 2018 ---------------- */
+// Generation by fuel is only on the government's data portal, which needs a key. The page answers with one day at a time, newest first.
+export async function kr({ since, until }) {
+  const lrows = (await Promise.all(daysOf({ since, until }, 9 * HOUR).map(async (d) => {
+    const day = d.replaceAll('-', ''), r = await fetchOk('https://epsis.kpx.or.kr/epsisnew/selectEkgeEpsMepRealGridAjax.ajax', { method: 'POST', body: `beginDate=${day}&endDate=${day}&editYn=N`, headers: { 'content-type': 'application/x-www-form-urlencoded' } });
+    return [...(await r.text()).matchAll(/c2 = textFormmat\("([\d.]*)"[^]*?"year":"([\d-]+) ([\d:]+)"/g)].map(([, mw, on, at]) => [Date.parse(`${on}T${at}Z`) - 9 * HOUR, Number(mw)]);
+  }))).flat().filter(([ms, mw]) => mw > 0 && ms >= since && ms < until);
+  const out = build([], {
+    resolution: 'PT5M', source: { name: 'Korea Power Exchange (EPSIS)', url: 'https://epsis.kpx.or.kr/epsisnew/selectEkgeEpsMepRealChart.do?menuId=030300', licence: NONE, credit: 'Korea Power Exchange (KPX)' },
+    note: 'Load only: generation is not on this page.', load: { rows: lrows, resolution: 'PT5M', note: 'Current load of the Korean system.' },
+  });
+  return { ...out, t: out.load.t };
 }
 
 /* ---------------- Sri Lanka: the regulator PUCSL, 15 min per plant, about five days later, since 2019 ---------------- */

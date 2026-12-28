@@ -9,7 +9,7 @@ import { REGIONS as AU_REGIONS, collect as auCollect, regionRows as auRows } fro
 import { FUELS, HOUR, iso, getJson, getRaw, fetchOk, build, localDay, localMs } from './common.js';
 import { liveOf, perHour, LIVE_FOR } from './live.js';
 import { nordic, statnett, sweden, SETTLED, ee, lv, pl, cz, hu, si, bg, it, uy, cy, pe, stored } from './europe.js';
-import { india, mn, lk } from './asia.js';
+import { india, mn, lk, kr } from './asia.js';
 import { cr, bo, gt, bb } from './america.js';
 import { collect as waCollect } from './wa.js';
 import { OFF } from '../public/js/off.js';
@@ -716,6 +716,8 @@ const ALL = {
   TR: { country: 'TR', name: 'Turkey', fn: stored, arg: 'TR' },
   MN: { country: 'MN', name: 'Mongolia', fn: mn },
   LK: { country: 'LK', name: 'Sri Lanka', fn: lk },
+  KR: { country: 'KR', name: 'South Korea', fn: kr },
+  XK: { country: 'XK', name: 'Kosovo', fn: stored, arg: 'XK' },
   HR: { country: 'HR', name: 'Croatia', fn: stored, arg: 'HR' },
   ...Object.fromEntries(Object.entries({ RE: 'Réunion', GP: 'Guadeloupe', GF: 'French Guiana', MQ: 'Martinique', COR: 'Corsica' }).map(([id, name]) => [id, { country: id, name, fn: stored, arg: id }])),
   'NZ-N': { country: 'NZ', name: 'North Island', fn: nz, arg: 'N' },

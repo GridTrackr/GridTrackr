@@ -197,13 +197,13 @@ async function inZip(buf, name) {
   return '';
 }
 async function sheet(buf) {
-  const text = (name) => inZip(buf, name);
+  const text = async (name) => (await inZip(buf, name)).replace(/<(\/?)x:/g, '<$1'); // some programs write <x:row> for <row>
   const strip = (s) => s.replace(/<[^>]+>/g, '');
   const shared = [...(await text('xl/sharedStrings.xml')).matchAll(/<si>(.*?)<\/si>/gs)].map((m) => strip(m[1]));
   const col = (r) => [...r.replace(/\d/g, '')].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
   return [...(await text('xl/worksheets/sheet1.xml')).matchAll(/<row[^>]*>(.*?)<\/row>/gs)].map((r) => {
     const out = [];
-    for (const m of r[1].matchAll(/<c ([^>]*?)(?:\/>|>(.*?)<\/c>)/gs)) out[col(m[1].match(/r="(\w+)"/)[1])] = /t="s"/.test(m[1]) ? shared[strip(m[2])] : strip(m[2] || '');
+    for (const m of r[1].matchAll(/<c ([^>]*?)(?:\/>|>(.*?)<\/c>)/gs)) out[col(m[1].match(/r="(\w+)"/)[1])] = /t="s"/.test(m[1]) ? shared[strip(m[2] || '')] : strip(m[2] || '');
     return out;
   });
 }
@@ -418,6 +418,18 @@ const COLLECT = {
     if (!all || !load) return {};
     return { [Math.round(localMs('Europe/Zagreb', y, m, d, h, mi) / 600e3) * 600e3]: { rest: Math.max(0, all - wind - solar - storage), wind, solar, storage, load } };
   },
+  async XK() { // yesterday's hours, in a spreadsheet replaced every night; each hour is named by its end
+    if (new Date().getUTCMinutes() >= 10) return {};
+    const rows = await sheet(await getRaw('https://kostt.com/Content/ViewFiles/Transparency/LoadForecast/Realizimi%20ditor.xlsx')), out = {};
+    for (const r of rows) {
+      const [day, total, load] = r.filter((x) => x !== undefined && x !== '').map(Number); // the day as a spreadsheet counts it: 25569 is 1 January 1970
+      if (!(day > 40000 && total > 0 && load > 0)) continue;
+      const d = new Date(Math.round((day - 25569) * 1440) * 60e3);
+      out[localMs('Europe/Belgrade', d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), d.getUTCHours()) - HOUR] = { total, load };
+    }
+    if (Object.keys(out).length < 23) throw new Error('kostt.com sent no full day');
+    return out;
+  },
   async BA() { // yesterday's and today's hours
     return Object.fromEntries(await ARCHIVE.BA(Date.now() - DAY, Date.now()));
   },
@@ -474,6 +486,7 @@ const STORED = {
     `Estimated by EDF from its meters, hourly.${id === 'RE' ? ' Biomass is wood pellets, bagasse and liquid biofuel.' : ''}${id === 'COR' ? ' Imports by cable are not generation.' : ''}`,
     `Everything fed into the grid${id === 'COR' ? ', imports included' : ''}.`, 'Licence Ouverte 2.0', '27 December 2026']])),
   HR: ['PT10M', 'HOPS', 'https://www.hops.hr/', 'HOPS names wind, solar and batteries; hydro and thermal plants are one figure.', 'Load of the Croatian system, partly estimated.', undefined, '27 December 2026'],
+  XK: ['PT1H', 'KOSTT', 'https://kostt.com/Transparency/LoadForecast', 'KOSTT does not split production by source.', 'Load.', undefined, '28 December 2026'],
   BA: ['PT1H', 'NOSBiH', 'https://www.nosbih.ba/en/ees/graf-potrosnje/', 'NOSBiH does not split production by source.', 'Consumption.'],
 };
 // Days from before our own collection began, from the operator's archive: [ms, { fuel: MW, load: MW }] each.
