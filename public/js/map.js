@@ -42,7 +42,7 @@ export async function makeMap(wrap, { names, target, pick, detail = true, info =
   // It opens dotted; the detailed map comes in when zooming closer than that.
   const whole = detail ? options.zoom + 0.3 : 20, close = whole + 0.7;
   const fade = (far, near) => ['interpolate', ['linear'], ['zoom'], whole, far, close, near];
-  const [style, geo, dots] = await Promise.all([get('https://tiles.openfreemap.org/styles/positron'), get('/data/areas.json?v=15'), get('/data/dots.json')]);
+  const [style, geo, dots] = await Promise.all([get('https://tiles.openfreemap.org/styles/positron'), get('/data/areas.json?v=16'), get('/data/dots.json')]);
   geo.features = geo.features.filter((f) => countries[f.properties.country]); // without those switched off in off.js
   const areas = geo.features;
   // Keep only what helps: land, water, borders and names. Calmer to look at, and far less to draw.
@@ -123,7 +123,7 @@ export async function makeMap(wrap, { names, target, pick, detail = true, info =
     frame(id, padding, duration = 900) {
       const b = new maplibregl.LngLatBounds();
       for (const a of areas) if (a.properties.country === id) for (const poly of a.geometry.coordinates) for (const p of poly[0]) b.extend(p);
-      map.fitBounds(b, { padding, maxZoom: 5.5, duration });
+      if (!b.isEmpty()) map.fitBounds(b, { padding, maxZoom: 5.5, duration });
     },
   };
 }
