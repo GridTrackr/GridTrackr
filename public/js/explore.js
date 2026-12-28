@@ -144,7 +144,7 @@ function trim(b) {
 }
 // Every place has the same boxes; where the source has nothing, they say so.
 const LACK = 'Data missing';
-const LOAD = () => countries[zone]?.use || 'Load'; // Burkina Faso publishes sales only
+const LOAD = () => countries[zone]?.use || 'Load'; // Burkina Faso and Senegal publish sales
 const lackFigure = (name, why = LACK) => `<div><span>${name}</span><b class="lack">${why}</b></div>`;
 const lackFuels = (why = LACK) => `<section><table class="grid"><thead><tr><th>Generation by fuel</th></tr></thead><tbody><tr><td class="q">${why}</td></tr></tbody></table></section>`;
 const lackChart = (name, why = LACK) => `<section><div class="tools"><h2>${name}</h2></div><div class="wait">${why}</div></section>`;

@@ -417,7 +417,7 @@
    "name": "Energy Commission of Ghana",
    "url": "https://www.energycom.gov.gh/index.php/planning/weekly-wholesale-electricity-market-wem-statistics",
    "licence": "No licence stated",
-   "caveat": "Published about three months late; fuels are grouped by us from the plant names and self-used rooftop solar is not included."
+   "caveat": "Published about three months late; fuels are grouped by us from the plant names; the source leaves the Genser gas plants (about 165 MW) out of its table in 2024, June to October 2025 and December 2025."
   },
   "mo_hk": {
    "name": "Census and Statistics Department",
@@ -508,6 +508,7 @@
    "name": "Electricity Regulatory Authority",
    "url": "https://www.era.go.ug/energy-generated-to-the-national-grid/",
    "licence": "Non-commercial use only without permission",
+   "terms": "https://www.era.go.ug/legal-disclaimer/",
    "caveat": "Added up from the figures per power plant; quarters with a repeated figure for a large station are left out."
   },
   "mo_vn": {
@@ -554,6 +555,13 @@
    "url": "https://www.knbs.or.ke/leading-economic-indicators/",
    "licence": "All rights reserved",
    "caveat": "Figures of the current year are provisional."
+  },
+  "mo_sn": {
+   "name": "ANSD, Senelec",
+   "url": "https://www.ansd.sn/Indicateur/bulletin-mensuel-des-statistiques-economiques-et-financieres",
+   "licence": "ANSD open data licence",
+   "terms": "https://www.ansd.sn/mentions-legales-et-conditions-dutilisation",
+   "caveat": "Generation includes what Senelec buys from other producers; the source printed no monthly table of it from 2019 to 2024."
   }
  },
  "zones": {
@@ -2597,6 +2605,21 @@
      "mo_ke"
     ]
    ]
+  },
+  "SN": {
+   "name": "Senegal",
+   "data": [
+    [
+     "Generation",
+     "monthly",
+     "mo_sn"
+    ],
+    [
+     "Load",
+     "monthly",
+     "mo_sn"
+    ]
+   ]
   }
  },
  "countries": {
@@ -3223,6 +3246,14 @@
     "KE"
    ],
    "step": "month"
+  },
+  "SN": {
+   "name": "Senegal",
+   "zones": [
+    "SN"
+   ],
+   "step": "month",
+   "use": "Sales"
   }
  }
 }
