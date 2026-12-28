@@ -1,7 +1,7 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
 import { makeMap, zoomFor } from '/js/map.js?v=31';
-import { power, dominant, colorOf, FUELS, OTHER, inside } from '/js/power.js?v=30';
+import { power, dominant, colorOf, FUELS, OTHER, inside } from '/js/power.js?v=31';
 import { makePeriod, bins, total, native, nameOf } from '/js/period.js?v=9';
 import { icon } from '/js/icons.js?v=3';
 
@@ -22,7 +22,8 @@ const frame = (ms) => { if (small() && stage.clientHeight < 60) return; moved = 
 /* ---------- panel ---------- */
 function openZone(k) { detail(selected, k); history.replaceState(null, '', `#${k}`); }
 // The line under each section: the operators its figures come from, and only those.
-let cited = { fuels: [], generation: [], load: [] };
+let flowsOpen = false; // the list of neighbours under the net figure; stays as it was left from one country to the next
+let cited = { fuels: [], generation: [], load: [], flows: [] };
 const EXTRA = { TenneT: { name: 'TenneT', url: 'https://netztransparenz.tennet.eu/' }, Amprion: { name: 'Amprion', url: 'https://www.amprion.net/' },
   Eurostat: { name: 'Eurostat', url: 'https://ec.europa.eu/eurostat/databrowser/view/nrg_cb_pem', licence: 'CC BY 4.0', terms: 'https://creativecommons.org/licenses/by/4.0/' } };
 function sourceLine(section, d, extra = []) {
@@ -42,7 +43,7 @@ function detail(id, z) {
   zone = many ? (byZone ? z : id) : zs[0];
   const total = many && !byZone;
   const rows = (total ? zs : [zone]).flatMap((k) => cov.zones[k].data), keys = (pick) => [...new Set([...((total && countries[id].total) || []), ...rows.filter(pick).map((r) => r[2])])];
-  cited = { fuels: keys((r) => r[0] !== 'Load'), generation: keys((r) => r[0] !== 'Load'), load: keys((r) => !r[0].startsWith('Generation')) };
+  cited = { fuels: keys((r) => r[0] !== 'Load'), generation: keys((r) => r[0] !== 'Load'), load: keys((r) => !r[0].startsWith('Generation')), flows: keys((r) => !['neso', 'entsoe'].includes(r[2])) };
   if (byZone) split = true; // a link straight to a zone
   const tabs = !split || !many ? '' : zs.length > 5
     ? `<select class="zsel" id="zsel" aria-label="Zone"><option value="${id}">All zones</option>${[...zs].sort((a, b) => cov.zones[a].name.localeCompare(cov.zones[b].name)).map((k) => `<option value="${k}"${k === zone ? ' selected' : ''}>${esc(cov.zones[k].name)}${cov.zones[k].op ? ` (${esc(cov.zones[k].op)})` : ''}</option>`).join('')}</select>`
@@ -244,20 +245,33 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   // The rows stay the same for the whole period, also where one has no figure, so that the charts below do not move under the pointer.
   const whole = stacked(sumG.cols).at(-1), rows = order.filter((k) => (fuels[k] === 'total' ? first : sumG.cols)[k] != null && !(fuels[k] === 'other' && pos(sumG.cols[k]) < whole * 0.005));
   const gen = fuels.length > 0; // some places have load only
+  const flowTable = d.flows && Object.keys(d.flows.series).length ? `
+    <section id="flows"${flowsOpen ? '' : ' hidden'}><table class="grid flows"><thead><tr><th>Imports and exports<span id="xu"></span></th><th>Import</th><th>Export</th></tr></thead><tbody></tbody></table>
+    ${sourceLine('flows', d)}</section>` : '';
   const using = document.activeElement?.id === 'step'; // keep the keyboard on the menu when the charts are drawn again
   box.innerHTML = `
     ${d.stale ? `<div class="stale">The source isn't answering right now. Showing the last data received, fetched ${fmtTime(Date.parse(d.fetched))}.</div>` : ''}
-    <section><div class="now" id="now"></div><div class="when" id="when"></div></section>
+    <section><div class="now" id="now"></div><div class="when" id="when"></div></section>${flowTable}
     ${gen ? `<section><table class="grid mix"><thead><tr><th colspan="2">Generation by fuel<span id="wf"></span></th><th id="unit"></th><th>Share</th></tr></thead><tbody></tbody></table>
     ${sourceLine('fuels', d, [...(d.also || []), d.estBy, (d.est && !d.estBy) || made.some((m) => m?.source === 'Eurostat') ? 'Eurostat' : ''])}</section>
     <section><div class="tools"><h2>Generation</h2><select id="step" aria-label="Time step">${now.menu(own)}</select></div>${chart(HG, G.g, 'Generation by fuel, stacked')}${sourceLine('generation', d, [...(d.also || []), d.est && (d.estBy || 'Eurostat')])}</section>` : ''}
     ${L ? `<section>${gen ? '<h2>Load</h2>' : `<div class="tools"><h2>Load</h2><select id="step" aria-label="Time step">${now.menu(own)}</select></div>`}${chart(HL, L.g, 'Load')}${sourceLine('load', d)}</section>` : ''}`;
-  const put = (vals, load, whenG, whenL, energy, mix = vals, whenF = '', net = null) => { // net: [amount, its time when that is another]
+  // The same per neighbour: [in, out] for each. Largest first, over the whole period, so that the rows do not jump about.
+  const X = d.flows && Object.keys(d.flows.series).length ? d.flows : null, near2 = X && Object.keys(X.series), split2 = (v) => [1, -1].map((s) => v.map((y) => (y == null ? null : Math.max(0, s * y))));
+  const X0 = X && bins(X.t, near2.flatMap((k) => split2(X.series[k])), X.resolution, mine.step), sumX = X && total(X.t, near2.flatMap((k) => split2(X.series[k])), X.resolution).cols;
+  const orderX = X && near2.map((_, k) => k).sort((a, b) => sumX[2 * b] + sumX[2 * b + 1] - sumX[2 * a] - sumX[2 * a + 1]);
+  const placeName = (k) => ({ GB: 'Great Britain', 'GB-NIR': 'Northern Ireland', other: 'Other' }[k] || countries[k]?.name || (cov.zones[k] ? label(k) : new Intl.DisplayNames(['en'], { type: 'region' }).of(k)));
+  const put = (vals, load, whenG, whenL, energy, mix = vals, whenF = '', net = null) => { // net: [amount, its time when that is another, in and out per neighbour]
     const tot = stacked(vals).at(-1), u = energy ? scale(Math.max(tot, load || 0), true) : power1, same = !L || whenG === whenL;
     const figure = (name, v, when) => `<div><span>${name}</span><b>${u.num(v)}<small>${u.name}</small></b>${same ? '' : `<div class="when">${when}</div>`}</div>`;
     box.querySelector('#now').innerHTML = (gen ? figure('Generation', tot, whenG) : '') + (L ? figure('Load', load, whenL) : '')
-      + (F ? `<div class="net"><span>Net ${net?.[0] < 0 ? 'export' : 'import'}</span><b>${u.num(net?.[0] == null ? null : Math.abs(net[0]))}<small>${u.name}</small></b>${net?.[1] ? `<div class="when">${net[1]}</div>` : ''}</div>` : '');
+      + (F ? `<${X ? `button class="net" aria-expanded="${flowsOpen}" aria-controls="flows"` : 'div class="net"'}><span>Net ${net?.[0] < 0 ? 'export' : 'import'}</span><b>${u.num(net?.[0] == null ? null : Math.abs(net[0]))}<small>${u.name}</small></b>${X ? '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg>' : ''}${net?.[1] ? `<i class="when">${net[1]}</i>` : ''}</${X ? 'button' : 'div'}>` : '');
     box.querySelector('#when').textContent = same ? whenG : '';
+    if (X) {
+      const c = net?.[2] || [], sum = (s) => (c.length ? near2.reduce((a, _, k) => a + (c[2 * k + s] || 0), 0) : null), cell = (v) => `<td>${v == null || v > 0 ? u.num(v) : ''}</td>`;
+      box.querySelector('#xu').textContent = `, ${u.name}`;
+      box.querySelector('.flows tbody').innerHTML = orderX.map((k) => `<tr><td>${esc(placeName(near2[k]))}</td>${cell(c[2 * k])}${cell(c[2 * k + 1])}</tr>`).join('') + `<tr class="sum"><td>Total</td><td>${u.num(sum(0))}</td><td>${u.num(sum(1))}</td></tr>`;
+    }
     if (!gen) return;
     box.querySelector('#unit').textContent = u.name;
     box.querySelector('#wf').textContent = whenF && `, ${whenF.split(' · ')[0]}`;
@@ -297,7 +311,7 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     if (!FV?.length) return null;
     const k = live ? FV.findLastIndex((v) => v != null) : F0.t.findLastIndex((t) => t <= G0.t[i]);
     if (k < 0 || (!live && F0.end[k] <= G0.t[i])) return null;
-    return [FV[k], live && ago(F0.end[k]) !== ago(G0.end[i]) ? ago(F0.end[k]) : ''];
+    return [FV[k], live && ago(F0.end[k]) !== ago(G0.end[i]) ? ago(F0.end[k]) : '', X0 && X0.cols.map((c) => c[X0.t.indexOf(F0.t[k])])];
   };
   const at = (i, j, live) => { const age = (b, k) => (live && b.end[k] ? ` · ${ago(b.end[k])}` : ''), f = known(i), col = (x) => G0.cols.map((c) => c[x]); put(col(i), LV[j], when(G0, i, d.resolution) + age(G0, i), L && when(L0, j, d.load.resolution) + age(L0, j), long, col(f), f === i ? '' : live ? ago(G0.end[f]) : when(G0, f, d.resolution), net(i, live)); };
   if (sumL) { const got = total(keep.map((i) => d.load.t[i]), [], d.load.resolution); sumL.hours = got.hours; sumL.n = got.n; }
@@ -306,8 +320,15 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   menu.addEventListener('change', () => now.pick(menu.value));
   const charts = [...box.querySelectorAll('.chart')], curs = charts.map((c) => c.querySelector('.cursor'));
   const line = (px) => curs.forEach((c) => { c.setAttribute('x1', px); c.setAttribute('x2', px); });
-  const rest = () => { line(-10); hide(); if (mine.kind === 'live') at(n - 1, LV.length - 1, true); else put(sumG.cols, sumL?.cols[0], name(sumG, d.t, d.resolution), sumL && name(sumL, d.load.t, d.load.resolution), true, sumG.cols, '', F && [less(total(F.t, ways, F.resolution).cols), '']); };
+  const rest = () => { line(-10); hide(); if (mine.kind === 'live') at(n - 1, LV.length - 1, true); else put(sumG.cols, sumL?.cols[0], name(sumG, d.t, d.resolution), sumL && name(sumL, d.load.t, d.load.resolution), true, sumG.cols, '', F && [less(total(F.t, ways, F.resolution).cols), '', sumX]); };
   rest();
+  box.querySelector('#now').addEventListener('click', (e) => { // the net figure opens and closes the list of neighbours
+    const b = e.target.closest('button.net');
+    if (!b) return;
+    flowsOpen = !flowsOpen;
+    b.setAttribute('aria-expanded', flowsOpen);
+    box.querySelector('#flows').hidden = !flowsOpen;
+  });
   const head = box.querySelector('#now').parentNode;
   head.style.minHeight = `${head.offsetHeight}px`; // a shorter date must not pull the charts up either
   if (using) menu.focus({ preventScroll: true }); // only once the table is filled, or the page would be too short for a moment and jump

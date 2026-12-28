@@ -135,7 +135,7 @@ export async function ee({ since, until }) {
   const [d, across] = await Promise.all([getJson(`https://dashboard.elering.ee/api/system/with-plan?${q}`).then((x) => x.data.real),
     getJson(`https://dashboard.elering.ee/api/transmission/cross-border?${q}`).then((x) => x.data, (e) => { console.error('Elering borders', e.message); return []; })]);
   // Elering counts what leaves the country as positive. The lines to Russia have been out of use since February 2025.
-  const flow = across.filter((r) => r.finland !== null && r.latvia !== null).map((r) => [r.timestamp * 1000, -(r.finland + r.latvia + (r.russia_narva || 0) + (r.russia_pihkva || 0))]);
+  const flow = across.filter((r) => r.finland !== null && r.latvia !== null).flatMap((r) => [['FI', r.finland], ['LV', r.latvia], ['RU', (r.russia_narva || 0) + (r.russia_pihkva || 0)]].map(([k, v]) => [r.timestamp * 1000, k, -v]));
   const gap = across.length > 1 ? across[1].timestamp - across[0].timestamp : 300;
   const rows = [], lrows = [];
   for (const r of d) {
@@ -170,9 +170,9 @@ export async function pl({ since, until }) {
   for (const r of demand.value) if (r.demand !== null && at(r) >= since && at(r) < until) lrows.push([at(r), r.demand]);
   // Two rows per border, one for each direction; what leaves Poland is below zero. A quarter counts once every border is in.
   const borders = new Map(), flow = [];
-  for (const r of across.value) if (r.value !== null) { const ms = at(r); borders.set(ms, [...(borders.get(ms) || []), Number(r.value)]); }
+  for (const r of across.value) if (r.value !== null) { const ms = at(r); borders.set(ms, [...(borders.get(ms) || []), [r.section_code.replace(/-?PL-?/, ''), Number(r.value)]]); }
   const all = Math.max(0, ...[...borders.values()].map((v) => v.length));
-  for (const [ms, v] of borders) if (v.length === all && ms >= since && ms < until) flow.push([ms, v.reduce((a, x) => a + x, 0)]);
+  for (const [ms, v] of borders) if (v.length === all && ms >= since && ms < until) for (const [k, x] of v) flow.push([ms, k, x]);
   return build(rows, {
     resolution: 'PT15M', source: { name: 'PSE Raporty', url: 'https://raporty.pse.pl', licence: NONE, credit: 'PSE' },
     note: 'Gas includes gas made from coal. Other is what PSE calls other and other renewable.',
@@ -194,7 +194,7 @@ export async function cz({ since, until }) {
   return build(gen.flatMap(([ms, o]) => Object.entries(o).map(([k, v]) => [ms, CEPS[k] || 'other', v])), {
     resolution: 'PT15M', source: { name: 'ČEPS', url: 'https://www.ceps.cz/en/all-data', licence: NONE, credit: 'ČEPS' },
     note: 'Real-time values. Thermal is steam power plants, mostly lignite.',
-    load: { rows: load.map(([ms, o]) => [ms, o.Load ?? null]), resolution: 'PT15M', note: 'Load without pumping.' }, flow: { rows: across.map(([ms, o]) => [ms, o['CEPS Actual'] ?? null]), resolution: 'PT15M' },
+    load: { rows: load.map(([ms, o]) => [ms, o.Load ?? null]), resolution: 'PT15M', note: 'Load without pumping.' }, flow: { rows: across.flatMap(([ms, o]) => [['PSE', 'PL'], ['SEPS', 'SK'], ['APG', 'AT'], ['TenneT', 'DE'], ['50HzT', 'DE']].map(([k, to]) => [ms, to, o[`${k} Actual`] ?? null])), resolution: 'PT15M' },
   });
 }
 

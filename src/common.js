@@ -50,7 +50,19 @@ export function build(rows, meta) {
   const series = {};
   for (const f of order) series[f] = t.map((ms) => { const v = times.get(ms)[f]; return v === undefined ? null : Math.round(v * 10) / 10; });
   return { unit: 'MW', ...meta, t: t.map(iso), series, load: load ? loadSeries(load.rows, load) : null,
-    ...(flow?.rows.length && { net_import: loadSeries(flow.rows, { note: 'Net import from neighbours as measured on the borders; below zero is net export.', ...flow }) }) };
+    ...(flow?.rows.length && borders(flow)) };
+}
+// What crosses the borders, MW coming in, below zero when it goes out: the net of all ([ms, MW]), and per neighbour where that is known ([ms, neighbour, MW]).
+// A neighbour is a country code, or a zone of the same country. A moment counts once every neighbour is in.
+function borders({ rows, resolution, note = 'Net import from neighbours as measured on the borders; below zero is net export.' }) {
+  if (rows[0].length === 2) return { net_import: loadSeries(rows, { resolution, note }) };
+  const by = new Map(), names = [...new Set(rows.map((r) => r[1]))];
+  for (const [ms, name, v] of rows) { if (v === null || v === undefined || Number.isNaN(v)) continue; const o = by.get(ms) || by.set(ms, {}).get(ms); o[name] = (o[name] || 0) + v; }
+  const t = [...by.keys()].filter((ms) => names.every((k) => by.get(ms)[k] !== undefined)).sort((a, b) => a - b), sum = (o) => names.reduce((a, k) => a + o[k], 0);
+  if (!t.length) return {};
+  return { net_import: loadSeries(t.map((ms) => [ms, sum(by.get(ms))]), { resolution, note }),
+    flows: { resolution, note: 'Import from each neighbour as measured on the border; below zero is export.', t: t.map(iso),
+      series: Object.fromEntries(names.filter((k) => t.some((ms) => by.get(ms)[k])).map((k) => [k, t.map((ms) => Math.round(by.get(ms)[k] * 10) / 10)])) } };
 }
 function loadSeries(rows, { resolution, note }) {
   const m = new Map();
