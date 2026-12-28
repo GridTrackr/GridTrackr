@@ -61,7 +61,7 @@ function minutes(id, total, period) {
       refreshing = r.headers.has('x-refreshing');
       if (refreshing) setTimeout(() => cache.delete(key), 8e3); // newer readings are on their way
     }
-    d = { ...d, refreshing, t: d.t.map(Date.parse), load: d.load && { ...d.load, t: d.load.t.map(Date.parse) } };
+    d = { ...d, refreshing, t: d.t.map(Date.parse), load: d.load && { ...d.load, t: d.load.t.map(Date.parse) }, net_import: d.net_import && { ...d.net_import, t: d.net_import.t.map(Date.parse) } };
     return recent ? complete(d) : d;
   });
 }

@@ -126,6 +126,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .now span { display: block; font-weight: 500; }
 .now b { font-size: 28px; line-height: 1.2; font-weight: 600; letter-spacing: -0.03em; }
 .now b small { font-size: 14px; font-weight: 400; letter-spacing: 0; color: var(--muted); margin-left: 4px; }
+.now .net { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 8px; margin-top: -6px; }
+.now .net b { font-size: 16px; letter-spacing: -0.01em; }
+.now .net b small { font-size: 13px; }
 .when { font-size: 12px; color: var(--dim); margin-top: 2px; }
 .when:empty { margin: 0; }
 .live h2 { font-size: 14px; font-weight: 500; margin: 0 0 8px; }

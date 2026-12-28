@@ -125,6 +125,7 @@ export async function withNewest(out, zone, { since, until }, env) {
     source: { name: `${out.source.name} + ENTSO-E`, url: out.source.url, licence: `${out.source.licence} + ENTSO-E's terms`, credit: `${out.source.credit}, ENTSO-E` },
     note: `${out.note} The hours after that are what the grid operator has sent to ENTSO-E, until the metered figures are out.`,
     load: l && { rows: lrows.filter(keep), resolution: l.resolution, note: l.note },
+    ...(out.net_import && { flow: { ...out.net_import, rows: out.net_import.t.map((x, i) => [Date.parse(x), out.net_import.mw[i]]).filter(keep) } }),
   });
 }
 

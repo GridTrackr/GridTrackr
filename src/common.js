@@ -46,10 +46,11 @@ export function build(rows, meta) {
   const { whole } = meta; delete meta.whole;
   while (!whole && t.length && Object.keys(times.get(t[t.length - 1])).length < fuels.size * 0.6) t.pop();
   const order = Object.keys(FUELS).filter((f) => fuels.has(f));
-  const load = meta.load; delete meta.load;
+  const { load, flow } = meta; delete meta.load; delete meta.flow;
   const series = {};
   for (const f of order) series[f] = t.map((ms) => { const v = times.get(ms)[f]; return v === undefined ? null : Math.round(v * 10) / 10; });
-  return { unit: 'MW', ...meta, t: t.map(iso), series, load: load ? loadSeries(load.rows, load) : null };
+  return { unit: 'MW', ...meta, t: t.map(iso), series, load: load ? loadSeries(load.rows, load) : null,
+    ...(flow?.rows.length && { net_import: loadSeries(flow.rows, { note: 'Net import from neighbours as measured on the borders; below zero is net export.', ...flow }) }) };
 }
 function loadSeries(rows, { resolution, note }) {
   const m = new Map();

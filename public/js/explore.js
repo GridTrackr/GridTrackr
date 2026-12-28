@@ -1,7 +1,7 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
 import { makeMap, zoomFor } from '/js/map.js?v=31';
-import { power, dominant, colorOf, FUELS, OTHER, inside } from '/js/power.js?v=29';
+import { power, dominant, colorOf, FUELS, OTHER, inside } from '/js/power.js?v=30';
 import { makePeriod, bins, total, native, nameOf } from '/js/period.js?v=9';
 import { icon } from '/js/icons.js?v=3';
 
@@ -166,6 +166,10 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   const keep = d.load ? d.load.mw.map((v, i) => i).filter((i) => d.load.mw[i] != null) : [];
   const L0 = trim(bins(keep.map((i) => d.load.t[i]), [keep.map((i) => d.load.mw[i])], d.load?.resolution || d.resolution, mine.step)), LV = L0.cols[0];
   const hasLoad = LV.length > 0;
+  // What comes in over the borders, less what goes out: most of the difference between the two totals. Only where the operator measures it.
+  // In and out are added up apart, because totals leave out what is below zero.
+  const F = d.net_import, ways = F && [1, -1].map((s) => F.mw.map((v) => (v == null ? null : Math.max(0, s * v)))), less = ([a, b]) => (a == null ? null : a - b);
+  const F0 = F && bins(F.t, ways, F.resolution, mine.step), FV = F0?.cols[0].map((v, i) => less([v, F0.cols[1][i]]));
   const long = typeof mine.step !== 'number', bars = long && n <= MANY; // totals per day or longer are bars, unless there are too many
   const mid = (b) => b.t.map((t, i) => (long ? (t + b.end[i]) / 2 : t));
   const T = mid(G0), LT = mid(L0);
@@ -248,10 +252,11 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     ${sourceLine('fuels', d, [...(d.also || []), d.estBy, (d.est && !d.estBy) || made.some((m) => m?.source === 'Eurostat') ? 'Eurostat' : ''])}</section>
     <section><div class="tools"><h2>Generation</h2><select id="step" aria-label="Time step">${now.menu(own)}</select></div>${chart(HG, G.g, 'Generation by fuel, stacked')}${sourceLine('generation', d, [...(d.also || []), d.est && (d.estBy || 'Eurostat')])}</section>` : ''}
     ${L ? `<section>${gen ? '<h2>Load</h2>' : `<div class="tools"><h2>Load</h2><select id="step" aria-label="Time step">${now.menu(own)}</select></div>`}${chart(HL, L.g, 'Load')}${sourceLine('load', d)}</section>` : ''}`;
-  const put = (vals, load, whenG, whenL, energy, mix = vals, whenF = '') => {
+  const put = (vals, load, whenG, whenL, energy, mix = vals, whenF = '', net = null) => { // net: [amount, its time when that is another]
     const tot = stacked(vals).at(-1), u = energy ? scale(Math.max(tot, load || 0), true) : power1, same = !L || whenG === whenL;
     const figure = (name, v, when) => `<div><span>${name}</span><b>${u.num(v)}<small>${u.name}</small></b>${same ? '' : `<div class="when">${when}</div>`}</div>`;
-    box.querySelector('#now').innerHTML = (gen ? figure('Generation', tot, whenG) : '') + (L ? figure('Load', load, whenL) : '');
+    box.querySelector('#now').innerHTML = (gen ? figure('Generation', tot, whenG) : '') + (L ? figure('Load', load, whenL) : '')
+      + (F ? `<div class="net"><span>Net ${net?.[0] < 0 ? 'export' : 'import'}</span><b>${u.num(net?.[0] == null ? null : Math.abs(net[0]))}<small>${u.name}</small></b>${net?.[1] ? `<div class="when">${net[1]}</div>` : ''}</div>` : '');
     box.querySelector('#when').textContent = same ? whenG : '';
     if (!gen) return;
     box.querySelector('#unit').textContent = u.name;
@@ -287,14 +292,21 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     tip.style.left = `${Math.max(0, at0 + 12 + w <= wide ? at0 + 12 : at0 - 12 - w)}px`;
     tip.style.top = `${touch ? 0 : Math.max(0, Math.min(tip.parentNode.clientHeight - h, py * by - h / 2))}px`; // on a touch screen out of the finger's way
   };
-  const at = (i, j, live) => { const age = (b, k) => (live && b.end[k] ? ` · ${ago(b.end[k])}` : ''), f = known(i), col = (x) => G0.cols.map((c) => c[x]); put(col(i), LV[j], when(G0, i, d.resolution) + age(G0, i), L && when(L0, j, d.load.resolution) + age(L0, j), long, col(f), f === i ? '' : live ? ago(G0.end[f]) : when(G0, f, d.resolution)); };
+  // The reading of the moment pointed at; in the live view the newest one, with its age when that differs from the generation's.
+  const net = (i, live) => {
+    if (!FV?.length) return null;
+    const k = live ? FV.findLastIndex((v) => v != null) : F0.t.findLastIndex((t) => t <= G0.t[i]);
+    if (k < 0 || (!live && F0.end[k] <= G0.t[i])) return null;
+    return [FV[k], live && ago(F0.end[k]) !== ago(G0.end[i]) ? ago(F0.end[k]) : ''];
+  };
+  const at = (i, j, live) => { const age = (b, k) => (live && b.end[k] ? ` · ${ago(b.end[k])}` : ''), f = known(i), col = (x) => G0.cols.map((c) => c[x]); put(col(i), LV[j], when(G0, i, d.resolution) + age(G0, i), L && when(L0, j, d.load.resolution) + age(L0, j), long, col(f), f === i ? '' : live ? ago(G0.end[f]) : when(G0, f, d.resolution), net(i, live)); };
   if (sumL) { const got = total(keep.map((i) => d.load.t[i]), [], d.load.resolution); sumL.hours = got.hours; sumL.n = got.n; }
   const name = (s, t, res) => `Total ${mine.name ? `for ${mine.name}` : `since ${new Date(t[0]).getFullYear()}`}${cover(s, mine.from ?? t[0], mine.to ?? t.at(-1) + (native(res) === 'd' ? 24 : 0) * 3600e3, res)}`;
   const menu = box.querySelector('#step');
   menu.addEventListener('change', () => now.pick(menu.value));
   const charts = [...box.querySelectorAll('.chart')], curs = charts.map((c) => c.querySelector('.cursor'));
   const line = (px) => curs.forEach((c) => { c.setAttribute('x1', px); c.setAttribute('x2', px); });
-  const rest = () => { line(-10); hide(); if (mine.kind === 'live') at(n - 1, LV.length - 1, true); else put(sumG.cols, sumL?.cols[0], name(sumG, d.t, d.resolution), sumL && name(sumL, d.load.t, d.load.resolution), true); };
+  const rest = () => { line(-10); hide(); if (mine.kind === 'live') at(n - 1, LV.length - 1, true); else put(sumG.cols, sumL?.cols[0], name(sumG, d.t, d.resolution), sumL && name(sumL, d.load.t, d.load.resolution), true, sumG.cols, '', F && [less(total(F.t, ways, F.resolution).cols), '']); };
   rest();
   const head = box.querySelector('#now').parentNode;
   head.style.minHeight = `${head.offsetHeight}px`; // a shorter date must not pull the charts up either

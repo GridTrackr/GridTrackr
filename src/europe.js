@@ -84,12 +84,19 @@ async function elhub(span, zone) {
 }
 
 /* ---------------- Norway as a whole: Statnett, hourly and live; split by source up to where Elhub has got ---------------- */
+// Statnett counts what leaves the country as positive.
+const borders = async ({ since, until }) => {
+  const d = await getJson(`https://driftsdata.statnett.no/restapi/PhysicalFlow/GetData?${new URLSearchParams({ FromInTicks: since, ToInTicks: Math.min(until, Date.now()), Frequency: 'Hours' })}`);
+  return d.PhysicalFlowNetExchange.map((x, i) => [d.StartPointUTC + i * d.PeriodTickMs, -x]).filter((r) => r[0] >= since && r[0] < until);
+};
+export const norwayFlow = async (span) => build([], { flow: { rows: await borders(span), resolution: 'PT1H' } }).net_import;
 export async function statnett(span, env) {
   const { since, until } = span, end = Math.min(until, Date.now());
-  const [d, split, own] = await Promise.all([
+  const [d, split, own, flow] = await Promise.all([
     getJson(`https://driftsdata.statnett.no/restapi/ProductionConsumption/GetData?${new URLSearchParams({ FromInTicks: since, ToInTicks: end, Frequency: 'Hours' })}`),
     elhubFuel(since, Math.ceil(end / HOUR) * HOUR).catch((e) => { console.error('elhub', e.message); return []; }), // the live total alone is still worth showing
     liveOf('NO', span, env).then(perHour),
+    borders(span).catch((e) => { console.error('Statnett borders', e.message); return []; }),
   ]);
   const sums = new Map(), done = split.reduce((m, r) => Math.max(m, r[0]), 0);
   for (const [ms, f, v] of split) sums.set(`${ms} ${f}`, [ms, f, (sums.get(`${ms} ${f}`)?.[2] || 0) + v]); // the five areas together
@@ -99,7 +106,7 @@ export async function statnett(span, env) {
   return build([...sums.values(), ...fresh, ...at(d.Production).filter((r) => r[0] > done && !mine.has(r[0])).map(([ms, x]) => [ms, 'total', x])], {
     whole: true, resolution: 'PT1H', source: { name: 'Elhub + Statnett', url: 'https://elhub.no/data/', licence: `CC BY 4.0 (Elhub) + ${NONE} (Statnett)`, credit: 'Elhub, Statnett' },
     note: 'Metered production by source (Elhub) through yesterday, then live figures from Statnett.',
-    load: { rows: at(d.Consumption), resolution: 'PT1H', note: 'Production plus net imports.' },
+    load: { rows: at(d.Consumption), resolution: 'PT1H', note: 'Production plus net imports.' }, flow: { rows: flow, resolution: 'PT1H' },
   });
 }
 
@@ -125,7 +132,11 @@ export async function sweden(span, env, zones) {
 /* ---------------- Estonia: Elering, 15 min ---------------- */
 export async function ee({ since, until }) {
   const q = new URLSearchParams({ start: iso(since).replace('Z', '.000Z'), end: iso(until).replace('Z', '.000Z') });
-  const d = (await getJson(`https://dashboard.elering.ee/api/system/with-plan?${q}`)).data.real;
+  const [d, across] = await Promise.all([getJson(`https://dashboard.elering.ee/api/system/with-plan?${q}`).then((x) => x.data.real),
+    getJson(`https://dashboard.elering.ee/api/transmission/cross-border?${q}`).then((x) => x.data, (e) => { console.error('Elering borders', e.message); return []; })]);
+  // Elering counts what leaves the country as positive. The lines to Russia have been out of use since February 2025.
+  const flow = across.filter((r) => r.finland !== null && r.latvia !== null).map((r) => [r.timestamp * 1000, -(r.finland + r.latvia + (r.russia_narva || 0) + (r.russia_pihkva || 0))]);
+  const gap = across.length > 1 ? across[1].timestamp - across[0].timestamp : 300;
   const rows = [], lrows = [];
   for (const r of d) {
     const ms = r.timestamp * 1000, all = num(r.production), green = num(r.production_renewable);
@@ -136,7 +147,7 @@ export async function ee({ since, until }) {
   return build(rows, {
     resolution: res, source: { name: 'Elering Live', url: 'https://dashboard.elering.ee', licence: NONE, credit: 'Elering' },
     note: 'Elering splits production into renewable and other sources only; the rest is mostly oil shale.',
-    load: { rows: lrows, resolution: res, note: 'Consumption.' },
+    load: { rows: lrows, resolution: res, note: 'Consumption.' }, flow: { rows: flow, resolution: { 300: 'PT5M', 900: 'PT15M' }[gap] || 'PT1H' },
   });
 }
 
@@ -146,7 +157,8 @@ const PSE = { B01: 'biomass', B02: 'lignite', B03: 'gas', B04: 'gas', B05: 'coal
 export async function pl({ since, until }) {
   const day = (ms) => localDay(ms, 'Europe/Warsaw').map(p2).join('-');
   const q = (fields, most) => `$select=dtime_utc,${fields}&$filter=business_date ge '${day(since)}' and business_date le '${day(Math.min(until, Date.now()))}'&$first=${most}`.replace(/ /g, '%20').replace(/'/g, '%27');
-  const [gen, demand] = await Promise.all([getJson(`https://api.raporty.pse.pl/api/his-gen-pal?${q('alias_entsoe,value', 20000)}`), getJson(`https://api.raporty.pse.pl/api/his-wlk-cal?${q('demand', 1000)}`)]);
+  const [gen, demand, across] = await Promise.all([getJson(`https://api.raporty.pse.pl/api/his-gen-pal?${q('alias_entsoe,value', 20000)}`), getJson(`https://api.raporty.pse.pl/api/his-wlk-cal?${q('demand', 1000)}`),
+    getJson(`https://api.raporty.pse.pl/api/przeplywy-mocy?${q('section_code,value', 20000)}`).catch((e) => { console.error('PSE borders', e.message); return { value: [] }; })]);
   const at = (r) => Date.parse(r.dtime_utc.replace(' ', 'T') + 'Z') - Q, sums = new Map(), lrows = []; // stamped with the end of the quarter hour
   for (const r of gen.value) {
     const ms = at(r), f = PSE[r.alias_entsoe] || 'other', v = r.value === null ? NaN : Number(String(r.value).replace(',', '.'));
@@ -156,10 +168,15 @@ export async function pl({ since, until }) {
   }
   const rows = [...sums].flatMap(([ms, o]) => Object.entries(o).map(([f, v]) => [ms, f, v]));
   for (const r of demand.value) if (r.demand !== null && at(r) >= since && at(r) < until) lrows.push([at(r), r.demand]);
+  // Two rows per border, one for each direction; what leaves Poland is below zero. A quarter counts once every border is in.
+  const borders = new Map(), flow = [];
+  for (const r of across.value) if (r.value !== null) { const ms = at(r); borders.set(ms, [...(borders.get(ms) || []), Number(r.value)]); }
+  const all = Math.max(0, ...[...borders.values()].map((v) => v.length));
+  for (const [ms, v] of borders) if (v.length === all && ms >= since && ms < until) flow.push([ms, v.reduce((a, x) => a + x, 0)]);
   return build(rows, {
     resolution: 'PT15M', source: { name: 'PSE Raporty', url: 'https://raporty.pse.pl', licence: NONE, credit: 'PSE' },
     note: 'Gas includes gas made from coal. Other is what PSE calls other and other renewable.',
-    load: { rows: lrows, resolution: 'PT15M', note: 'Demand in the Polish power system.' },
+    load: { rows: lrows, resolution: 'PT15M', note: 'Demand in the Polish power system.' }, flow: { rows: flow, resolution: 'PT15M' },
   });
 }
 
@@ -173,11 +190,11 @@ export async function cz({ since, until }) {
     const names = Object.fromEntries([...s.matchAll(/<serie id="(\w+)" name="([^"\[]+?) *\[/g)].map((m) => [m[1], m[2]]));
     return [...s.matchAll(/<item date="([^"]+)"([^>]*)>/g)].map((m) => [Date.parse(m[1]), Object.fromEntries([...m[2].matchAll(/(\w+)="([^"]*)"/g)].map((v) => [names[v[1]], num(v[2])]))]);
   };
-  const [gen, load] = await Promise.all([ask('Generation', '<para1>all</para1>'), ask('Load')]);
+  const [gen, load, across] = await Promise.all([ask('Generation', '<para1>all</para1>'), ask('Load'), ask('CrossborderPowerFlows').catch((e) => { console.error('CEPS borders', e.message); return []; })]);
   return build(gen.flatMap(([ms, o]) => Object.entries(o).map(([k, v]) => [ms, CEPS[k] || 'other', v])), {
     resolution: 'PT15M', source: { name: 'ČEPS', url: 'https://www.ceps.cz/en/all-data', licence: NONE, credit: 'ČEPS' },
     note: 'Real-time values. Thermal is steam power plants, mostly lignite.',
-    load: { rows: load.map(([ms, o]) => [ms, o.Load ?? null]), resolution: 'PT15M', note: 'Load without pumping.' },
+    load: { rows: load.map(([ms, o]) => [ms, o.Load ?? null]), resolution: 'PT15M', note: 'Load without pumping.' }, flow: { rows: across.map(([ms, o]) => [ms, o['CEPS Actual'] ?? null]), resolution: 'PT15M' },
   });
 }
 

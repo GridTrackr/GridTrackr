@@ -3,6 +3,7 @@
 //   GET /api/power?zone=DK1      generation by fuel type and load for one zone, last 48 hours, finest resolution
 //   GET /api/power?country=DK    the country total: the sum of that country's own zones (same as the zone if it has one)
 //   &from=2026-12-01T00:00Z&to=2026-12-08T00:00Z   that period instead of the last 48 hours; whole hours, up to 8 days
+//   net_import, where the operator measures its borders: MW from neighbours, below zero when more goes out than comes in
 //   &daily=1                     totals per day in MWh, up to 400 days, for the US regions (US-TEX and so on)
 // Every 5 minutes (cron trigger) the Worker also collects AEMO's newest Australian files and Taipower's current figures into KV (binding GT),
 // every 10 minutes those of Romania, Moldova, Lithuania, Croatia and Bosnia, and every half hour those of the French islands, Italy's (from Terna, once its key is set)
@@ -13,7 +14,7 @@ import { collectEntsoe, checkEntsoe } from './entsoe.js';
 import { OFF } from '../public/js/off.js';
 
 const CACHE_SECONDS = 300;
-const EDITION = 12; // raise it when figures are corrected, so that no answer stored before that is served again
+const EDITION = 13; // raise it when figures are corrected, so that no answer stored before that is served again
 const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), {
   status,
   headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', ...extra },
