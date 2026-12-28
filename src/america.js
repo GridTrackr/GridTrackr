@@ -205,11 +205,10 @@ export async function ca({ since, until }, env, id) {
 
 // Mexico: CENACE's nine control regions, the hours of today so far on Mexico City's clock. 24 at the head of a list is the last hour of yesterday.
 // Baja California and Baja California Sur are grids of their own; the other seven are the national system, for which the page also gives the whole.
-// Its servers now and then hand out another version of the same hours, in which the seven do not add up to that whole: such an answer is not used.
+// Its servers now and then hand out another version of the same hours, in which the seven do not add up to that whole: such an hour is left out until a later answer.
 export const MX = { BCA: [1, 'Baja California'], BCS: [2, 'Baja California Sur'], CEN: [3, 'Central'], NES: [4, 'Northeast'], NOR: [5, 'Northwest'], NTE: [6, 'North'], OCC: [7, 'West'], ORI: [8, 'East'], PEN: [9, 'Peninsular'] };
 const NATIONAL = Object.keys(MX).filter((id) => MX[id][0] > 2);
 export async function mexico() {
-  if (new Date().getUTCMinutes() % 30 < 20) return {};
   const tz = 'America/Mexico_City', now = Date.now();
   const ask = async (n) => { // { hour: [generation, demand] }, counted from midnight
     const r = await fetchOk('https://www.cenace.gob.mx/GraficaDemanda.aspx/obtieneValoresTotal', { method: 'POST', body: `{'gerencia':'${n}'}`, headers: { 'content-type': 'application/json; charset=utf-8' } });
@@ -218,10 +217,11 @@ export async function mexico() {
   const ids = Object.keys(MX), [all, ...each] = await Promise.all([ask(10), ...ids.map((id) => ask(MX[id][0]))]), by = Object.fromEntries(ids.map((id, i) => [id, each[i]]));
   const hours = Object.keys(all).map(Number).filter((h) => h >= 0).sort((a, b) => a - b);
   if (!hours.length) return {};
-  for (const h of hours) for (const k of [0, 1]) if (Math.abs(NATIONAL.reduce((a, id) => a + (by[id][h]?.[k] || 0), 0) - all[h][k]) > 10) throw new Error('the regions do not add up to the national figure');
+  const good = hours.filter((h) => [0, 1].every((k) => Math.abs(NATIONAL.reduce((a, id) => a + (by[id][h]?.[k] || 0), 0) - all[h][k]) <= 10));
+  if (good.length < hours.length) console.warn('mexico', `${hours.length - good.length} of ${hours.length} hours do not add up to the national figure`);
   let start = localMs(tz, ...localDay(now, tz));
   if (start + (hours.at(-1) + 1) * HOUR > now + Q) start = localMs(tz, ...localDay(start - HOUR, tz)); // just after midnight the page still shows yesterday
-  return { zones: Object.fromEntries(ids.map((id) => [`MX-${id}`, Object.fromEntries(hours.filter((h) => by[id][h]).map((h) => [start + h * HOUR, { total: by[id][h][0], load: by[id][h][1] }]))])) };
+  return { zones: Object.fromEntries(ids.map((id) => [`MX-${id}`, Object.fromEntries(good.filter((h) => by[id][h]).map((h) => [start + h * HOUR, { total: by[id][h][0], load: by[id][h][1] }]))])) };
 }
 
 // Puerto Rico: PREPA's page, the readings of this moment. Hydro, wind, solar, landfill gas and the coal plant (AES) are measured one by one;
