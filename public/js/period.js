@@ -3,22 +3,24 @@ const KINDS = { live: 'Live', day: 'Day', week: 'Week', month: 'Month', year: 'Y
 // Time steps on offer: minutes as numbers, then day, week, month and year.
 const STEPS = { live: [5, 15, 30, 60], day: [5, 15, 30, 60], week: [15, 30, 60, 'd'], month: ['d', 'w'], year: ['d', 'w', 'm'], all: ['m', 'y'] };
 const FIRST = { live: 5, day: 5, week: 60, month: 'd', year: 'w', all: 'm' };
-const LABEL = { 60: 'Hourly', d: 'Daily', w: 'Weekly', m: 'Monthly', y: 'Yearly' };
+const LABEL = { 60: 'Hourly', d: 'Daily', w: 'Weekly', m: 'Monthly', q: 'Quarterly', y: 'Yearly' };
+const RANK = { d: 0, w: 1, m: 2, q: 3, y: 4 };
 const EARLIEST = new Date(2018, 0, 1);
 const NOW = { day: 'Today', week: 'This week', month: 'This month', year: 'This year' };
 
 const start = (kind, d) => {
   const y = d.getFullYear(), m = d.getMonth(), day = d.getDate();
   if (kind === 'week') return new Date(y, m, day - ((d.getDay() + 6) % 7)); // weeks start on Monday
-  return kind === 'month' ? new Date(y, m, 1) : kind === 'year' ? new Date(y, 0, 1) : new Date(y, m, day);
+  return kind === 'month' ? new Date(y, m, 1) : kind === 'quarter' ? new Date(y, m - (m % 3), 1) : kind === 'year' ? new Date(y, 0, 1) : new Date(y, m, day);
 };
 const move = (kind, d, n) => {
   const y = d.getFullYear(), m = d.getMonth(), day = d.getDate();
-  return kind === 'week' ? new Date(y, m, day + 7 * n) : kind === 'month' ? new Date(y, m + n, 1) : kind === 'year' ? new Date(y + n, 0, 1) : new Date(y, m, day + n);
+  return kind === 'week' ? new Date(y, m, day + 7 * n) : kind === 'month' ? new Date(y, m + n, 1) : kind === 'quarter' ? new Date(y, m + 3 * n, 1) : kind === 'year' ? new Date(y + n, 0, 1) : new Date(y, m, day + n);
 };
 const say = (d, o) => d.toLocaleDateString('en-GB', o);
 export const nameOf = (kind, d) => {
   if (kind === 'month') return say(d, { month: 'long', year: 'numeric' });
+  if (kind === 'quarter') return `Q${Math.floor(d.getMonth() / 3) + 1} ${d.getFullYear()}`;
   if (kind === 'year') return String(d.getFullYear());
   if (kind !== 'week') return say(d, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
   const e = move('day', d, 6), same = d.getMonth() === e.getMonth();
@@ -124,8 +126,9 @@ export function makePeriod(dock, change) {
   });
   show();
   // The time step has its own menu beside the charts. It is kept for each kind of period.
-  // own: the step of the data on the page, in minutes. Only that step and whole multiples of it are offered.
+  // own: the step of the data on the page, in minutes, or d, m or q. Only that step and whole multiples of it are offered.
   const offered = (own) => {
+    if (typeof own !== 'number') { const on = STEPS[kind].filter((k) => RANK[k] >= RANK[own]); return !on.length || (own === 'q' && !on.includes('q')) ? [own, ...on] : on; }
     const on = STEPS[kind].filter((k) => typeof k !== 'number' || (k >= own && k % own === 0));
     return typeof own === 'number' && ['live', 'day'].includes(kind) && !on.includes(own) ? [own, ...on] : on;
   };
@@ -136,7 +139,8 @@ export function makePeriod(dock, change) {
 }
 
 // Readings in MW added up to energy in MWh. Also says how many hours and readings that covers.
-const hours = (ms, own) => (own === 'd' ? (+move('day', new Date(ms), 1) - ms) / 3600e3 : own / 60);
+const LONG = { d: 'day', m: 'month', q: 'quarter' };
+export const hours = (ms, own) => (LONG[own] ? (+move(LONG[own], new Date(ms), 1) - ms) / 3600e3 : own / 60);
 export function total(t, cols, res, idx = t.map((_, i) => i)) {
   const own = native(res), h = idx.map((i) => hours(t[i], own));
   return {
@@ -148,11 +152,11 @@ export function total(t, cols, res, idx = t.map((_, i) => i)) {
 // A series in the chosen step, never finer than the source: average MW for steps in minutes, total MWh for days and longer.
 // Returns bins with a start and an end.
 const MIN = { PT3M: 3, PT5M: 5, PT10M: 10, PT15M: 15, PT30M: 30, PT1H: 60 };
-export const native = (res) => (res === 'P1D' ? 'd' : MIN[res]);
+export const native = (res) => ({ P1D: 'd', P1M: 'm', P3M: 'q' }[res] || MIN[res]);
 export function bins(t, cols, res, step) {
   const own = native(res), fixed = typeof step === 'number';
   if (fixed && own >= step) return { t, end: t.map((x) => x + own * 60e3), cols, step: own };
-  const kind = { d: 'day', w: 'week', m: 'month', y: 'year' }[step], groups = new Map();
+  const kind = { d: 'day', w: 'week', m: 'month', q: 'quarter', y: 'year' }[step], groups = new Map();
   t.forEach((ms, i) => { const k = fixed ? Math.floor(ms / (step * 60e3)) * step * 60e3 : +start(kind, new Date(ms)); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(i); });
   const keys = [...groups.keys()].sort((a, b) => a - b);
   if (fixed) { // leave out steps that have only just begun

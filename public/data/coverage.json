@@ -359,6 +359,189 @@
    "name": "SEV",
    "url": "https://www.sev.fo/",
    "licence": "No licence stated"
+  },
+  "occto": {
+   "name": "OCCTO",
+   "url": "https://occtonet3.occto.or.jp/public/dfw/RP11/OCCTO/SD/LOGIN_login",
+   "licence": "Free use with the source named",
+   "terms": "https://www.occto.or.jp/assets/keitoujouhou/files/0.keitou_webkohyo_menseki.pdf",
+   "caveat": "Generation by fuel comes out about five weeks after each month."
+  },
+  "iemop": {
+   "name": "IEMOP",
+   "url": "https://www.iemop.ph/",
+   "licence": "No licence stated",
+   "caveat": "Load only."
+  },
+  "mo_sg": {
+   "name": "SingStat",
+   "url": "https://tablebuilder.singstat.gov.sg/table/TS/M890831",
+   "licence": "Free use with source",
+   "terms": "https://www.singstat.gov.sg/terms-of-use",
+   "caveat": "Gross generation; solar is included from January 2016."
+  },
+  "mo_am": {
+   "name": "Armstat",
+   "url": "https://armstat.am/en/?nid=82",
+   "licence": "All rights reserved",
+   "terms": "https://armstat.am/en/?nid=82",
+   "caveat": "Preliminary. From September 2023 power that own-use producers exchange with the grid is counted too."
+  },
+  "mo_bf": {
+   "name": "INSD, SONABEL",
+   "url": "https://www.insd.bf/fr/bulletin-de-conjoncture-",
+   "licence": "INSD open data licence",
+   "terms": "https://www.insd.bf/fr/licence-data-insd",
+   "caveat": "Sales only, published more than a year late."
+  },
+  "mo_bn": {
+   "name": "Department of Economic Planning and Statistics",
+   "url": "https://www.deps.gov.bn/edata-library/",
+   "licence": "Free use with source",
+   "terms": "https://www.deps.gov.bn/terms-of-use/"
+  },
+  "mo_bt": {
+   "name": "BPSO",
+   "url": "https://bpso.bt/",
+   "licence": "All rights reserved",
+   "caveat": "Several months in 2025 and 2026 are missing at the source."
+  },
+  "mo_bw": {
+   "name": "Statistics Botswana",
+   "url": "https://www.statsbots.org.bw/latest-publications",
+   "licence": "Free use with source",
+   "terms": "https://www.statsbots.org.bw/terms-use",
+   "caveat": "Published four times a year; the split by fuel exists per quarter only."
+  },
+  "mo_gh": {
+   "name": "Energy Commission of Ghana",
+   "url": "https://www.energycom.gov.gh/index.php/planning/weekly-wholesale-electricity-market-wem-statistics",
+   "licence": "No licence stated",
+   "caveat": "Published about three months late; fuels are grouped by us from the plant names and self-used rooftop solar is not included."
+  },
+  "mo_hk": {
+   "name": "Census and Statistics Department",
+   "url": "https://www.censtatd.gov.hk/en/web_table.html?id=915-91201",
+   "licence": "Commercial use with source",
+   "terms": "https://data.gov.hk/en/terms-and-conditions",
+   "caveat": "Some of March 2023 was billed in April 2023. No generation by month is published."
+  },
+  "mo_kz": {
+   "name": "Bureau of National Statistics",
+   "url": "https://stat.gov.kz/en/industries/business-statistics/stat-industrial-production/dynamic-tables/",
+   "licence": "Free use with source",
+   "terms": "https://stat.gov.kz/en/description/",
+   "caveat": "Worked out from year-to-date figures, so later corrections can shift single months."
+  },
+  "mo_ls": {
+   "name": "LHDA",
+   "url": "https://www.lhda.org.ls/",
+   "licence": "No licence stated",
+   "caveat": "Generation of the 'Muela hydropower station only; smaller plants are not in the source."
+  },
+  "mo_mg": {
+   "name": "INSTAT, JIRAMA",
+   "url": "https://www.instat.mg/thematique/economie",
+   "licence": "No licence stated",
+   "caveat": "Grids of the utility JIRAMA only."
+  },
+  "mo_mm": {
+   "name": "Ministry of Electric Power",
+   "url": "https://www.moep.gov.mm/",
+   "licence": "No licence stated",
+   "caveat": "Read from daily news items; days without an item stay empty."
+  },
+  "mo_mo": {
+   "name": "DSEC",
+   "url": "https://www.dsec.gov.mo/ts/",
+   "licence": "No licence stated",
+   "caveat": "Most of the electricity is imported from mainland China."
+  },
+  "mo_mu": {
+   "name": "Statistics Mauritius",
+   "url": "https://statsmauritius.govmu.org/Pages/Statistics/By_Subject/Energy_Water/Energy_Water.aspx",
+   "licence": "Reproduction with source; other uses need approval",
+   "terms": "https://statsmauritius.govmu.org/Pages/CopyrightNotice.aspx",
+   "caveat": "Electricity that independent producers use themselves is not included."
+  },
+  "mo_my": {
+   "name": "data.gov.my",
+   "url": "https://data.gov.my/data-catalogue/electricity_supply",
+   "licence": "CC BY 4.0",
+   "terms": "https://creativecommons.org/licenses/by/4.0/",
+   "caveat": "The last six months are provisional."
+  },
+  "mo_na": {
+   "name": "Namibia Statistics Agency",
+   "url": "https://nsa.org.na/statistics/product/sector-electricity",
+   "licence": "Free reproduction with source",
+   "terms": "https://nsa.org.na/disclaimer",
+   "caveat": "Independent producers are shown as other, because the reports do not say which fuel they use."
+  },
+  "mo_om": {
+   "name": "NCSI",
+   "url": "https://www.ncsi.gov.om/publications",
+   "licence": "Open Government Licence Oman",
+   "terms": "https://www.ncsi.gov.om/assets/docs/gov_license.pdf",
+   "caveat": "Preliminary. Industry's own power plants are not included."
+  },
+  "mo_pk": {
+   "name": "CPPA-G",
+   "url": "https://www.cppa.gov.pk/downloads/xwdiscos-energy-purchase-data",
+   "licence": "All rights reserved",
+   "caveat": "Electricity bought for the national grid; K-Electric's own plants in Karachi and rooftop solar are not included."
+  },
+  "mo_tj": {
+   "name": "Agency on Statistics",
+   "url": "https://www.stat.tj/en/electronic-versions-of-publications-archive/",
+   "licence": "CC BY 4.0",
+   "terms": "https://creativecommons.org/licenses/by/4.0/",
+   "caveat": "Worked out from year-to-date reports; months touched by a misprinted report are left out."
+  },
+  "mo_tn": {
+   "name": "Ministry of Energy",
+   "url": "https://www.energiemines.gov.tn/fr/tc/publications/",
+   "licence": "No licence stated",
+   "caveat": "Months are the difference between two sums since January printed in whole GWh; solar made by self-producers is counted only from 2023; \"other\" is power bought from third parties."
+  },
+  "mo_ug": {
+   "name": "Electricity Regulatory Authority",
+   "url": "https://www.era.go.ug/energy-generated-to-the-national-grid/",
+   "licence": "Non-commercial use only without permission",
+   "caveat": "Added up from the figures per power plant; quarters with a repeated figure for a large station are left out."
+  },
+  "mo_vn": {
+   "name": "EVN",
+   "url": "https://www.evn.com.vn/vi-VN/news-l/Thong-tin-chung-60-2015",
+   "licence": "Source to be named",
+   "caveat": "Rooftop solar is left out because EVN only estimates it; gas includes some diesel."
+  },
+  "mo_zw": {
+   "name": "ZIMSTAT",
+   "url": "https://zimstat.co.zw/energy-statistics/",
+   "licence": "ZIMSTAT copyright",
+   "caveat": "Published four times a year; the split by power station exists per quarter only."
+  },
+  "kpx_fuels": {
+   "name": "KPX, data.go.kr",
+   "url": "https://www.data.go.kr/data/15179196/fileData.do",
+   "licence": "No restrictions on use",
+   "terms": "https://www.data.go.kr/ugs/selectPortalPolicyView.do",
+   "caveat": "Generation by fuel from December 2024 to 5 August 2026."
+  },
+  "mo_cn": {
+   "name": "National Bureau of Statistics",
+   "url": "https://www.stats.gov.cn/english/PressRelease/",
+   "licence": "Source to be named",
+   "terms": "https://www.stats.gov.cn/english/nbs/200701/t20070104_59236.html",
+   "caveat": "Larger power producers only, as first published; January and February come as one figure and are left empty."
+  },
+  "mo_za": {
+   "name": "Statistics South Africa",
+   "url": "https://www.statssa.gov.za/?page_id=1854&PPN=P4141",
+   "licence": "Free use with source",
+   "terms": "https://www.statssa.gov.za/publications/P4141/P4141October2026.pdf",
+   "caveat": "Total of all producers, not split by fuel; the newest figures are preliminary."
   }
  },
  "zones": {
@@ -1704,6 +1887,11 @@
      "Load",
      "5 min",
      "kpx"
+    ],
+    [
+     "Generation by fuel",
+     "daily",
+     "kpx_fuels"
     ]
    ]
   },
@@ -2035,6 +2223,336 @@
      "Load",
      "hourly",
      "cenacemx"
+    ]
+   ]
+  },
+  "JP": {
+   "name": "Japan",
+   "data": [
+    [
+     "Load",
+     "hourly",
+     "occto"
+    ],
+    [
+     "Generation by fuel",
+     "daily",
+     "occto"
+    ]
+   ]
+  },
+  "PH": {
+   "name": "Philippines",
+   "data": [
+    [
+     "Load",
+     "5 min",
+     "iemop"
+    ]
+   ]
+  },
+  "SG": {
+   "name": "Singapore",
+   "data": [
+    [
+     "Generation",
+     "monthly",
+     "mo_sg"
+    ]
+   ]
+  },
+  "AM": {
+   "name": "Armenia",
+   "data": [
+    [
+     "Generation",
+     "monthly",
+     "mo_am"
+    ]
+   ]
+  },
+  "BF": {
+   "name": "Burkina Faso",
+   "data": [
+    [
+     "Load",
+     "monthly",
+     "mo_bf"
+    ]
+   ]
+  },
+  "BN": {
+   "name": "Brunei",
+   "data": [
+    [
+     "Generation",
+     "quarterly",
+     "mo_bn"
+    ],
+    [
+     "Load",
+     "quarterly",
+     "mo_bn"
+    ]
+   ]
+  },
+  "BT": {
+   "name": "Bhutan",
+   "data": [
+    [
+     "Generation",
+     "daily",
+     "mo_bt"
+    ]
+   ]
+  },
+  "BW": {
+   "name": "Botswana",
+   "data": [
+    [
+     "Generation",
+     "monthly",
+     "mo_bw"
+    ],
+    [
+     "Load",
+     "monthly",
+     "mo_bw"
+    ]
+   ]
+  },
+  "GH": {
+   "name": "Ghana",
+   "data": [
+    [
+     "Generation by fuel",
+     "daily",
+     "mo_gh"
+    ],
+    [
+     "Load",
+     "daily",
+     "mo_gh"
+    ]
+   ]
+  },
+  "HK": {
+   "name": "Hong Kong",
+   "data": [
+    [
+     "Load",
+     "monthly",
+     "mo_hk"
+    ]
+   ]
+  },
+  "KZ": {
+   "name": "Kazakhstan",
+   "data": [
+    [
+     "Generation",
+     "monthly",
+     "mo_kz"
+    ]
+   ]
+  },
+  "LS": {
+   "name": "Lesotho",
+   "data": [
+    [
+     "Generation by fuel",
+     "monthly",
+     "mo_ls"
+    ],
+    [
+     "Load",
+     "monthly",
+     "mo_ls"
+    ]
+   ]
+  },
+  "MG": {
+   "name": "Madagascar",
+   "data": [
+    [
+     "Generation by fuel",
+     "monthly",
+     "mo_mg"
+    ],
+    [
+     "Load",
+     "monthly",
+     "mo_mg"
+    ]
+   ]
+  },
+  "MM": {
+   "name": "Myanmar",
+   "data": [
+    [
+     "Generation",
+     "daily",
+     "mo_mm"
+    ]
+   ]
+  },
+  "MO": {
+   "name": "Macau",
+   "data": [
+    [
+     "Generation",
+     "monthly",
+     "mo_mo"
+    ],
+    [
+     "Load",
+     "monthly",
+     "mo_mo"
+    ]
+   ]
+  },
+  "MU": {
+   "name": "Mauritius",
+   "data": [
+    [
+     "Generation by fuel",
+     "monthly",
+     "mo_mu"
+    ]
+   ]
+  },
+  "MY": {
+   "name": "Malaysia",
+   "data": [
+    [
+     "Generation",
+     "monthly",
+     "mo_my"
+    ],
+    [
+     "Load",
+     "monthly",
+     "mo_my"
+    ]
+   ]
+  },
+  "NA": {
+   "name": "Namibia",
+   "data": [
+    [
+     "Generation by fuel",
+     "monthly",
+     "mo_na"
+    ],
+    [
+     "Load",
+     "monthly",
+     "mo_na"
+    ]
+   ]
+  },
+  "OM": {
+   "name": "Oman",
+   "data": [
+    [
+     "Generation",
+     "monthly",
+     "mo_om"
+    ]
+   ]
+  },
+  "PK": {
+   "name": "Pakistan",
+   "data": [
+    [
+     "Generation by fuel",
+     "monthly",
+     "mo_pk"
+    ]
+   ]
+  },
+  "TJ": {
+   "name": "Tajikistan",
+   "data": [
+    [
+     "Generation by fuel",
+     "monthly",
+     "mo_tj"
+    ]
+   ]
+  },
+  "TN": {
+   "name": "Tunisia",
+   "data": [
+    [
+     "Generation by fuel",
+     "monthly",
+     "mo_tn"
+    ],
+    [
+     "Load",
+     "monthly",
+     "mo_tn"
+    ]
+   ]
+  },
+  "UG": {
+   "name": "Uganda",
+   "data": [
+    [
+     "Generation by fuel",
+     "quarterly",
+     "mo_ug"
+    ]
+   ]
+  },
+  "VN": {
+   "name": "Vietnam",
+   "data": [
+    [
+     "Generation by fuel",
+     "daily",
+     "mo_vn"
+    ],
+    [
+     "Load",
+     "daily",
+     "mo_vn"
+    ]
+   ]
+  },
+  "ZW": {
+   "name": "Zimbabwe",
+   "data": [
+    [
+     "Generation",
+     "monthly",
+     "mo_zw"
+    ]
+   ]
+  },
+  "CN": {
+   "name": "China",
+   "data": [
+    [
+     "Generation by fuel",
+     "monthly",
+     "mo_cn"
+    ]
+   ]
+  },
+  "ZA": {
+   "name": "South Africa",
+   "data": [
+    [
+     "Generation",
+     "monthly",
+     "mo_za"
+    ],
+    [
+     "Load",
+     "monthly",
+     "mo_za"
     ]
    ]
   }
@@ -2461,6 +2979,194 @@
     "MX-ORI",
     "MX-PEN"
    ]
+  },
+  "JP": {
+   "name": "Japan",
+   "zones": [
+    "JP"
+   ]
+  },
+  "PH": {
+   "name": "Philippines",
+   "zones": [
+    "PH"
+   ]
+  },
+  "SG": {
+   "name": "Singapore",
+   "zones": [
+    "SG"
+   ],
+   "step": "month"
+  },
+  "AM": {
+   "name": "Armenia",
+   "zones": [
+    "AM"
+   ],
+   "step": "month"
+  },
+  "BF": {
+   "name": "Burkina Faso",
+   "zones": [
+    "BF"
+   ],
+   "step": "month",
+   "use": "Sales"
+  },
+  "BN": {
+   "name": "Brunei",
+   "zones": [
+    "BN"
+   ],
+   "step": "quarter"
+  },
+  "BT": {
+   "name": "Bhutan",
+   "zones": [
+    "BT"
+   ],
+   "step": "day"
+  },
+  "BW": {
+   "name": "Botswana",
+   "zones": [
+    "BW"
+   ],
+   "step": "month"
+  },
+  "GH": {
+   "name": "Ghana",
+   "zones": [
+    "GH"
+   ],
+   "step": "day"
+  },
+  "HK": {
+   "name": "Hong Kong",
+   "zones": [
+    "HK"
+   ],
+   "step": "month"
+  },
+  "KZ": {
+   "name": "Kazakhstan",
+   "zones": [
+    "KZ"
+   ],
+   "step": "month"
+  },
+  "LS": {
+   "name": "Lesotho",
+   "zones": [
+    "LS"
+   ],
+   "step": "month"
+  },
+  "MG": {
+   "name": "Madagascar",
+   "zones": [
+    "MG"
+   ],
+   "step": "month"
+  },
+  "MM": {
+   "name": "Myanmar",
+   "zones": [
+    "MM"
+   ],
+   "step": "day"
+  },
+  "MO": {
+   "name": "Macau",
+   "zones": [
+    "MO"
+   ],
+   "step": "month"
+  },
+  "MU": {
+   "name": "Mauritius",
+   "zones": [
+    "MU"
+   ],
+   "step": "month"
+  },
+  "MY": {
+   "name": "Malaysia",
+   "zones": [
+    "MY"
+   ],
+   "step": "month"
+  },
+  "NA": {
+   "name": "Namibia",
+   "zones": [
+    "NA"
+   ],
+   "step": "month"
+  },
+  "OM": {
+   "name": "Oman",
+   "zones": [
+    "OM"
+   ],
+   "step": "month"
+  },
+  "PK": {
+   "name": "Pakistan",
+   "zones": [
+    "PK"
+   ],
+   "step": "month"
+  },
+  "TJ": {
+   "name": "Tajikistan",
+   "zones": [
+    "TJ"
+   ],
+   "step": "month"
+  },
+  "TN": {
+   "name": "Tunisia",
+   "zones": [
+    "TN"
+   ],
+   "step": "month"
+  },
+  "UG": {
+   "name": "Uganda",
+   "zones": [
+    "UG"
+   ],
+   "step": "quarter"
+  },
+  "VN": {
+   "name": "Vietnam",
+   "zones": [
+    "VN"
+   ],
+   "step": "day"
+  },
+  "ZW": {
+   "name": "Zimbabwe",
+   "zones": [
+    "ZW"
+   ],
+   "step": "month"
+  },
+  "CN": {
+   "name": "China",
+   "zones": [
+    "CN"
+   ],
+   "step": "month"
+  },
+  "ZA": {
+   "name": "South Africa",
+   "zones": [
+    "ZA"
+   ],
+   "step": "month"
   }
  }
 }

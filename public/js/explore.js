@@ -1,8 +1,8 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
-import { makeMap, zoomFor } from '/js/map.js?v=33';
-import { power, dominant, colorOf, FUELS, OTHER, inside } from '/js/power.js?v=33';
-import { makePeriod, bins, total, native, nameOf } from '/js/period.js?v=9';
+import { makeMap, zoomFor } from '/js/map.js?v=34';
+import { power, dominant, colorOf, FUELS, OTHER, inside } from '/js/power.js?v=34';
+import { makePeriod, bins, total, native, nameOf, hours } from '/js/period.js?v=10';
 import { icon } from '/js/icons.js?v=3';
 
 const panel = document.getElementById('panel');
@@ -24,6 +24,7 @@ function openZone(k) { detail(selected, k); history.replaceState(null, '', `#${k
 // The line under each section: the operators its figures come from, and only those.
 let cited = { fuels: [], generation: [], load: [] };
 const EXTRA = { TenneT: { name: 'TenneT', url: 'https://netztransparenz.tennet.eu/' }, Amprion: { name: 'Amprion', url: 'https://www.amprion.net/' },
+  'ENTSO-E': { name: 'ENTSO-E', url: 'https://transparency.entsoe.eu/', licence: 'CC BY 4.0', terms: 'https://creativecommons.org/licenses/by/4.0/' },
   Eurostat: { name: 'Eurostat', url: 'https://ec.europa.eu/eurostat/databrowser/view/nrg_cb_pem', licence: 'CC BY 4.0', terms: 'https://creativecommons.org/licenses/by/4.0/' } };
 function sourceLine(section, d, extra = []) {
   const all = cited[section].filter((k) => d.source || !countries[selected]?.total?.includes(k)).map((k) => cov.sources[k]).filter((x, i, a) => a.findIndex((y) => y.name === x.name) === i); // each operator once; one that gives a country's live total is not in the daily files
@@ -117,7 +118,7 @@ const RES = { PT3M: '3 min', PT5M: '5 min', PT10M: '10 min', PT15M: '15 min', PT
 // How long ago a reading ended.
 const ago = (ms) => { const m = Math.max(1, Math.round((Date.now() - ms) / 60e3)); return m < 90 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
 const fmtTime = (ms) => new Date(ms).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' });
-const KIND = { d: 'day', w: 'week', m: 'month', y: 'year' };
+const KIND = { d: 'day', w: 'week', m: 'month', q: 'quarter', y: 'year' };
 const niceStep = (max) => { const p = 10 ** Math.floor(Math.log10(max / 3)); return [1, 2, 5, 10].map((k) => k * p).find((v) => max / v <= 4.5); };
 // Where the time labels go: hours, days, weeks, months or years, always on the visitor's own midnight.
 function ticks(t0, t1) {
@@ -130,7 +131,8 @@ function ticks(t0, t1) {
   if (len <= 10 * day) return every((k) => new Date(y, m, dd + k), { weekday: 'short' });
   if (len <= 70 * day) return every((k) => new Date(y, m, dd + k * 7), date);
   if (len <= 800 * day) return every((k) => new Date(y, m + k * 2, 1), { month: 'short' });
-  return every((k) => new Date(y + k * (len > 3000 * day ? 2 : 1), 0, 1), { year: 'numeric' });
+  const n = [1, 2, 5, 10, 20].find((v) => len / (365 * day * v) <= 8) || 50, from = n > 2 ? Math.ceil(y / n) * n : y;
+  return every((k) => new Date(from + k * n, 0, 1), { year: 'numeric' });
 }
 const MANY = 62; // up to this many totals are drawn as bars, more as a line
 // A line must not dive at its ends only because the first or last month has just a few days in it.
@@ -142,13 +144,14 @@ function trim(b) {
 }
 // Every place has the same boxes; where the source has nothing, they say so.
 const LACK = 'Data missing';
-const lackFigure = (name) => `<div><span>${name}</span><b class="lack">${LACK}</b></div>`;
-const lackFuels = `<section><table class="grid"><thead><tr><th>Generation by fuel</th></tr></thead><tbody><tr><td class="q">${LACK}</td></tr></tbody></table></section>`;
-const lackChart = (name, menu = '') => `<section><div class="tools"><h2>${name}</h2>${menu}</div><div class="wait">${LACK}</div></section>`;
-function lackAll(box, shows) {
+const LOAD = () => countries[zone]?.use || 'Load'; // Burkina Faso publishes sales only
+const lackFigure = (name, why = LACK) => `<div><span>${name}</span><b class="lack">${why}</b></div>`;
+const lackFuels = (why = LACK) => `<section><table class="grid"><thead><tr><th>Generation by fuel</th></tr></thead><tbody><tr><td class="q">${why}</td></tr></tbody></table></section>`;
+const lackChart = (name, why = LACK) => `<section><div class="tools"><h2>${name}</h2></div><div class="wait">${why}</div></section>`;
+function lackAll(box, shows, why = LACK) {
   box.classList.remove('busy');
   box.dataset.shows = shows;
-  box.innerHTML = `<section><div class="now" id="now">${lackFigure('Generation')}${lackFigure('Load')}</div></section>${lackFuels}${lackChart('Generation')}${lackChart('Load')}`;
+  box.innerHTML = `<section><div class="now" id="now">${lackFigure('Generation', why)}${lackFigure(LOAD(), why)}</div></section>${lackFuels(why)}${lackChart('Generation', why)}${lackChart(LOAD(), why)}`;
 }
 async function draw(tries = 3) { // tries: how often it may ask again by itself
   const box = document.getElementById('live'), id = zone, asked = span;
@@ -164,7 +167,7 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     if (mine.kind === 'live' && box.dataset.shows === `${id} live`) return; // keep a chart that is already up
     const total = id === selected && multi(id);
     const none = (x) => /answered 404|No live power data/.test(x.message); // a total also needs a look at one zone: it may only be some of them that lack the period
-    if (none(e) && (!total || await power(zonesOf(id)[0], false, mine).then(() => false, none))) { if (!old()) lackAll(box, `${id} ${mine.kind}`); return; }
+    if (none(e) && (!total || await power(zonesOf(id)[0], false, mine).then(() => false, none))) { if (!old()) lackAll(box, `${id} ${mine.kind}`, e.only || LACK); return; }
     const busy = ['day', 'week'].includes(mine.kind) && tries > 0 && !/key|set up|answered 404/i.test(e.message); // the source is slow or limits us: ask again by itself
     if (busy) setTimeout(() => { if (!old()) draw(tries - 1); }, 15e3);
     box.innerHTML = `<div class="wait">${busy ? 'The source is slow to answer. Trying again.' : total && !/key|set up/i.test(e.message) ? 'Not every zone has data for this period, so there is no total. Turn on Zones and pick one.' : /answered 404/.test(e.message) ? 'No data for this period yet.' : /key|set up/i.test(e.message) ? 'Data for this market is being connected.' : 'The source did not answer just now. Try again in a minute.'}</div>`;
@@ -176,24 +179,27 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   box.classList.remove('busy');
   box.dataset.shows = `${id} ${mine.kind}`;
   const own = [d.resolution, d.load?.resolution].map(native).reduce((a, b) => (b < a ? b : a)); // the menu offers what this data has
-  mine = { ...asked, step: now.step(own) };
+  mine = { ...asked, ...d.span, step: now.step(own) };
   const fuels = Object.keys(d.series), G0 = trim(bins(d.t, fuels.map((f) => d.series[f]), d.resolution, mine.step));
   const n = G0.t.length;
   if (!n) { lackAll(box, `${id} ${mine.kind}`); return; }
   const keep = d.load ? d.load.mw.map((v, i) => i).filter((i) => d.load.mw[i] != null) : [];
   const L0 = trim(bins(keep.map((i) => d.load.t[i]), [keep.map((i) => d.load.mw[i])], d.load?.resolution || d.resolution, mine.step)), LV = L0.cols[0];
   const hasLoad = LV.length > 0;
+  // The forecast of the load, made the day before: over the same time, and the next twelve hours when live.
+  const FC = d.load_forecast, F0 = FC && typeof mine.step === 'number' && hasLoad ? bins(FC.t, [FC.mw], FC.resolution, mine.step) : null;
   const long = typeof mine.step !== 'number', bars = long && n <= MANY; // totals per day or longer are bars, unless there are too many
   const mid = (b) => b.t.map((t, i) => (long ? (t + b.end[i]) / 2 : t));
   const T = mid(G0), LT = mid(L0);
   const t0 = mine.from ?? Math.min(G0.t[0], L0.t[0] ?? Infinity), t1 = mine.to ?? (long ? Math.max(G0.end[n - 1], L0.end.at(-1) ?? 0) : Math.max(T[n - 1], LT.at(-1) ?? 0)); // both charts share the time axis
+  const until = F0 && !mine.to ? Math.max(t1, Math.min(F0.t.at(-1), Date.now() + 12 * 3600e3)) : t1, inF = F0 ? F0.t.map((t, i) => i).filter((i) => F0.t[i] >= t0 && F0.t[i] <= until && F0.cols[0][i] != null) : [], FT = inF.map((i) => F0.t[i]), FV = inF.map((i) => F0.cols[0][i]);
   const W = Math.max(280, box.clientWidth), P = { l: 34, r: 1, t: 18, b: 20 };
-  const x = (ms) => P.l + ((ms - t0) / (t1 - t0 || 1)) * (W - P.l - P.r);
+  const x = (ms) => P.l + ((ms - t0) / (until - t0 || 1)) * (W - P.l - P.r);
   const pos = (v) => (v > 0 ? v : 0);
   const stacked = (vals) => { let acc = 0; return vals.map((v) => (acc += pos(v))); };
   const stack = T.map((_, i) => stacked(G0.cols.map((c) => c[i])));
   const maxG = Math.max(...stack.map((r) => r[r.length - 1])) * 1.05 || 1;
-  const maxL = hasLoad ? Math.max(...LV) : 0, minL = hasLoad ? Math.min(...LV) : 0;
+  const maxL = hasLoad ? Math.max(...LV, ...FV) : 0, minL = hasLoad ? Math.min(...LV, ...FV) : 0;
   // One unit for all figures shown together, picked by the largest of them: power at a moment (MW), energy over a period (MWh).
   const scale = (most, energy) => {
     const [name, by] = energy ? ['TWh', 1e6] : ['GW', 1e3], big = most / by; // the same everywhere, so that places and years compare
@@ -202,7 +208,7 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   };
   const top = Math.max(maxG, maxL), axis = scale(top, long), power1 = scale(top, false);
   if (top / axis.by < 0.1) P.l = 48; // room for labels such as 0.0005
-  const marks = ticks(t0, t1);
+  const marks = ticks(t0, until);
   // Frame shared by both charts: gridlines, value labels and time labels.
   const frame = (H, lo, hi) => {
     const y = (v) => P.t + (1 - (v - lo) / (hi - lo)) * (H - P.t - P.b);
@@ -238,14 +244,15 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     L = frame(HL, bars ? 0 : Math.max(0, Math.floor(minL / st) * st), Math.ceil(maxL / st + 1e-9) * st);
     if (bars) LV.forEach((v, i) => { const [left, w] = slot(L0, i); L.g += `<rect x="${left.toFixed(1)}" width="${w.toFixed(1)}" y="${L.y(v).toFixed(1)}" height="${(L.y(0) - L.y(v)).toFixed(1)}" class="loadbar"/>`; });
     else for (const run of runs(LT)) L.g += `<polyline points="${pts(LT, L.y, (i) => LV[i]).slice(...run).join(' ')}" class="loadline"/>`;
+    for (const run of runs(FT)) L.g += `<polyline points="${pts(FT, L.y, (i) => FV[i]).slice(...run).join(' ')}" class="aheadline"/>`;
   }
   const near = (ts, ms) => ts.reduce((b, t, j) => (Math.abs(t - ms) < Math.abs(ts[b] - ms) ? j : b), 0);
   // Says so when a total does not cover its whole period: it is still running, or the source has gaps.
   const cover = (s, from, to, res) => {
-    const days = native(res) === 'd', full = (to - from) / 3600e3;
+    const [unit, len] = { d: ['days', 24], m: ['months', 730.5], q: ['quarters', 2191.5] }[native(res)] || [], full = (to - from) / 3600e3;
     if (s.hours > full * 0.985) return '';
-    if (to > Date.now()) return days ? ` · ${s.n} days so far` : ' · so far';
-    return days ? ` · ${s.n} of ${Math.round(full / 24)} days` : ` · ${Math.floor((s.hours / full) * 100)}% of readings`;
+    if (to > Date.now()) return unit ? ` · ${s.n} ${s.n === 1 ? unit.slice(0, -1) : unit} so far` : ' · so far';
+    return unit ? ` · ${s.n} of ${Math.round(full / len)} ${unit}` : ` · ${Math.floor((s.hours / full) * 100)}% of readings`;
   };
   const when = (b, i, res) => (long ? nameOf(KIND[b.step], new Date(b.t[i])) + cover(b.sums[i], b.t[i], b.end[i], res) : `${fmtTime(b.t[i])}${native(res) > Math.max(mine.step, own) ? ` · ${RES[res]} data` : ''}`); // name the source's step only when it is coarser than the one picked
   // At rest: the newest reading when live, otherwise the total of the whole period.
@@ -258,17 +265,18 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   const whole = stacked(sumG.cols).at(-1), rows = order.filter((k) => (fuels[k] === 'total' ? first : sumG.cols)[k] != null && !(fuels[k] === 'other' && pos(sumG.cols[k]) < whole * 0.005));
   const gen = fuels.length > 0; // some places have load only
   const using = document.activeElement?.id === 'step'; // keep the keyboard on the menu when the charts are drawn again
+  const key = FT.length ? '<p class="key"><i></i>Actual<i class="ahead"></i>Forecast</p>' : '';
   box.innerHTML = `
     ${d.stale ? `<div class="stale">The source isn't answering right now. Showing the last data received, fetched ${fmtTime(Date.parse(d.fetched))}.</div>` : ''}
     <section><div class="now" id="now"></div><div class="when" id="when"></div></section>
     ${gen ? `<section><table class="grid mix"><thead><tr><th colspan="2">Generation by fuel<span id="wf"></span></th><th id="unit"></th><th>Share</th></tr></thead><tbody></tbody></table>
     ${sourceLine('fuels', d, [...(d.also || []), d.estBy, (d.est && !d.estBy) || made.some((m) => m?.source === 'Eurostat') ? 'Eurostat' : ''])}</section>
-    <section><div class="tools"><h2>Generation</h2><select id="step" aria-label="Time step">${now.menu(own)}</select></div>${chart(HG, G.g, 'Generation by fuel, stacked')}${sourceLine('generation', d, [...(d.also || []), d.est && (d.estBy || 'Eurostat')])}</section>` : lackFuels + lackChart('Generation')}
-    ${L ? `<section>${gen ? '<h2>Load</h2>' : `<div class="tools"><h2>Load</h2><select id="step" aria-label="Time step">${now.menu(own)}</select></div>`}${chart(HL, L.g, 'Load')}${sourceLine('load', d)}</section>` : lackChart('Load')}`;
+    <section><div class="tools"><h2>Generation</h2><select id="step" aria-label="Time step">${now.menu(own)}</select></div>${chart(HG, G.g, 'Generation by fuel, stacked')}${sourceLine('generation', d, [...(d.also || []), d.est && (d.estBy || 'Eurostat')])}</section>` : lackFuels() + lackChart('Generation')}
+    ${L ? `<section>${gen ? `<div class="tools"><h2>${LOAD()}</h2>${key}</div>` : `<div class="tools"><h2>${LOAD()}</h2><select id="step" aria-label="Time step">${now.menu(own)}</select></div>`}${chart(HL, L.g, LOAD())}${sourceLine('load', d, [FT.length && 'ENTSO-E'])}</section>` : lackChart(LOAD())}`;
   const put = (vals, load, whenG, whenL, energy, mix = vals, whenF = '') => {
     const tot = stacked(vals).at(-1) || 0, u = energy ? scale(Math.max(tot, load || 0), true) : power1, same = !L || whenG === whenL;
     const figure = (name, v, when) => `<div><span>${name}</span><b>${u.num(v)}<small>${u.name}</small></b>${same ? '' : `<div class="when">${when}</div>`}</div>`;
-    box.querySelector('#now').innerHTML = (gen ? figure('Generation', tot, whenG) : lackFigure('Generation')) + (L ? figure('Load', load, whenL) : lackFigure('Load'));
+    box.querySelector('#now').innerHTML = (gen ? figure('Generation', tot, whenG) : lackFigure('Generation')) + (L ? figure(LOAD(), load, whenL) : lackFigure(LOAD()));
     box.querySelector('#when').textContent = same ? whenG : '';
     if (!gen) return;
     box.querySelector('#unit').textContent = u.name;
@@ -294,19 +302,24 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     }
     return s.findIndex((v, f) => v > (f ? s[f - 1] : 0) && py >= G.y(v));
   };
+  const ahead = (ms) => { const k = FT.length ? near(FT, ms) : -1; return k >= 0 && Math.abs(FT[k] - ms) < F0.end[inF[k]] - FT[k] ? k : -1; }; // the forecast for a moment, if there is one
   const tell = (c, i, j, px, py, touch) => {
     const u = scale(top, long), f = c ? -1 : under(px, py, i), tip = tips[gen ? c : 0];
-    const [label, v] = c ? ['Load', LV[j]] : f < 0 ? ['Generation', stack[i].at(-1)] : [esc(FUELS[fuels[f]] || fuels[f]), G0.cols[f][i]];
+    const [label, v] = c ? [LOAD(), LV[j]] : f < 0 ? ['Generation', stack[i].at(-1)] : [esc(FUELS[fuels[f]] || fuels[f]), G0.cols[f][i]];
     hide();
-    tip.innerHTML = `<p>${c ? when(L0, j, d.load.resolution) : when(G0, i, d.resolution)}</p><div>${f < 0 ? '' : `<i style="background:${colorOf(fuels[f])}"></i>`}<span>${label}</span><b>${d.est?.includes(fuels[f]) ? '~' : ''}${u.num(v)} ${u.name}</b></div>`;
+    tip.innerHTML = `<p>${c ? when(L0, j, d.load.resolution) : when(G0, i, d.resolution)}</p><div>${f < 0 ? '' : `<i style="background:${colorOf(fuels[f])}"></i>`}<span>${label}</span><b>${d.est?.includes(fuels[f]) ? '~' : ''}${u.num(v)} ${u.name}</b></div>${c ? forecast(ahead(LT[j]), u) : ''}`;
+    show(tip, c ? x(LT[j]) : x(T[i]), py, touch);
+  };
+  const forecast = (k, u) => (k < 0 ? '' : `<div><span>Forecast</span><b>${u.num(FV[k])} ${u.name}</b></div>`);
+  const show = (tip, px, py, touch) => {
     tip.hidden = false;
-    const wide = tip.parentNode.clientWidth, by = wide / W, at0 = (c ? x(LT[j]) : x(T[i])) * by, w = tip.offsetWidth, h = tip.offsetHeight;
+    const wide = tip.parentNode.clientWidth, by = wide / W, at0 = px * by, w = tip.offsetWidth, h = tip.offsetHeight;
     tip.style.left = `${Math.max(0, at0 + 12 + w <= wide ? at0 + 12 : at0 - 12 - w)}px`;
     tip.style.top = `${touch ? 0 : Math.max(0, Math.min(tip.parentNode.clientHeight - h, py * by - h / 2))}px`; // on a touch screen out of the finger's way
   };
   const at = (i, j, live) => { const age = (b, k) => (live && b.end[k] ? ` · ${ago(b.end[k])}` : ''), f = known(i), col = (x) => G0.cols.map((c) => c[x]); put(col(i), LV[j], when(G0, i, d.resolution) + age(G0, i), L && when(L0, j, d.load.resolution) + age(L0, j), long, col(f), f === i ? '' : live ? ago(G0.end[f]) : when(G0, f, d.resolution)); };
   if (sumL) { const got = total(keep.map((i) => d.load.t[i]), [], d.load.resolution); sumL.hours = got.hours; sumL.n = got.n; }
-  const name = (s, t, res) => `Total ${mine.name ? `for ${mine.name}` : `since ${new Date(t[0]).getFullYear()}`}${cover(s, mine.from ?? t[0], mine.to ?? t.at(-1) + (native(res) === 'd' ? 24 : 0) * 3600e3, res)}`;
+  const name = (s, t, res) => `Total ${mine.name ? `for ${mine.name}` : `since ${new Date(t[0]).getFullYear()}`}${cover(s, mine.from ?? t[0], mine.to ?? t.at(-1) + (typeof native(res) === 'string' ? hours(t.at(-1), native(res)) : 0) * 3600e3, res)}`;
   const menu = box.querySelector('#step');
   menu.addEventListener('change', () => now.pick(menu.value));
   const charts = [...box.querySelectorAll('.chart')], curs = charts.map((c) => c.querySelector('.cursor'));
@@ -320,7 +333,14 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     const c = gen ? k : 1; // 0 is generation, 1 is load
     const read = (e) => {
       const { x: px, y: py } = new DOMPoint(e.clientX, e.clientY).matrixTransform(ch.getScreenCTM().inverse());
-      const i = near(T, t0 + ((px - P.l) / (W - P.l - P.r)) * (t1 - t0));
+      const ms = t0 + ((px - P.l) / (W - P.l - P.r)) * (until - t0), k = c && ms > LT.at(-1) + mine.step * 60e3 ? ahead(ms) : -1;
+      if (k >= 0) { // hours that are still to come
+        rest(); hide(); line(x(FT[k]));
+        tips[gen ? 1 : 0].innerHTML = `<p>${fmtTime(FT[k])}</p>${forecast(k, scale(top, long))}`;
+        show(tips[gen ? 1 : 0], x(FT[k]), py, e.pointerType === 'touch');
+        return;
+      }
+      const i = near(T, ms);
       const j = L ? near(LT, T[i]) : null;
       line(x(T[i])); at(i, j); tell(c, i, j, px, py, e.pointerType === 'touch');
     };

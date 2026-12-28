@@ -1,0 +1,31 @@
+# Places that publish only daily, monthly or quarterly figures. Once a day; the push makes Cloudflare publish what is new.
+name: Update slow places
+on:
+  schedule:
+    - cron: '40 6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: history
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools for PDF and Excel files
+        run: sudo apt-get install -y -q poppler-utils && python3 -m pip install --quiet --break-system-packages pypdf==7.4.1 openpyxl==3.1.5 xlrd==2.0.2
+      - name: Read
+        id: read
+        run: python3 -X utf8 scripts/slow.py
+        timeout-minutes: 30
+        continue-on-error: true # a source that is down is picked up the next day; the others are still saved
+      - name: Save
+        run: |
+          git add public/data/history public/data/monthly scripts/slow/out
+          git diff --cached --quiet && exit 0
+          git -c user.name="GridTrackr history" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Daily, monthly and quarterly figures"
+          git push
+      - name: Report a source that failed
+        if: steps.read.outcome == 'failure'
+        run: exit 1

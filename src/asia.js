@@ -148,3 +148,41 @@ export async function th({ since, until }) {
     note: "EGAT's system generation, which it does not split by source here.",
   });
 }
+
+/* ---------------- Japan: OCCTO, the national coordinator of the grids, actual load by the hour, about an hour behind ---------------- */
+// The page needs its own cookies and shows ten hours at a time. Hours to come are 0 or empty. Generation follows a month later and only in the daily history.
+const OCCTO = 'https://occtonet3.occto.or.jp/public/dfw/RP11/OCCTO/SD/', JP_AREAS = ['hkd', 'thk', 'tko', 'chb', 'hkr', 'kns', 'cgk', 'skk', 'kys', 'oki'];
+export async function japan() {
+  const now = Date.now(), jst = (ms) => iso(ms + 9 * HOUR).slice(0, 10).replaceAll('-', '/'), hour = new Date(now + 9 * HOUR).getUTCHours();
+  if (new Date(now).getUTCMinutes() % 20 >= 10) return {};
+  const first = await fetchOk(`${OCCTO}LOGIN_login`), cookie = (first.headers.getSetCookie?.() || []).map((c) => c.split(';')[0]).join('; ');
+  await first.body?.cancel();
+  const post = (path, body, more) => fetchOk(`${OCCTO}${path}`, { method: 'POST', body, headers: { 'content-type': 'application/x-www-form-urlencoded', referer: `${OCCTO}LOGIN_login`, ...(cookie && { cookie }), ...more } });
+  const html = await (await post('CC01S042C?fwExtention.pathInfo=CC01S042C&fwExtention.prgbrh=0', '')).text();
+  const form = Object.fromEntries([...html.matchAll(/<input[^>]*>/g)].map(([x]) => [x.match(/ name="([^"]+)"/)?.[1], x.match(/ value="([^"]*)"/)?.[1] || '']).filter(([k]) => k));
+  const ask = async (day, more) => { // { hours, table } of one page
+    const q = { ...form, 'fwExtention.pathInfo': 'CC01S042C', 'fwExtention.prgbrh': '0', tgtNngpFrom: day, tgtNngpTo: day, tgtNngpFromHdn: day, tgtNngpToHdn: day, areaKbnJyuuRslt: '01', areaKbnJyuuRsltHdn: '01', ...more };
+    const t = JSON.parse(await (await post('CC01S042C', new URLSearchParams(q).toString(), { sdReqType: 'AJAX', 'x-requested-with': 'XMLHttpRequest' })).text()).root?.bizRoot?.table?.table2?.table2;
+    if (!t?.rows) throw new Error('OCCTO changed its page');
+    return t;
+  };
+  const out = {};
+  // Today so far, and the evening before while the day is young.
+  for (const [ms, from, to] of [...(hour < 6 ? [[now - DAY, 11, 21]] : []), [now, hour > 12 ? 11 : 1, Math.floor((hour - 1) / 10) * 10 + 1]]) {
+    const day = jst(ms), t = await ask(day, { 'fwExtention.actionSubType': 'headerInput' }), pages = [t];
+    for (let at = Math.max(11, from); at <= to; at += 10) pages.push(await ask(day, { 'fwExtention.actionSubType': 'pageMove', 'fwExtention.pagingTargetTable': 'table2', ...Object.fromEntries(['startIndex', 'endIndex', 'currentPage', 'totalPage', 'dispRowNum', 'pagingMode'].map((k) => [`table2.${k}`, t[k]])), 'table2.nextPageStartIndex': at }));
+    for (const r of pages.flatMap((p) => p.rows)) {
+      const at = Date.parse(`${r.nngp2.value.replaceAll('/', '-')}T${r.jkk.value.slice(0, 5)}:00Z`) - 9 * HOUR, num = (k) => Number(r[k]?.value.replaceAll(',', '')), all = num('area10Sum2');
+      if (at + HOUR <= now && all > 0 && JP_AREAS.every((k) => num(`${k}2`) > 0) && Math.abs(JP_AREAS.reduce((a, k) => a + num(`${k}2`), 0) - all) <= 100) out[at] = { load: all };
+    }
+  }
+  return out;
+}
+
+/* ---------------- Philippines: IEMOP, the market operator, demand of the three grids together every 5 min, about 10 minutes behind ---------------- */
+// Demand is what the real-time dispatch run was made for. Its "supply" is what was offered, not what was generated, so it is left out.
+export async function philippines() {
+  const { data } = await (await fetchOk('https://www.iemop.ph/wp-admin/admin-ajax.php', { method: 'POST', body: 'action=get_chart_data_for_option&selected_Region=SYSTEM', headers: { 'content-type': 'application/x-www-form-urlencoded' } })).json();
+  if (!data?.result?.length) throw new Error('IEMOP sent no figures');
+  return Object.fromEntries(data.result.filter((r) => r.REGION_NAME === 'SYSTEM' && r.MKT_TYPE === 'RTD' && Number(r.DEMAND) > 0).map((r) => [Date.parse(`${r.TIME_INTERVAL.replace(' ', 'T')}Z`) - 8 * HOUR - FIVE, { load: Number(r.DEMAND) }]));
+}

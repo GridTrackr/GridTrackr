@@ -161,8 +161,10 @@ export async function collectForecast(env) {
 }
 // The forecast for a zone, or for several added up at the moments all of them have. Null where one has none.
 const NAME = { [HOUR / 4]: 'PT15M', [HOUR / 2]: 'PT30M', [HOUR]: 'PT1H' };
+// Only where the forecast was within 5% of our own load on average over December 2026: elsewhere the two count different things.
+const FITS = ['FR', 'GE', 'GR', 'IE', 'LU', 'NO1', 'PL', 'RO'];
 export async function loadForecast(zones, { since, until }, env) {
-  if (!env?.GT || !zones.length || zones.some((z) => !FORECAST[z])) return null;
+  if (!env?.GT || !zones.length || zones.some((z) => !FITS.includes(z))) return null;
   const months = [...new Set([since, until - 1].map(monthOf))];
   const parts = await Promise.all(zones.map(async (z) => (await Promise.all(months.map((m) => env.GT.get(`fc:${z}:${m}`, 'json').catch(() => null)))).filter(Boolean)));
   if (parts.some((p) => !p.length)) return null;

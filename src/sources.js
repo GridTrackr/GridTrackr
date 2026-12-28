@@ -8,7 +8,7 @@
 import { REGIONS as AU_REGIONS, collect as auCollect, regionRows as auRows } from './aemo.js';
 import { FUELS, HOUR, iso, getJson, getRaw, fetchOk, build, localDay, localMs } from './common.js';
 import { liveOf, perHour, LIVE_FOR } from './live.js';
-import { withNewest } from './entsoe.js';
+import { withNewest, loadForecast } from './entsoe.js';
 import { nordic, statnett, sweden, SETTLED, ee, lv, pl, cz, hu, si, bg, it, uy, cy, pe, stored, fo } from './europe.js';
 import { india, mn, lk, kr, th } from './asia.js';
 import { cr, bo, gt, bb, ca, dominican, MX } from './america.js';
@@ -719,6 +719,8 @@ const ALL = {
   MN: { country: 'MN', name: 'Mongolia', fn: mn },
   LK: { country: 'LK', name: 'Sri Lanka', fn: lk },
   KR: { country: 'KR', name: 'South Korea', fn: kr },
+  JP: { country: 'JP', name: 'Japan', fn: stored, arg: 'JP' },
+  PH: { country: 'PH', name: 'Philippines', fn: stored, arg: 'PH' },
   TH: { country: 'TH', name: 'Thailand', fn: th },
   NG: { country: 'NG', name: 'Nigeria', fn: ng },
   DO: { country: 'DO', name: 'Dominican Republic', fn: dominican },
@@ -774,12 +776,14 @@ export async function getDaily(zone, env, { from, to }) {
   const day = (t) => t.map((x) => x.slice(0, 10)), { mw, ...rest } = out.load;
   return { zone, country: z.country, name: z.name, ...out, t: day(out.t), load: { ...rest, t: day(out.load.t), mwh: mw } };
 }
+// The day-ahead forecast of the load: over the period asked for, or up to its end (tomorrow) for the live view.
+const ahead = (zs, env, period, { since, until }) => loadForecast(zs, { since, until: period ? until : until + 72 * HOUR }, env).catch(() => null);
 // metered: without ENTSO-E's newest hours, for countries whose operator has newer figures for the whole.
 export async function getPower(zone, env, period, span = spanOf(period), metered = false) {
   const z = ZONES[zone];
   if (!z) throw Object.assign(new Error('No live power data for this zone yet'), { status: 404 });
-  const own = await z.fn(span, env, z.arg), out = trim(z.newest && !metered ? await withNewest(own, zone, span, env) : own, span, period);
-  return { zone, country: z.country, name: z.name, ...out, fuels: Object.fromEntries(Object.keys(out.series).map((f) => [f, FUELS[f]])), fetched: iso(Date.now()) };
+  const [own, forecast] = await Promise.all([z.fn(span, env, z.arg), metered ? null : ahead([zone], env, period, span)]), out = trim(z.newest && !metered ? await withNewest(own, zone, span, env) : own, span, period);
+  return { zone, country: z.country, name: z.name, ...out, ...(forecast && { load_forecast: forecast }), fuels: Object.fromEntries(Object.keys(out.series).map((f) => [f, FUELS[f]])), fetched: iso(Date.now()) };
 }
 
 /* ---------------- Country total: the sum of a country's own zones ---------------- */
@@ -811,6 +815,10 @@ function sumZones(parts, res) {
   return { T, series };
 }
 export async function getCountry(country, env, period) {
+  const [out, forecast] = await Promise.all([countryTotal(country, env, period), zonesOf(country).length > 1 ? ahead(zonesOf(country), env, period, spanOf(period)) : null]);
+  return forecast ? { ...out, load_forecast: forecast } : out;
+}
+async function countryTotal(country, env, period) {
   const zs = zonesOf(country);
   if (!zs.length) throw Object.assign(new Error('No live power data for this country yet'), { status: 404 });
   if (APART.includes(country)) throw Object.assign(new Error(`There is no total for ${COUNTRY_NAMES[country]}: ask for one of its zones`), { status: 404 });

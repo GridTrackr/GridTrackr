@@ -2,7 +2,7 @@
 // Where an operator states no licence, `licence` says so; public/js/off.js takes a country off again.
 import { HOUR, iso, getJson, getRaw, fetchOk, build, localMs, localDay } from './common.js';
 import { ec, ni, pa, pr, mexico, MX } from './america.js';
-import { tr } from './asia.js';
+import { tr, japan, philippines } from './asia.js';
 import { liveOf, perHour } from './live.js';
 
 const DAY = 24 * HOUR, Q = 15 * 60e3;
@@ -461,6 +461,8 @@ const COLLECT = {
     return out;
   }])),
   PR: pr,
+  JP: japan,
+  PH: philippines,
   MX: mexico, // { zones: { id: … } }, all nine at once
 };
 export async function collectEU(env, off = []) {
@@ -495,6 +497,8 @@ const STORED = {
   HR: ['PT10M', 'HOPS', 'https://www.hops.hr/', 'HOPS names wind, solar and batteries; hydro and thermal plants are one figure.', 'Load of the Croatian system, partly estimated.', undefined, '27 December 2026'],
   PR: ['PT10M', 'PREPA', 'https://operationdata.prepa.pr.gov/', 'Gas and oil are split by the shares on PREPA\'s page, which are whole percentages. Biomass is landfill gas.', '', undefined, '28 December 2026'],
   ...Object.fromEntries(Object.keys(MX).map((id) => [`MX-${id}`, ['PT1H', 'CENACE (Mexico)', 'https://www.cenace.gob.mx/GraficaDemanda.aspx', 'Net generation, which CENACE does not split by source here.', 'Demand.', undefined, '28 December 2026']])),
+  JP: ['PT1H', 'OCCTO', 'https://occtonet3.occto.or.jp/public/dfw/RP11/OCCTO/SD/LOGIN_login', 'Generation comes out a month later, in the daily figures.', 'Demand in the ten areas together.', 'Free use with the source named', '28 December 2026'],
+  PH: ['PT5M', 'IEMOP', 'https://www.iemop.ph/', 'Load only.', 'Demand in Luzon, Visayas and Mindanao together.', undefined, '28 December 2026'],
   XK: ['PT1H', 'KOSTT', 'https://kostt.com/Transparency/LoadForecast', 'KOSTT does not split production by source.', 'Load.', undefined, '28 December 2026'],
   BA: ['PT1H', 'NOSBiH', 'https://www.nosbih.ba/en/ees/graf-potrosnje/', 'NOSBiH does not split production by source.', 'Consumption.'],
 };
@@ -552,10 +556,11 @@ export async function stored(span, env, id) {
     for (const [f, v] of Object.entries(o)) rows.push([ms, f, v]);
     if (load) lrows.push([ms, load]);
   }
-  return build(rows, {
+  const out = build(rows, {
     resolution, source: { name, url, licence: licence || NONE, credit: name },
     note: ARCHIVE[id] ? note : `Collected by GridTrackr since ${begun}. ${note}`, load: lrows.length ? { rows: lrows, resolution, note: use } : null,
   });
+  return out.t.length || !out.load ? out : { ...out, t: out.load.t }; // some places have load only
 }
 
 /* ---------------- Latvia: AST, hourly, since 2015 ---------------- */

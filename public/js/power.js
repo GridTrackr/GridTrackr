@@ -61,7 +61,7 @@ function minutes(id, total, period) {
       refreshing = r.headers.has('x-refreshing');
       if (refreshing) setTimeout(() => cache.delete(key), 8e3); // newer readings are on their way
     }
-    d = { ...d, refreshing, t: d.t.map(Date.parse), load: d.load && { ...d.load, t: d.load.t.map(Date.parse) } };
+    d = { ...d, refreshing, t: d.t.map(Date.parse), load: d.load && { ...d.load, t: d.load.t.map(Date.parse) }, load_forecast: d.load_forecast && { ...d.load_forecast, t: d.load_forecast.t.map(Date.parse) } };
     return recent ? complete(d) : d;
   });
 }
@@ -78,16 +78,46 @@ async function days(id, total, period) {
   const list = Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i);
   // A country is the sum of its own zones; a day one of them is missing is left out rather than shown too low.
   const has = (f, d) => (Object.keys(f.series).length ? Object.values(f.series) : [f.load]).some((v) => v[d - f.first] != null); // some places have load only
-  const ok = list.filter((d) => files.every((f) => has(f, d)));
+  let ok = list.filter((d) => files.every((f) => has(f, d)));
   const sum = (d, pick) => { let s = null; for (const f of files) { const v = pick(f)?.[d - f.first]; if (v != null) s = (s ?? 0) + v; } return s; };
   const names = Object.keys(FUELS).filter((k) => files.some((f) => f.series[k]));
   const series = Object.fromEntries(names.map((k) => [k, ok.map((d) => sum(d, (f) => f.series[k]))]).filter(([, v]) => v.some((x) => x != null)));
-  const l = ok.filter((d) => files.every((f) => f.load[d - f.first] != null));
+  const l = list.filter((d) => files.every((f) => f.load[d - f.first] != null)); // the load can go on for longer than the fuels
+  if (!ok.length) ok = l;
   return { t: ok.map(midnight), series, resolution: 'P1D', load: { t: l.map(midnight), mw: l.map((d) => sum(d, (f) => f.load)), resolution: 'P1D' } };
+}
+
+// Places without live figures: countries[id].step says what they have, 'day', 'month' or 'quarter'. Months and quarters are in public/data/monthly, in MWh.
+// Under Live they show the newest stretch there is (d.span says which), and shorter periods than their own step say so.
+const EVERY = { month: 1, quarter: 3 }, NEWEST = { day: 30, month: 12, quarter: 4 };
+async function slow(id, span, step) {
+  const only = { day: 'Daily figures only', month: 'Monthly figures only', quarter: 'Quarterly figures only' }[step], none = () => Object.assign(new Error('answered 404'), { only });
+  const month = (ms) => { const d = new Date(ms); return d.getFullYear() * 12 + d.getMonth(); }, begin = (m) => +new Date(Math.floor(m / 12), m % 12, 1);
+  const name = (a, b, o) => `${new Date(a).toLocaleDateString('en-GB', o)} – ${new Date(b).toLocaleDateString('en-GB', o)}`;
+  if (step === 'day') {
+    if (span.kind !== 'live') return days(id, false, span.kind === 'all' ? null : span);
+    const all = await days(id, false, null), last = Math.max(all.t.at(-1), all.load.t.at(-1) || 0), from = midnight(utcDay(last) - NEWEST.day + 1), to = midnight(utcDay(last) + 1);
+    return { ...(await days(id, false, { from, to })), span: { kind: 'newest', from, to, name: name(from, last, { day: 'numeric', month: 'short', year: 'numeric' }) } };
+  }
+  const n = EVERY[step];
+  if (['day', 'week'].includes(span.kind) || (step === 'quarter' && span.kind === 'month')) throw none();
+  const f = await keep(`month:${id}`, 6 * HOUR, () => get(`/data/monthly/${id}.json`, { cache: 'no-cache' })), [y, m] = f.first.split('-');
+  const first = Number(y) * 12 + (step === 'quarter' ? (Number(m.slice(1)) - 1) * 3 : Number(m) - 1), cols = Object.values(f.series), len = (cols[0] || f.load).length;
+  const gen = (i) => cols.some((v) => v[i] != null), use = (i) => f.load?.[i] != null, all = Array.from({ length: len }, (_, i) => i), at = (i) => begin(first + i * n);
+  let a = 0, z = len, shown;
+  if (span.kind === 'live') { z = all.findLast((i) => gen(i) || use(i)) + 1; a = Math.max(0, z - NEWEST[step]); shown = { kind: 'newest', from: at(a), to: at(z), name: name(at(a), at(z) - 1, { month: 'short', year: 'numeric' }) }; }
+  else if (span.kind !== 'all') { a = Math.max(0, Math.ceil((month(span.from) - first) / n)); z = Math.min(len, Math.ceil((month(span.to) - first) / n)); }
+  const cut = all.slice(a, Math.max(a, z)), mw = (v, i) => (v[i] == null ? null : (v[i] * HOUR) / (at(i + 1) - at(i))), res = step === 'month' ? 'P1M' : 'P3M', l = cut.filter(use);
+  const g = cut.filter(gen), t = g.length ? g : l;
+  const newest = all.findLast((i) => gen(i) || use(i));
+  if (!t.length) throw Object.assign(none(), { only: span.from >= at(newest + 1) ? 'Not published yet' : '' });
+  return { t: t.map(at), series: g.length ? Object.fromEntries(Object.keys(FUELS).filter((k) => f.series[k] && t.some((i) => f.series[k][i] != null)).map((k) => [k, t.map((i) => mw(f.series[k], i))])) : {},
+    resolution: res, load: { t: l.map(at), mw: l.map((i) => mw(f.load, i)), resolution: res }, ...(shown && { span: shown }) };
 }
 
 // span: { kind: 'live' | 'day' | 'week' | 'month' | 'year' | 'all', from, to }
 export function power(id, total, span) {
+  if (countries[id]?.step) return slow(id, span, countries[id].step);
   if (span.kind === 'live') return minutes(id, total, null).then((d) => spread(d, id));
   if (span.kind === 'day' || span.kind === 'week') return minutes(id, total, { from: span.from, to: span.to }).then((d) => spread(d, id));
   return days(id, total, span.kind === 'all' ? null : span).then((d) => spread(d, id));

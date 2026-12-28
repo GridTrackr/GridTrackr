@@ -16,7 +16,7 @@ root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 pub, src = os.path.join(root, 'public'), os.path.join(root, 'src')
 port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
 # Data sources the preview may fetch on the page's behalf (some, like Energinet, block browser requests).
-PROXY_HOSTS = {'api.energidataservice.dk', 'www.smartgriddashboard.com', 'data.fingrid.fi', 'nemweb.com.au', 'api.opendata.esett.com', 'dashboard.elering.ee', 'api.raporty.pse.pl',
+PROXY_HOSTS = {'occtonet3.occto.or.jp', 'www.iemop.ph', 'api.energidataservice.dk', 'www.smartgriddashboard.com', 'data.fingrid.fi', 'nemweb.com.au', 'api.opendata.esett.com', 'dashboard.elering.ee', 'api.raporty.pse.pl',
                'www.ceps.cz', 'rtdwweb.mavir.hu', 'www.eles.si', 'www.eso.bg', 'driftsdata.statnett.no', 'api.elhub.no', 'www.transelectrica.ro',
                'moldelectrica.md', 'www.litgrid.eu', 'www.nosbih.ba', 'data.wa.aemo.com.au', 'pronos.adme.com.uy', 'opendata-corse.edf.fr', 'opendata-guadeloupe.edf.fr', 'www.hops.hr', 'tsoc.org.cy', 'www.coes.org.pe', 'npp.gov.in', 'admin.gse.com.ge',
                'www.ast.lv', 'apps.grupoice.com', 'www.cndc.bo', 'wl12.amm.org.gt', 'dataservices.acelerex.com', 'sitr.cnd.com.pa', 'www.cndc.gob.ni', 'www.cenace.gob.ec', 'grafik.kraftnat.ax',
@@ -101,6 +101,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._send(b'{"error":"host not allowed"}', 'application/json', 403)
         # Python's own parser would trip over spaces and other letters in an address.
         more = {k: self.headers[k] for k in ('Content-Type', 'SOAPAction') if body is not None and self.headers.get(k)} | {k: self.headers[k] for k in ('Range', 'Authorization') if self.headers.get(k)}
+        more |= {k: self.headers[k] for k in ('sdReqType', 'X-Requested-With') if self.headers.get(k)}
+        if u.hostname == 'occtonet3.occto.or.jp':  # a browser does not let a page set this itself
+            more['Referer'] = 'https://occtonet3.occto.or.jp/public/dfw/RP11/OCCTO/SD/LOGIN_login'
         req = urllib.request.Request(urllib.parse.quote(url, safe=":/?&=%$+,;@()'!*~"), data=body, headers={'User-Agent': 'GridTrackr-dev/0.1', 'Accept': '*/*', **more})
         try:
             with OPEN.open(req, timeout=40) as r:

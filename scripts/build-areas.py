@@ -20,6 +20,8 @@ UNITS |= {k: ('BE', 'BE') for k in ('Flemish Region', 'Walloon Region', 'Brussel
 UNITS |= {'Estonia': ('EE', 'EE'), 'Lithuania': ('LT', 'LT'), 'Poland': ('PL', 'PL'), 'Czechia': ('CZ', 'CZ'), 'Hungary': ('HU', 'HU'), 'Slovenia': ('SI', 'SI'), 'Italy': ('IT', 'IT'), 'Romania': ('RO', 'RO'),
           'Bulgaria': ('BG', 'BG'), 'Greece': ('GR', 'GR'), 'India': ('IN', 'IN'), 'Bangladesh': ('BD', 'BD'), 'Georgia': ('GE', 'GE'), 'Aland': ('AX', 'AX'), **{k: (v, v) for k, v in {'Latvia': 'LV', 'Costa Rica': 'CR', 'Bolivia': 'BO', 'Guatemala': 'GT', 'Barbados': 'BB', 'Ecuador': 'EC', 'Panama': 'PA', 'Nicaragua': 'NI', 'Turkey': 'TR', 'Mongolia': 'MN', 'Sri Lanka': 'LK', 'South Korea': 'KR', 'Kosovo': 'XK'}.items()}, 'Ajaria': ('GE', 'GE'), 'Moldova': ('MD', 'MD'), **{k: ('BA', 'BA') for k in ('Bosnia and Herzegovina', 'Republic Srpska', 'Brcko District')}}
 UNITS |= {'Nigeria': ('NG', 'NG'), 'Thailand': ('TH', 'TH'), 'Dominican Republic': ('DO', 'DO'), 'Puerto Rico': ('PR', 'PR'), 'Faroe Islands': ('FO', 'FO')}
+# Africa and Asia, December 2026
+UNITS |= {k: (v, v) for k, v in {'Japan': 'JP', 'Singapore': 'SG', 'Kazakhstan': 'KZ', 'Baykonur Cosmodrome': 'KZ', 'Tajikistan': 'TJ', 'Malaysia': 'MY', 'South Africa': 'ZA', 'Botswana': 'BW', 'Hong Kong S.A.R.': 'HK', 'Brunei': 'BN', 'Pakistan': 'PK', 'Ghana': 'GH', 'Kenya': 'KE', 'Mauritius': 'MU', 'Namibia': 'NA', 'Vietnam': 'VN', 'China': 'CN', 'Tunisia': 'TN', 'Myanmar': 'MM', 'Bhutan': 'BT', 'Macao S.A.R': 'MO', 'Senegal': 'SN', 'Lesotho': 'LS', 'Zimbabwe': 'ZW', 'Uganda': 'UG', 'Madagascar': 'MG', 'Egypt': 'EG', 'Armenia': 'AM', 'Oman': 'OM', 'Burkina Faso': 'BF', 'Qatar': 'QA', 'Philippines': 'PH'}.items()}
 STATES = {'New South Wales': 'AU-NSW1', 'Australian Capital Territory': 'AU-NSW1', 'Jervis Bay Territory': 'AU-NSW1', 'Queensland': 'AU-QLD1',
           'Victoria': 'AU-VIC1', 'South Australia': 'AU-SA1', 'Tasmania': 'AU-TAS1', 'Western Australia': 'AU-WA',
           'Nordjylland': 'DK1', 'Midtjylland': 'DK1', 'Syddanmark': 'DK1', 'Hovedstaden': 'DK2', 'Sjaælland': 'DK2', 'Sjælland': 'DK2'}
@@ -68,7 +70,7 @@ def main(units, states, dst, only=''):
                 continue
             rings = []
             for r in poly:
-                s = [[round(x, 3), round(y, 3)] for x, y in simplify([q[:2] for q in r], 0.01 if country in ('US', 'AU', 'BR', 'IN', 'MX') else 0.004)]
+                s = [[round(x, 3), round(y, 3)] for x, y in simplify([q[:2] for q in r], 0.01 if country in 'US AU BR IN MX CN KZ JP PH VN MM MY ZA PK NA BW KE EG MG OM TN SN BF GH UG ZW TJ'.split() else 0.004)]
                 if len(s) >= 4:
                     rings.append(s)
             if rings:
