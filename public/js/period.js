@@ -5,6 +5,7 @@ const STEPS = { live: [5, 15, 30, 60], day: [5, 15, 30, 60], week: [15, 30, 60, 
 const FIRST = { live: 5, day: 5, week: 60, month: 'd', year: 'w', all: 'm' };
 const LABEL = { 60: 'Hourly', d: 'Daily', w: 'Weekly', m: 'Monthly', y: 'Yearly' };
 const EARLIEST = new Date(2018, 0, 1);
+const NOW = { day: 'Today', week: 'This week', month: 'This month', year: 'This year' };
 
 const start = (kind, d) => {
   const y = d.getFullYear(), m = d.getMonth(), day = d.getDate();
@@ -63,15 +64,17 @@ export function makePeriod(dock, change) {
     if (strip.children[i]?.className === 'on') return;
     strip.querySelector('.on')?.removeAttribute('class');
     strip.children[i].className = 'on';
+    dock.querySelector('.jump').setAttribute('aria-disabled', i === strip.children.length - 1); // already there
     strip.setAttribute('aria-valuenow', i); strip.setAttribute('aria-valuetext', nameOf(kind, move(kind, start(kind, EARLIEST), i)));
   };
   function show() {
     clearTimeout(timer);
-    dock.innerHTML = `<div class="seg kind" role="group" aria-label="Period">${Object.entries(KINDS).map(([k, v]) => `<button data-kind="${k}" aria-pressed="${k === kind}">${v}</button>`).join('')}</div>`;
+    dock.innerHTML = `<div class="seg kind" role="group" aria-label="Period">${Object.entries(KINDS).map(([k, v]) => `<button data-kind="${k}" aria-pressed="${k === kind}">${k === 'live' ? '<i class="dot"></i>' : ''}${v}</button>`).join('')}</div>`;
     strip = null;
     if (!WIDTH[kind]) return;
     const n = place(kind, new Date()) + 1, first = start(kind, EARLIEST);
     dock.insertAdjacentHTML('beforeend', `<div class="glide"><div class="strip" style="--w:${WIDTH[kind]}px" role="slider" tabindex="0" aria-label="Date" aria-valuemin="0" aria-valuemax="${n - 1}">${Array.from({ length: n }, (_, i) => `<span>${short(kind, move(kind, first, i))}</span>`).join('')}</div>
+      <button class="jump">${NOW[kind]}</button>
       <label class="cal" title="Pick a date"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11v9.5h-11zM2.5 7h11M5.5 2v3M10.5 2v3"/></svg><input type="date" aria-label="Pick a date" min="${iso(EARLIEST)}" max="${iso(new Date())}" value="${iso(date)}"></label></div>`);
     strip = dock.querySelector('.strip');
     const at = place(kind, date);
@@ -109,6 +112,7 @@ export function makePeriod(dock, change) {
   dock.addEventListener('click', (e) => {
     const b = e.target.closest('[data-kind]');
     if (b) { kind = b.dataset.kind; show(); dock.querySelector(`[data-kind="${kind}"]`).focus({ preventScroll: true }); tell(); return; }
+    if (e.target.closest('.jump:not([aria-disabled=true])')) { date = new Date(); show(); dock.querySelector('.jump').focus({ preventScroll: true }); tell(); return; }
     if (e.target.closest('.cal')) try { dock.querySelector('.cal input').showPicker(); } catch {}
   });
   dock.addEventListener('change', (e) => {

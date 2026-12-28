@@ -43,7 +43,12 @@ export async function nordic(span, env, zone) {
     const t = d.map((r) => Date.parse(r.timestampUTC));
     return d.map((r, i) => [t[i], Math.min(HOUR, (t[i + 1] ?? 2 * t[i] - (t[i - 1] ?? t[i] - Q)) - t[i]), r]);
   };
-  const g = timed(gen), l = timed(use), last = live ? g.reduce((m, r) => Math.max(m, r[0]), 0) - 2 * DAY : -Infinity;
+  // eSett fills a day it has not settled yet with zeros. No zone uses that little, so those are not readings.
+  const empty = new Set(use.filter((r) => r.total !== null && -r.total < 10).map((r) => Date.parse(r.timestampUTC)));
+  const g = timed(gen).filter((r) => !empty.has(r[0])), l = timed(use).filter((r) => !empty.has(r[0]) && r[2].total !== null);
+  const usual = l.reduce((a, r) => a + r[2].total / r[1], 0) / l.length;
+  while (l.length && l.at(-1)[2].total / l.at(-1)[1] > usual / 2) l.pop(); // its last readings can still be half filled; use is below zero here
+  const last = live ? g.reduce((m, r) => Math.max(m, r[0]), 0) - 2 * DAY : -Infinity;
   const rows = g.filter((r) => r[0] > last).flatMap(([ms, step, r]) => Object.entries(ESETT).filter(([k]) => k !== 'nuclear' || zone === 'SE3').map(([k, f]) => [ms, f, r[k] === null ? null : (r[k] * HOUR) / step]));
   const res = (x) => (x[0]?.[1] === HOUR ? 'PT1H' : 'PT15M');
   return build(rows, {

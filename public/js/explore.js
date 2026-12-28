@@ -2,7 +2,7 @@
 import { cov, countries, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
 import { makeMap, zoomFor } from '/js/map.js?v=31';
 import { power, dominant, colorOf, FUELS, OTHER, inside } from '/js/power.js?v=28';
-import { makePeriod, bins, total, native, nameOf } from '/js/period.js?v=8';
+import { makePeriod, bins, total, native, nameOf } from '/js/period.js?v=9';
 import { icon } from '/js/icons.js?v=3';
 
 const panel = document.getElementById('panel');
