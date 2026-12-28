@@ -98,6 +98,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .mix td { padding-top: 6px; padding-bottom: 6px; }
 .mix td:first-child { white-space: nowrap; }
 .mix .len { width: 40%; }
+.grid.cap td[style] { white-space: normal; padding-left: 30px; text-indent: -30px; } /* a name on two lines stays clear of its icon */
+.cap .len { width: 32%; }
+.cap .sum td { font-weight: 500; }
 /* an estimate, and how it was made */
 [data-est] { cursor: pointer; }
 .est { padding: 0; text-decoration: underline dotted var(--dim); text-underline-offset: 3px; }

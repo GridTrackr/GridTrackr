@@ -10,6 +10,8 @@
 //                                fuels that are estimated this way, est_sources where the shares are from, est_method the GWh
 //                                behind the shares, enough to work every estimate out again, and measured the published figures they replace
 //   &daily=eia                   the US regions' daily totals in MWh straight from EIA, for scripts/history.py; needs from and to, up to 400 days
+//   GET /api/capacity            installed capacity in MW by fuel, of every country and of the zones that have figures; "missing" names the places without one
+//   GET /api/capacity?country=DE one place; ?zone=US-TEX for a zone
 // Every 5 minutes (cron trigger) the Worker also collects AEMO's newest Australian files and Taipower's current figures into KV (binding GT),
 // every 10 minutes those of Romania, Moldova, Lithuania, Croatia, Bosnia, Mexico and Puerto Rico, and every half hour those of the French islands, Italy's (from Terna, once its key is set)
 // and Britain's local solar and wind. Live figures for Sweden, Norway, Brazil and New Zealand every 10 minutes (live.js), and the newest hours of the
@@ -18,6 +20,7 @@ import { getPower, getCountry, getDaily, collectAU, collectWA, collectTW, collec
 import { collectEntsoe, collectForecast, checkEntsoe } from './entsoe.js';
 import { OFF } from '../public/js/off.js';
 import { nameFuel, mixed, spread, joinDays, dayOf } from '../public/js/fuels.js';
+import { capacityOf } from '../public/js/capacity.js';
 
 const CACHE_SECONDS = 300;
 const EDITION = 23; // raise it when figures are corrected, so that no answer stored before that is served again
@@ -55,6 +58,15 @@ async function slowPlaces(env, origin) {
   const cov = await asset(env, origin, '/data/coverage.json');
   const daily = Object.entries(cov.countries).filter(([id]) => !OFF.includes(id)).flatMap(([id, c]) => (c.step ? [] : c.zones || []).filter((z) => !ZONES[z] && cov.zones[z].data.length).map((z) => ({ zone: z, country: id, name: cov.zones[z].name, step: 'day' })));
   return [...Object.entries(cov.countries).filter(([id, c]) => c.step && !OFF.includes(id)).map(([id, c]) => ({ zone: id, country: id, name: c.name, step: c.step })), ...daily];
+}
+async function capacities(params, env, origin) {
+  const [file, cov] = await Promise.all(['/data/capacity.json', '/data/coverage.json'].map((p) => asset(env, origin, p)));
+  const live = ([id]) => !OFF.includes(id.split('-')[0]), one = (id, name) => ({ ...(cov.countries[id] ? { country: id } : { zone: id, country: id.split('-')[0] }), name, ...capacityOf(file, id) });
+  const names = Object.fromEntries([...Object.entries(cov.countries), ...Object.entries(cov.zones).filter(([id]) => !cov.countries[id])].filter(live).map(([id, x]) => [id, x.name]));
+  const id = (params.get('zone') || params.get('country'))?.toUpperCase();
+  if (!id) return { updated: file.updated, unit: 'MW', capacity: Object.keys(names).filter((k) => file.places[k]).map((k) => one(k, names[k])), missing: Object.keys(names).filter((k) => !file.places[k]) };
+  if (!names[id]) return { status: 404, error: 'No such zone or country' };
+  return file.places[id] ? one(id, names[id]) : { status: 404, error: `Data missing: no installed capacity for ${names[id]} yet` };
 }
 const zoneList = () => Object.entries(ZONES).map(([zone, z]) => ({ zone, country: z.country, name: z.name }));
 
@@ -107,6 +119,10 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === '/api/zones') return json({ zones: [...zoneList(), ...(await slowPlaces(env, url.origin))] }, 200, { 'cache-control': 'public, max-age=3600' });
+    if (url.pathname === '/api/capacity') {
+      const { status = 200, ...data } = await capacities(url.searchParams, env, url.origin);
+      return json(data, status, { 'cache-control': 'public, max-age=3600' });
+    }
     if (url.pathname === '/api/power') {
       const zone = url.searchParams.get('zone')?.toUpperCase();
       const country = !zone && url.searchParams.get('country')?.toUpperCase();

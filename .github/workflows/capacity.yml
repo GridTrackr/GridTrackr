@@ -1,0 +1,32 @@
+# Installed capacity, once a month, and whenever its script changes.
+name: Update installed capacity
+on:
+  schedule:
+    - cron: '20 5 3 * *'
+  push:
+    branches: [main]
+    paths: [scripts/capacity.py]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: history
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m pip install --quiet --break-system-packages openpyxl==3.1.5
+      - name: Read
+        id: read
+        run: python3 -X utf8 scripts/capacity.py
+        continue-on-error: true # a source that is down keeps its last figures; the others are still saved
+      - name: Save
+        run: |
+          git add public/data/capacity.json
+          git diff --cached --quiet && exit 0
+          git -c user.name="GridTrackr history" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Installed capacity"
+          git push
+      - name: Report a source that failed
+        if: steps.read.outcome == 'failure'
+        run: exit 1
