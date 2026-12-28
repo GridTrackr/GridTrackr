@@ -70,16 +70,34 @@ export function tidy(gen, use, fuel) {
   return { from, step, series, ...(load.size && { load: line(Math.max(...load.keys()), (ms) => load.get(ms) ?? null) }) };
 }
 
+// Puts newly read hours on to those kept before them, and drops what is older than three days.
+export function join(old, z) {
+  if (!old || old.step !== z.step || (z.from - old.from) % z.step || z.from < old.from || z.from > old.from + Object.values(old.series)[0].length * old.step) return z;
+  const n = (z.from - old.from) / z.step, skip = Math.max(0, Math.min(n, Math.floor((Date.now() - KEEP - old.from) / z.step)));
+  const line = (a, b) => [...Array.from({ length: n - skip }, (_, i) => a?.[skip + i] ?? null), ...b], series = {};
+  for (const f of new Set([...Object.keys(old.series), ...Object.keys(z.series)])) series[f] = line(old.series[f], z.series[f] || Object.values(z.series)[0].map(() => (['pumped_storage', 'storage'].includes(f) ? 0 : null))); // those are left empty while they stand still
+  return { from: old.from + skip * z.step, step: z.step, series, ...((old.load || z.load) && { load: line(old.load, z.load || []) }) };
+}
+
 export async function collectEntsoe(env) {
   if (!env?.['ENTSO-E_API']) return;
-  const now = Date.now(), span = { since: now - KEEP, until: now }, old = (await env.GT.get('entsoe', 'json'))?.zones || {}, zones = {};
-  for (const [zone, area] of Object.entries({ ...AREA, BE })) { // one zone at a time, gently
+  // ENTSO-E is slow at times: the last hours every five minutes, all three days once an hour, for what has been corrected since.
+  const now = Date.now(), all = new Date(now).getUTCMinutes() < 5, old = (await env.GT.get('entsoe', 'json'))?.zones || {}, zones = {};
+  const read = async ([zone, area], last) => {
+    const span = { since: now - (all || !old[zone] ? KEEP : 8 * HOUR), until: now };
     try {
       // Sweden's load by zone jumps by thousands of MW here, so it stays with eSett; Belgium's is newer at Elia.
       const [gen, use] = await Promise.all([generation(span, env, area), zone[0] === 'N' ? load(span, env, area) : []]);
-      zones[zone] = tidy(gen, use, FUEL[zone[0]]);
-    } catch (e) { console.error('collectEntsoe', zone, e.message); if (old[zone]) zones[zone] = old[zone]; }
-  }
+      zones[zone] = join(old[zone], tidy(gen, use, FUEL[zone[0]]));
+    } catch (e) {
+      if (!last) return true;
+      console.error('collectEntsoe', zone, e.message);
+      if (old[zone]) zones[zone] = old[zone];
+    }
+  };
+  const again = []; // one zone at a time, gently, and once more at the end for those it did not answer
+  for (const x of Object.entries({ ...AREA, BE })) if (await read(x)) again.push(x);
+  for (const x of again) await read(x, true);
   await env.GT.put('entsoe', JSON.stringify({ at: iso(now), zones }));
 }
 
@@ -115,7 +133,7 @@ const LOOK = { AT: '10YAT-APG------L', BA: '10YBA-JPCC-----D', BG: '10YCA-BULGAR
   ES: '10YES-REE------0', FI: '10YFI-1--------U', FR: '10YFR-RTE------C', GR: '10YGR-HTSO-----Y', HR: '10YHR-HEP------M', HU: '10YHU-MAVIR----U', IE: '10Y1001A1001A59C', LT: '10YLT-1001A0008Q', LU: '10YLU-CEGEDEL-NQ', LV: '10YLV-1001A00074',
   AL: '10YAL-KESH-----5', ME: '10YCS-CG-TSO---S', MK: '10YMK-MEPSO----8', NL: '10YNL----------L', PL: '10YPL-AREA-----S', PT: '10YPT-REN------W', RO: '10YRO-TEL------P', RS: '10YCS-SERBIATSOV', SI: '10YSI-ELES-----O', SK: '10YSK-SEPS-----K', UA: '10Y1001C--00003F' };
 export async function checkEntsoe(env) {
-  if (!env?.['ENTSO-E_API'] || new Date().getUTCMinutes() % 10 < 5) return; // the runs in which the other collectors rest
+  if (!env?.['ENTSO-E_API'] || Math.floor(new Date().getUTCMinutes() / 5) !== 3) return; // once an hour: it takes ten minutes
   const now = Date.now(), span = { since: now - 24 * HOUR, until: now }, old = (await env.GT.get('check:entsoe', 'json')) || {}, newest = {}, hours = {};
   for (const [name, area] of Object.entries(LOOK)) {
     const got = await Promise.all([generation, load].map((f) => f(span, env, area).catch((e) => e.message)));
