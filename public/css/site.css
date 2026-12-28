@@ -125,6 +125,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .now { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .now span { display: block; font-weight: 500; }
 .now b { font-size: 28px; line-height: 1.2; font-weight: 600; letter-spacing: -0.03em; }
+.now b.lack { display: block; font-size: 16px; line-height: 2.1; font-weight: 400; letter-spacing: 0; color: var(--dim); }
 .now b small { font-size: 14px; font-weight: 400; letter-spacing: 0; color: var(--muted); margin-left: 4px; }
 .when { font-size: 12px; color: var(--dim); margin-top: 2px; }
 .when:empty { margin: 0; }

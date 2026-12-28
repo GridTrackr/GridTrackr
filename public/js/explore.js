@@ -1,7 +1,7 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
-import { makeMap, zoomFor } from '/js/map.js?v=31';
-import { power, dominant, colorOf, FUELS, OTHER, inside } from '/js/power.js?v=32';
+import { makeMap, zoomFor } from '/js/map.js?v=32';
+import { power, dominant, colorOf, FUELS, OTHER, inside } from '/js/power.js?v=33';
 import { makePeriod, bins, total, native, nameOf } from '/js/period.js?v=9';
 import { icon } from '/js/icons.js?v=3';
 
@@ -14,9 +14,9 @@ const zones = document.getElementById('split');
 let view = null; // the map, once it has loaded
 const stage = document.getElementById('map');
 const home = () => ({ center: [10, 50], zoom: zoomFor(small() ? 62 : 100, stage.clientWidth) });
-const mark = () => { zones.setAttribute('aria-checked', split); view?.mark(selected && { country: selected, ...(split && zone !== selected && { zone }) }); view?.split(split ? Object.keys(countries).filter(multi) : []); };
+const mark = () => { zones.setAttribute('aria-checked', split); view?.mark(selected && { country: selected, ...(cut(selected) && zone !== selected && { zone }) }); view?.split(Object.keys(countries).filter(cut)); };
 let moved = false; // the map has been moved by hand since it was last set on the country
-const frame = (ms) => { if (small() && stage.clientHeight < 60) return; moved = false; view?.frame(selected, small() ? Math.min(32, stage.clientHeight * 0.12) : { top: 70, bottom: 130, right: 70, left: 490 }, ms); }; // clear of the panel
+const frame = (ms) => { if (small() && stage.clientHeight < 60) return; moved = false; view?.frame(apart(selected) ? zone : selected, small() ? Math.min(32, stage.clientHeight * 0.12) : { top: 70, bottom: 130, right: 70, left: 490 }, ms); }; // clear of the panel
 
 
 /* ---------- panel ---------- */
@@ -38,14 +38,15 @@ function sourceLine(section, d, extra = []) {
 function detail(id, z) {
   const zs = zonesOf(id);
   const many = zs.length > 1;
+  if (apart(id) && !zs.includes(z)) z = zs[0];
   const byZone = many && zs.includes(z);
   zone = many ? (byZone ? z : id) : zs[0];
   const total = many && !byZone;
   const rows = (total ? zs : [zone]).flatMap((k) => cov.zones[k].data), keys = (pick) => [...new Set([...((total && countries[id].total) || []), ...rows.filter(pick).map((r) => r[2])])];
   cited = { fuels: keys((r) => r[0] !== 'Load'), generation: keys((r) => r[0] !== 'Load'), load: keys((r) => !r[0].startsWith('Generation')) };
-  if (byZone) split = true; // a link straight to a zone
-  const tabs = !split || !many ? '' : zs.length > 5
-    ? `<select class="zsel" id="zsel" aria-label="Zone"><option value="${id}">All zones</option>${[...zs].sort((a, b) => cov.zones[a].name.localeCompare(cov.zones[b].name)).map((k) => `<option value="${k}"${k === zone ? ' selected' : ''}>${esc(cov.zones[k].name)}${cov.zones[k].op ? ` (${esc(cov.zones[k].op)})` : ''}</option>`).join('')}</select>`
+  if (byZone && !apart(id)) split = true; // a link straight to a zone
+  const tabs = !cut(id) || !many ? '' : zs.length > 5
+    ? `<select class="zsel" id="zsel" aria-label="Zone">${apart(id) ? '' : `<option value="${id}">All zones</option>`}${[...zs].sort((a, b) => cov.zones[a].name.localeCompare(cov.zones[b].name)).map((k) => `<option value="${k}"${k === zone ? ' selected' : ''}>${esc(cov.zones[k].name)}${cov.zones[k].op ? ` (${esc(cov.zones[k].op)})` : ''}</option>`).join('')}</select>`
     : `<div class="seg" role="group" aria-label="Zone"><button data-zone="${id}" aria-pressed="${total}">All</button>${zs.map((k) => `<button data-zone="${k}" aria-pressed="${k === zone}" title="${esc(cov.zones[k].name)}">${esc(label(k))}</button>`).join('')}</div>`;
   panel.innerHTML = `
     <h1>${esc(byZone ? label(z) : countries[id].name)}</h1>
@@ -53,7 +54,7 @@ function detail(id, z) {
     <div class="live" id="live"><div class="wait">Loading</div></div>
     <p class="fine">${[...new Set([...cited.generation, ...cited.load].map((k) => cov.sources[k].credit).filter(Boolean))].map((x) => `${esc(x)}.`).join(' ')}</p>`;
   panel.querySelectorAll('[data-zone]').forEach((b) => b.addEventListener('click', () => openZone(b.dataset.zone)));
-  document.getElementById('zsel')?.addEventListener('change', (e) => openZone(e.target.value));
+  document.getElementById('zsel')?.addEventListener('change', (e) => { openZone(e.target.value); if (apart(selected)) frame(); });
   mark();
   colour();
   draw();
@@ -61,7 +62,7 @@ function detail(id, z) {
 zones.addEventListener('click', () => {
   split = !split;
   try { localStorage.setItem('zones', split ? 'on' : 'off'); } catch {}
-  if (selected && multi(selected)) openZone(selected); else { mark(); colour(); }
+  if (selected && multi(selected) && !apart(selected)) openZone(selected); else { mark(); colour(); }
 });
 let gliding = 0; // counts the moves of the phone's handle, so that a new one stops the last
 const useful = (v) => v >= 14 && v <= 50; // percent of the screen: the map and the box can both be seen
@@ -87,6 +88,9 @@ function select(id, z) {
 
 /* ---------- period and colours ---------- */
 const multi = (id) => zonesOf(id).length > 1;
+const apart = (id) => Boolean(countries[id]?.apart); // always shown by zone, because its zones cannot be added up
+const cut = (id) => apart(id) || (split && multi(id));
+const bare = (k) => cov.zones[k]?.data.length === 0; // on the map without any figures
 const now = makePeriod(document.getElementById('dock'), (s) => { span = s; colour(); draw(); });
 let span = now();
 const NEUTRAL = '#cfd5d8';
@@ -95,14 +99,14 @@ let round = 0;
 function colour() {
   if (!view) return;
   const mine = ++round;
-  const paint = (target, id, total) => power(id, total, span).then((d) => dominant(d, span.kind === 'live'), () => null).then((top) => {
+  const paint = (target, id, total) => bare(id) || power(id, total, span).then((d) => dominant(d, span.kind === 'live'), () => null).then((top) => {
     if (mine !== round) return;
     if (!top && total) { for (const z of zonesOf(id)) paint({ country: id, zone: z }, z, false); return; } // no total without every zone: show the ones there are
     view.paint(target, top?.color || NEUTRAL);
   });
   for (const id of Object.keys(countries)) {
     if (countries[id].soon) continue;
-    if (split && multi(id)) for (const z of zonesOf(id)) paint({ country: id, zone: z }, z, false);
+    if (cut(id)) for (const z of zonesOf(id)) paint({ country: id, zone: z }, z, false);
     else paint({ country: id }, multi(id) ? id : zonesOf(id)[0], multi(id));
   }
 }
@@ -136,10 +140,21 @@ function trim(b) {
   const a = part(0) ? 1 : 0, z = b.t.length - (part(b.t.length - 1) ? 1 : 0), cut = (v) => v.slice(a, z);
   return { ...b, t: cut(b.t), end: cut(b.end), sums: cut(b.sums), cols: b.cols.map(cut) };
 }
+// Every place has the same boxes; where the source has nothing, they say so.
+const LACK = 'Data missing';
+const lackFigure = (name) => `<div><span>${name}</span><b class="lack">${LACK}</b></div>`;
+const lackFuels = `<section><table class="grid"><thead><tr><th>Generation by fuel</th></tr></thead><tbody><tr><td class="q">${LACK}</td></tr></tbody></table></section>`;
+const lackChart = (name, menu = '') => `<section><div class="tools"><h2>${name}</h2>${menu}</div><div class="wait">${LACK}</div></section>`;
+function lackAll(box, shows) {
+  box.classList.remove('busy');
+  box.dataset.shows = shows;
+  box.innerHTML = `<section><div class="now" id="now">${lackFigure('Generation')}${lackFigure('Load')}</div></section>${lackFuels}${lackChart('Generation')}${lackChart('Load')}`;
+}
 async function draw(tries = 3) { // tries: how often it may ask again by itself
   const box = document.getElementById('live'), id = zone, asked = span;
   let mine = asked;
   if (!box || !id) return;
+  if (bare(id)) { lackAll(box, `${id} ${mine.kind}`); return; }
   box.classList.add('busy');
   const old = () => zone !== id || span !== asked || !box.isConnected;
   let d;
@@ -148,6 +163,7 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     box.classList.remove('busy');
     if (mine.kind === 'live' && box.dataset.shows === `${id} live`) return; // keep a chart that is already up
     const total = id === selected && multi(id);
+    if (!total && /answered 404|No live power data/.test(e.message)) { lackAll(box, `${id} ${mine.kind}`); return; }
     const busy = ['day', 'week'].includes(mine.kind) && tries > 0 && !/key|set up|answered 404/i.test(e.message); // the source is slow or limits us: ask again by itself
     if (busy) setTimeout(() => { if (!old()) draw(tries - 1); }, 15e3);
     box.innerHTML = `<div class="wait">${busy ? 'The source is slow to answer. Trying again.' : total && !/key|set up/i.test(e.message) ? 'Not every zone has data for this period, so there is no total. Turn on Show zones and pick one.' : /answered 404/.test(e.message) ? 'No data for this period yet.' : /key|set up/i.test(e.message) ? 'Data for this market is being connected.' : 'The source did not answer just now. Try again in a minute.'}</div>`;
@@ -162,7 +178,7 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   mine = { ...asked, step: now.step(own) };
   const fuels = Object.keys(d.series), G0 = trim(bins(d.t, fuels.map((f) => d.series[f]), d.resolution, mine.step));
   const n = G0.t.length;
-  if (!n) { box.innerHTML = '<div class="wait">No data for this period.</div>'; return; }
+  if (!n) { lackAll(box, `${id} ${mine.kind}`); return; }
   const keep = d.load ? d.load.mw.map((v, i) => i).filter((i) => d.load.mw[i] != null) : [];
   const L0 = trim(bins(keep.map((i) => d.load.t[i]), [keep.map((i) => d.load.mw[i])], d.load?.resolution || d.resolution, mine.step)), LV = L0.cols[0];
   const hasLoad = LV.length > 0;
@@ -246,12 +262,12 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     <section><div class="now" id="now"></div><div class="when" id="when"></div></section>
     ${gen ? `<section><table class="grid mix"><thead><tr><th colspan="2">Generation by fuel<span id="wf"></span></th><th id="unit"></th><th>Share</th></tr></thead><tbody></tbody></table>
     ${sourceLine('fuels', d, [...(d.also || []), d.estBy, (d.est && !d.estBy) || made.some((m) => m?.source === 'Eurostat') ? 'Eurostat' : ''])}</section>
-    <section><div class="tools"><h2>Generation</h2><select id="step" aria-label="Time step">${now.menu(own)}</select></div>${chart(HG, G.g, 'Generation by fuel, stacked')}${sourceLine('generation', d, [...(d.also || []), d.est && (d.estBy || 'Eurostat')])}</section>` : ''}
-    ${L ? `<section>${gen ? '<h2>Load</h2>' : `<div class="tools"><h2>Load</h2><select id="step" aria-label="Time step">${now.menu(own)}</select></div>`}${chart(HL, L.g, 'Load')}${sourceLine('load', d)}</section>` : ''}`;
+    <section><div class="tools"><h2>Generation</h2><select id="step" aria-label="Time step">${now.menu(own)}</select></div>${chart(HG, G.g, 'Generation by fuel, stacked')}${sourceLine('generation', d, [...(d.also || []), d.est && (d.estBy || 'Eurostat')])}</section>` : lackFuels + lackChart('Generation')}
+    ${L ? `<section>${gen ? '<h2>Load</h2>' : `<div class="tools"><h2>Load</h2><select id="step" aria-label="Time step">${now.menu(own)}</select></div>`}${chart(HL, L.g, 'Load')}${sourceLine('load', d)}</section>` : lackChart('Load')}`;
   const put = (vals, load, whenG, whenL, energy, mix = vals, whenF = '') => {
-    const tot = stacked(vals).at(-1), u = energy ? scale(Math.max(tot, load || 0), true) : power1, same = !L || whenG === whenL;
+    const tot = stacked(vals).at(-1) || 0, u = energy ? scale(Math.max(tot, load || 0), true) : power1, same = !L || whenG === whenL;
     const figure = (name, v, when) => `<div><span>${name}</span><b>${u.num(v)}<small>${u.name}</small></b>${same ? '' : `<div class="when">${when}</div>`}</div>`;
-    box.querySelector('#now').innerHTML = (gen ? figure('Generation', tot, whenG) : '') + (L ? figure('Load', load, whenL) : '');
+    box.querySelector('#now').innerHTML = (gen ? figure('Generation', tot, whenG) : lackFigure('Generation')) + (L ? figure('Load', load, whenL) : lackFigure('Load'));
     box.querySelector('#when').textContent = same ? whenG : '';
     if (!gen) return;
     box.querySelector('#unit').textContent = u.name;
@@ -379,7 +395,7 @@ const wrap = document.getElementById('map');
 makeMap(wrap, {
   names: true, ...home(), info: 'top-right', // the bar has the bottom
   // A click opens the country, or the zone when zones are switched on.
-  target: ({ country, zone: z }) => (split && multi(country) && zonesOf(country).includes(z) ? { country, zone: z } : { country }),
+  target: ({ country, zone: z }) => (cut(country) && zonesOf(country).includes(z) ? { country, zone: z } : { country }),
   // A click beside the open country closes it. On a phone that also goes for its neighbours: the whole map comes back first.
   pick: (t) => {
     if (!t || (small() && selected && t.country !== selected)) { if (selected) select(null); }

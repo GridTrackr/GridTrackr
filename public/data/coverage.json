@@ -320,6 +320,12 @@
    "url": "https://transparency.entsoe.eu/",
    "licence": "No licence stated",
    "caveat": "The newest hours, until the metered figures are out."
+  },
+  "statcan": {
+   "name": "Statistics Canada",
+   "url": "https://energy-information.canada.ca/en/resources/high-frequency-electricity-data",
+   "licence": "Statistics Canada Open Licence",
+   "terms": "https://www.statcan.gc.ca/en/terms-conditions/open-licence"
   }
  },
  "zones": {
@@ -1682,6 +1688,137 @@
      "kostt"
     ]
    ]
+  },
+  "CA-ON": {
+   "name": "Ontario",
+   "data": [
+    [
+     "Generation by fuel",
+     "hourly",
+     "statcan"
+    ],
+    [
+     "Load",
+     "hourly",
+     "statcan"
+    ]
+   ]
+  },
+  "CA-QC": {
+   "name": "Quebec",
+   "data": [
+    [
+     "Generation by fuel",
+     "hourly",
+     "statcan"
+    ],
+    [
+     "Load",
+     "15 min",
+     "statcan"
+    ]
+   ]
+  },
+  "CA-AB": {
+   "name": "Alberta",
+   "data": [
+    [
+     "Generation by fuel",
+     "15 min",
+     "statcan"
+    ],
+    [
+     "Load",
+     "15 min",
+     "statcan"
+    ]
+   ]
+  },
+  "CA-BC": {
+   "name": "British Columbia",
+   "data": []
+  },
+  "CA-MB": {
+   "name": "Manitoba",
+   "data": []
+  },
+  "CA-SK": {
+   "name": "Saskatchewan",
+   "data": [
+    [
+     "Generation by fuel",
+     "daily",
+     "statcan"
+    ],
+    [
+     "Load",
+     "daily",
+     "statcan"
+    ]
+   ]
+  },
+  "CA-NB": {
+   "name": "New Brunswick",
+   "data": [
+    [
+     "Load",
+     "15 min",
+     "statcan"
+    ]
+   ]
+  },
+  "CA-NS": {
+   "name": "Nova Scotia",
+   "data": [
+    [
+     "Load",
+     "15 min",
+     "statcan"
+    ]
+   ]
+  },
+  "CA-NL": {
+   "name": "Newfoundland and Labrador",
+   "data": [
+    [
+     "Load",
+     "15 min",
+     "statcan"
+    ]
+   ]
+  },
+  "CA-PE": {
+   "name": "Prince Edward Island",
+   "data": [
+    [
+     "Generation by fuel",
+     "15 min",
+     "statcan"
+    ],
+    [
+     "Load",
+     "15 min",
+     "statcan"
+    ]
+   ]
+  },
+  "CA-YT": {
+   "name": "Yukon",
+   "data": [
+    [
+     "Generation by fuel",
+     "hourly",
+     "statcan"
+    ]
+   ]
+  },
+  "CA-NT": {
+   "name": "Northwest Territories",
+   "data": []
+  },
+  "CA-NU": {
+   "name": "Nunavut",
+   "data": []
   }
  },
  "countries": {
@@ -2043,6 +2180,25 @@
    "zones": [
     "XK"
    ]
+  },
+  "CA": {
+   "name": "Canada",
+   "zones": [
+    "CA-ON",
+    "CA-QC",
+    "CA-AB",
+    "CA-BC",
+    "CA-MB",
+    "CA-SK",
+    "CA-NB",
+    "CA-NS",
+    "CA-NL",
+    "CA-PE",
+    "CA-YT",
+    "CA-NT",
+    "CA-NU"
+   ],
+   "apart": true
   }
  }
 }

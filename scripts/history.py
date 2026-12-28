@@ -1155,6 +1155,81 @@ def korea(a, b):
     return {'KR': m.days(12, 'Asia/Seoul')}
 
 
+# Statistics Canada's sets: { our fuel: names there }. Definitions as in src/america.js; Saskatchewan has one figure a day.
+CANADA = {
+    # Alberta: coal, dual fuel and gas as one figure until 2024
+    'AB': {'coal': 'COAL', 'thermal': 'DUAL_FUEL', 'gas': 'GAS COGENERATION COMBINED_CYCLE GAS_FIRED_STEAM SIMPLE_CYCLE', 'hydro': 'HYDRO', 'wind': 'WIND', 'solar': 'SOLAR', 'other': 'OTHER', 'load': 'INTERNAL_LOAD'},
+    'ON': {'nuclear': 'NUCLEAR_OUTPUT', 'gas': 'GAS_OUTPUT', 'hydro': 'HYDRO_OUTPUT', 'wind': 'WIND_OUTPUT', 'solar': 'SOLAR_OUTPUT', 'biomass': 'BIOFUEL_OUTPUT', 'other': 'OTHER_OUTPUT', 'load': 'ONTARIO_DEMAND'},
+    'QC': {'hydro': 'HYDRO', 'wind': 'WIND', 'solar': 'SOLAR', 'thermal': 'THERMAL', 'other': 'OTHER', 'load': 'DEMAND'},
+    'SK': {'lignite': 'COAL', 'gas': 'NATURAL_GAS', 'hydro': 'HYDRO', 'wind': 'WIND', 'solar': 'SOLAR', 'other': 'OTHER', 'load': 'SYSTEM_DEMAND'},
+    'NB': {'load': 'LOAD'}, 'NS': {'load': 'LOAD'}, 'NL': {'load': 'DEMAND'}, 'PE': {'wind': 'ON_ISL_WIND', 'thermal': 'ON_ISL_FOSSIL', 'load': 'ON_ISL_LOAD'},
+    'YT': {'hydro': 'HYDRO', 'thermal': 'THERMAL', 'wind': 'WIND', 'solar': 'SOLAR'},
+}
+
+
+def canada(a, b, only=None):
+    """Days go by the province's own clock, which is right; the UTC times beside it are not always."""
+    if (b - a).days > 100:  # in pieces: Ontario alone is half a megabyte a day
+        out = collections.defaultdict(dict)
+        for (d,) in each_day(a, b)[::90]:
+            for z, days in canada(d, min(d + 89 * DAY, b), only).items():
+                out[z].update(days)
+        return out
+    out = {}
+    for p, names in CANADA.items():
+        if only and p != only:
+            continue
+        code, of = 'YK' if p == 'YT' else p, {n: f for f, ns in names.items() for n in ns.split()}
+        if p == 'YT':
+            of['TOTAL'] = 'total'
+        size = 5 if p == 'ON' else 10 if p == 'AB' else 31
+
+        def read(d):  # each answer stops an hour before its end, so the pieces overlap by a day
+            url = (f'https://api.statcan.gc.ca/hfed-dehf/sdmx/rest/data/CCEI,DF_HFED_{code},1.0/.CA_{code}.{"" if p == "ON" else "_Z"}.{"+".join(of)}'
+                   f'?startPeriod={d}&endPeriod={d + (size + 1) * DAY}&dimensionAtObservation=AllDimensions&format=csv')
+            for k in range(4):
+                try:
+                    with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'GridTrackr/0.1 (+https://gridtrackr.com)'}), timeout=120) as r:
+                        return [((r['COUNTERPART_AREA'], r['ENERGY_FLOWS'], r['TIME_PERIOD']), (r['DATETIME_LOCAL'], float(r['OBS_VALUE']))) for r in csv.DictReader(io.StringIO(r.read().decode('utf-8'))) if r['OBS_VALUE']]
+                except urllib.error.HTTPError as e:
+                    if e.code == 404:  # nothing for these days
+                        return []
+                    if k == 3:
+                        raise
+                except (urllib.error.URLError, TimeoutError, ConnectionError):
+                    if k == 3:
+                        raise
+                time.sleep(5 * (k + 1))
+        # each reading once (the pieces overlap), then the mean of every hour, then the sum of the stations
+        seen = {}
+        for rows in pool(read, each_day(a, b + DAY)[::size], 3):
+            seen.update(rows)
+        if p == 'YT':  # now and then one fuel is far off: then the fuels do not add up to the total beside them
+            parts = collections.defaultdict(lambda: [0, 0])
+            for (_, what, at), (_, v) in seen.items():
+                parts[at][what == 'TOTAL'] += v
+            seen = {k: v for k, v in seen.items() if k[1] != 'TOTAL' and parts[k[2]][1] and 0.8 < parts[k[2]][0] / parts[k[2]][1] < 1.25}
+        hourly = collections.defaultdict(list)
+        for (where, what, _), (at, v) in seen.items():
+            hourly[at[:13], what, where].append(v)
+        sums = collections.defaultdict(float)
+        for (at, what, _), v in hourly.items():
+            sums[at, of[what]] += max(0, sum(v) / len(v))
+        if p == 'YT':
+            for at in {h for h, _ in sums}:
+                sums.setdefault((at, 'solar'), 0.0)  # left out at night
+        days, need = collections.defaultdict(lambda: collections.defaultdict(list)), {'SK': 1, 'YT': 18}.get(p, 22)  # Yukon leaves out some hours on most days
+        for (at, f), v in sums.items():
+            days[dt.date.fromisoformat(at[:10])][f].append(v)
+        got = {d: {f: sum(v) / len(v) for f, v in x.items() if len(v) >= need} for d, x in days.items() if a <= d <= b}
+        main_ones = [f for f in names if f in ('gas', 'hydro', 'wind', 'nuclear') or (p, f) == ('YT', 'thermal')]  # without these a day's generation would be far too low
+        for d, x in list(got.items()):
+            if any(f not in x for f in main_ones):
+                got[d] = {'load': x['load']} if 'load' in x else {}
+        out[f'CA-{p}'] = {d: x for d, x in got.items() if x}
+    return out
+
+
 def edf(zone, name, tz, per_hour):
     """The French places outside the mainland's grid: EDF's hourly file for 2019 to 2024, then the live figures we keep ourselves."""
     live = dt.date(2026, 12, 28)
@@ -1213,7 +1288,7 @@ SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), 
            'TW': (own('zone=TW', 'TW', 'Asia/Taipei', 6, 8, 0), dt.date(2026, 12, 27)),  # Taiwan only from the day we began to store it
            'AU-WA': (wa, dt.date(2020, 11, 4)), 'UY': (uy, dt.date(2019, 1, 1)), 'CY': (cy, dt.date(2018, 1, 1)), 'PE': (pe, dt.date(2018, 1, 1)),
            'LV': (latvia, dt.date(2018, 1, 1)), 'CR': (costa_rica, dt.date(2018, 1, 1)), 'BO': (bolivia, dt.date(2024, 3, 1)), 'GT': (guatemala, dt.date(2025, 7, 1)), 'BB': (barbados, dt.date(2023, 3, 10)),
-           'MN': (mongolia, dt.date(2024, 1, 1)), 'LK': (sri_lanka, dt.date(2024, 1, 1)), 'KR': (korea, dt.date(2018, 1, 1)),
+           'MN': (mongolia, dt.date(2024, 1, 1)), 'LK': (sri_lanka, dt.date(2024, 1, 1)), 'KR': (korea, dt.date(2018, 1, 1)), 'CA': (canada, dt.date(2023, 6, 1)),
            # only today is shown, so from the day we began to store them
            'XK': (own('zone=XK', 'XK', 'Europe/Belgrade', 1, 8, 0), dt.date(2026, 12, 28)),
            'TR': (own('zone=TR', 'TR', 'Europe/Istanbul', 4, 8, 0), dt.date(2026, 12, 28)),
@@ -1230,7 +1305,7 @@ SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), 
            # these show only the current figures, so their history starts when we began to store them
            'RO': (ro, dt.date(2018, 1, 1)), 'MD': (own('zone=MD', 'MD', 'Europe/Chisinau', 6, 8, 0), dt.date(2026, 12, 27)), 'HR': (own('zone=HR', 'HR', 'Europe/Zagreb', 6, 8, 0), dt.date(2026, 12, 28)),
            'BA': (ba, dt.date(2020, 1, 1))}
-FILES = {'DE': 'DE', 'LU': 'LU', 'FI': 'FI', 'US': 'US', 'US-REGIONS': 'US-TEX', 'BR': 'BR', 'AU': 'AU-NSW1', 'TW': 'TW', 'FR': 'FR', 'BE': 'BE', 'GB': 'GB-GBN', 'DK': 'DK1', 'IE': 'IE', 'NO': 'NO1', 'SE': 'SE1',
+FILES = {'CA': 'CA-ON', 'DE': 'DE', 'LU': 'LU', 'FI': 'FI', 'US': 'US', 'US-REGIONS': 'US-TEX', 'BR': 'BR', 'AU': 'AU-NSW1', 'TW': 'TW', 'FR': 'FR', 'BE': 'BE', 'GB': 'GB-GBN', 'DK': 'DK1', 'IE': 'IE', 'NO': 'NO1', 'SE': 'SE1',
          **{c: c for c in ('EE', 'PL', 'CZ', 'HU', 'SI', 'BG', 'LT', 'RO', 'MD', 'BA', 'IT', 'AU-WA', 'UY', 'CY', 'PE', 'IN', 'GE', 'LV', 'CR', 'BO', 'GT', 'BB', 'MN', 'LK', 'KR', 'XK', 'TR', 'AX', 'EC', 'PA', 'NI', 'HR', 'RE', 'GP', 'GF', 'MQ', 'COR')}}
 
 # Read in full every day: our own store of Italy still fills with older months. Saved once two years are in.
@@ -1253,7 +1328,7 @@ def load(zone):
 
 
 def save(zone, days):
-    days = {d: v for d, v in days.items() if (zone == 'KR' or any(k != 'load' for k in v)) and str(d) not in WRONG.get(zone, ()) and (zone != 'FI' or 'nuclear' in v)
+    days = {d: v for d, v in days.items() if (zone == 'KR' or zone.startswith('CA-') or any(k != 'load' for k in v)) and str(d) not in WRONG.get(zone, ()) and (zone != 'FI' or 'nuclear' in v)
             and not (zone[:2] in ('SE', 'NO') and v.get('load', 999) < 50)}  # Finland never runs without nuclear: then its measurements are missing
     if not days:
         return

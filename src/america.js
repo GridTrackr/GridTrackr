@@ -1,6 +1,6 @@
 // Latin America and the Caribbean, read straight from each operator. Direct when asked for: Costa Rica, Bolivia, Guatemala, Barbados.
 // Panama, Nicaragua and Ecuador show only today, so europe.js collects them. (Uruguay and Peru are in europe.js, Brazil in sources.js.)
-import { HOUR, iso, getJson, getRaw, build } from './common.js';
+import { HOUR, iso, getJson, getRaw, build, localMs } from './common.js';
 import { daysOf } from './asia.js';
 
 const Q = 15 * 60e3, NONE = 'No licence stated by the source';
@@ -156,4 +156,49 @@ export async function ec() {
     }
   });
   return Object.fromEntries(Object.entries(out).filter(([, o]) => o.load > 0 && o.hydro > 0));
+}
+
+/* ---------------- Canada: Statistics Canada's collection of the provinces' own figures ---------------- */
+// Each province gives something else, so there is no total for the country. Its column with UTC times is an hour off in several provinces, in some years;
+// the provinces' own clock beside it is right (checked against the sun and against the time of reading), so that one is used.
+const EASTERN = { zone: 'America/Toronto' }, ATLANTIC = { zone: 'America/Halifax' };
+const CA = {
+  // Alberta's clock has been six hours behind UTC since November 2026, also in winter.
+  AB: { clock: { zone: 'America/Edmonton', from: '2026-11-01', then: -6 }, load: 'INTERNAL_LOAD', gen: { COAL: 'coal', DUAL_FUEL: 'thermal', GAS: 'gas', COGENERATION: 'gas', COMBINED_CYCLE: 'gas', GAS_FIRED_STEAM: 'gas', SIMPLE_CYCLE: 'gas', HYDRO: 'hydro', WIND: 'wind', SOLAR: 'solar', OTHER: 'other' } },
+  // Ontario keeps standard time all year; one row per power station and hour.
+  ON: { clock: { from: '1970-01-01', then: -5 }, load: 'ONTARIO_DEMAND', step: 'PT1H', each: '', gen: { NUCLEAR_OUTPUT: 'nuclear', GAS_OUTPUT: 'gas', HYDRO_OUTPUT: 'hydro', WIND_OUTPUT: 'wind', SOLAR_OUTPUT: 'solar', BIOFUEL_OUTPUT: 'biomass', OTHER_OUTPUT: 'other' } },
+  QC: { clock: EASTERN, load: 'DEMAND', step: 'PT1H', gen: { HYDRO: 'hydro', WIND: 'wind', SOLAR: 'solar', THERMAL: 'thermal', OTHER: 'other' } },
+  NB: { clock: { zone: 'America/Moncton' }, load: 'LOAD' },
+  NS: { clock: ATLANTIC, load: 'LOAD' }, // also gives its wind, but not the rest
+  NL: { clock: { zone: 'America/St_Johns' }, load: 'DEMAND' },
+  PE: { clock: ATLANTIC, load: 'ON_ISL_LOAD', gen: { ON_ISL_WIND: 'wind', ON_ISL_FOSSIL: 'thermal' } },
+  YT: { set: 'YK', clock: { zone: 'America/Whitehorse' }, step: 'PT1H', check: 'TOTAL', gen: { HYDRO: 'hydro', THERMAL: 'thermal', WIND: 'wind', SOLAR: 'solar' } },
+};
+export async function ca({ since, until }, env, id) {
+  const { set = id, clock: c, load, gen = {}, each = '_Z', step = 'PT15M', check } = CA[id], day = (ms) => iso(ms).slice(0, 10), size = step === 'PT1H' ? HOUR : Q;
+  const text = await getRaw(`https://api.statcan.gc.ca/hfed-dehf/sdmx/rest/data/CCEI,DF_HFED_${set},1.0/.CA_${set}.${each}.${[...Object.keys(gen), ...(load ? [load] : []), ...(check ? [check] : [])].join('+')}`
+    + `?startPeriod=${day(since - 2 * HOUR)}&endPeriod=${day(until + 26 * HOUR)}&dimensionAtObservation=AllDimensions&format=csv`, 'text');
+  const [head, ...lines] = text.trim().split(/\r?\n/).map((l) => l.split(',')), [what, value, at, where] = ['ENERGY_FLOWS', 'OBS_VALUE', 'DATETIME_LOCAL', 'COUNTERPART_AREA'].map((n) => head.indexOf(n));
+  const when = {}, ms = (s) => (when[s] ??= c.then && s >= c.from ? Date.parse(`${s}Z`) - c.then * HOUR : localMs(c.zone, ...s.match(/\d+/g).slice(0, 5).map(Number)));
+  // Yukon: now and then one fuel is far off. Then the fuels do not add up to the total beside them, and the reading is left out.
+  const parts = {};
+  if (check) for (const r of lines) { const p = (parts[r[at]] ||= [0, 0]); p[r[what] === check ? 1 : 0] += Number(r[value]); }
+  const wrong = (s) => check && !(parts[s][0] > 0.8 * parts[s][1] && parts[s][0] < 1.25 * parts[s][1]);
+  // Several readings within a step are averaged; the stations are added up after that.
+  const means = new Map();
+  for (const r of lines) {
+    if (!r[value] || wrong(r[at])) continue;
+    const isLoad = r[what] === load, s = isLoad ? Q : size, t = Math.floor(ms(r[at]) / s) * s;
+    if (t < since || t >= until || t > Date.now()) continue;
+    const key = `${t} ${r[what]} ${r[where]}`, m = means.get(key) || means.set(key, [t, r[what], 0, 0]).get(key);
+    m[2] += Number(r[value]); m[3] += 1;
+  }
+  const all = [...means.values()].map(([t, f, sum, n]) => [t, f, sum / n]), rows = all.filter((r) => gen[r[1]]).map(([t, f, v]) => [t, gen[f], Math.max(0, v)]), lrows = all.filter((r) => r[1] === load && r[2] > 0).map(([t, , v]) => [t, v]);
+  if (id === 'YT') for (const t of new Set(rows.map((r) => r[0]))) rows.push([t, 'solar', 0]); // left out at night
+  const out = build(rows, {
+    resolution: step, source: { name: 'Statistics Canada', url: 'https://energy-information.canada.ca/en/resources/high-frequency-electricity-data', licence: 'Statistics Canada Open Licence', credit: 'Statistics Canada' },
+    note: rows.length ? 'Generation as published by the province.' : 'Load only: the province does not publish its generation here.',
+    ...(lrows.length && { load: { rows: lrows, resolution: id === 'ON' ? 'PT1H' : 'PT15M', note: 'Demand in the province.' } }),
+  });
+  return out.t.length || !out.load ? out : { ...out, t: out.load.t };
 }

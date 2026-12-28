@@ -11,7 +11,7 @@ import { liveOf, perHour, LIVE_FOR } from './live.js';
 import { withNewest } from './entsoe.js';
 import { nordic, statnett, sweden, SETTLED, ee, lv, pl, cz, hu, si, bg, it, uy, cy, pe, stored } from './europe.js';
 import { india, mn, lk, kr } from './asia.js';
-import { cr, bo, gt, bb } from './america.js';
+import { cr, bo, gt, bb, ca } from './america.js';
 import { collect as waCollect } from './wa.js';
 import { OFF } from '../public/js/off.js';
 export { collectEU, collectIT } from './europe.js';
@@ -720,6 +720,7 @@ const ALL = {
   KR: { country: 'KR', name: 'South Korea', fn: kr },
   XK: { country: 'XK', name: 'Kosovo', fn: stored, arg: 'XK' },
   HR: { country: 'HR', name: 'Croatia', fn: stored, arg: 'HR' },
+  ...Object.fromEntries(Object.entries({ ON: 'Ontario', QC: 'Quebec', AB: 'Alberta', NB: 'New Brunswick', NS: 'Nova Scotia', NL: 'Newfoundland and Labrador', PE: 'Prince Edward Island', YT: 'Yukon' }).map(([id, name]) => [`CA-${id}`, { country: 'CA', name, fn: ca, arg: id }])),
   ...Object.fromEntries(Object.entries({ RE: 'Réunion', GP: 'Guadeloupe', GF: 'French Guiana', MQ: 'Martinique', COR: 'Corsica' }).map(([id, name]) => [id, { country: id, name, fn: stored, arg: id }])),
   'NZ-N': { country: 'NZ', name: 'North Island', fn: nz, arg: 'N' },
   'NZ-S': { country: 'NZ', name: 'South Island', fn: nz, arg: 'S' },
@@ -730,7 +731,8 @@ export const ZONES = Object.fromEntries(Object.entries(ALL).filter(([, z]) => !O
 const COUNTRY_TOTAL = { US: { fn: us, arg: 'US48' }, BR: { fn: br, arg: 'SIN' },
   SE: { fn: sweden, recent: LIVE_FOR, zones: true }, NZ: { fn: newZealand, recent: LIVE_FOR, zones: true },
   NO: { fn: statnett, recent: SETTLED } }; // only for this long back; before that the zones are added up
-export const COUNTRY_NAMES = { DE: 'Germany', GR: 'Greece', LU: 'Luxembourg', FR: 'France', GB: 'United Kingdom', BE: 'Belgium', DK: 'Denmark', IE: 'Ireland', FI: 'Finland', NO: 'Norway', SE: 'Sweden', US: 'United States', AU: 'Australia', BR: 'Brazil', TW: 'Taiwan', NZ: 'New Zealand' };
+const APART = ['CA']; // the provinces publish different things, so adding them up would give a wrong total
+export const COUNTRY_NAMES = { CA: 'Canada', DE: 'Germany', GR: 'Greece', LU: 'Luxembourg', FR: 'France', GB: 'United Kingdom', BE: 'Belgium', DK: 'Denmark', IE: 'Ireland', FI: 'Finland', NO: 'Norway', SE: 'Sweden', US: 'United States', AU: 'Australia', BR: 'Brazil', TW: 'Taiwan', NZ: 'New Zealand' };
 export const zonesOf = (country) => Object.keys(ZONES).filter((z) => ZONES[z].country === country && !ZONES[z].within);
 
 // The last 48 hours, or the given period: { from, to } in milliseconds.
@@ -804,6 +806,7 @@ function sumZones(parts, res) {
 export async function getCountry(country, env, period) {
   const zs = zonesOf(country);
   if (!zs.length) throw Object.assign(new Error('No live power data for this country yet'), { status: 404 });
+  if (APART.includes(country)) throw Object.assign(new Error(`There is no total for ${COUNTRY_NAMES[country]}: ask for one of its zones`), { status: 404 });
   if (zs.length === 1) return { ...(await getPower(zs[0], env, period)), zones: zs };
   const own = COUNTRY_TOTAL[country];
   if (own && !(own.recent && period && period.to < Date.now() - own.recent)) {

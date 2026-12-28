@@ -1,7 +1,7 @@
 // Landing page: the grid, the map (the same one as on the map page) and the list of places. Picking a place opens it on the map page.
-import { countries, zonesOf, esc } from '/js/coverage.js';
-import { makeMap, zoomFor } from '/js/map.js?v=31';
-import { power, dominant } from '/js/power.js?v=32';
+import { cov, countries, zonesOf, esc } from '/js/coverage.js';
+import { makeMap, zoomFor } from '/js/map.js?v=32';
+import { power, dominant } from '/js/power.js?v=33';
 import { makeGrid } from '/js/grid.js?v=3';
 
 if (countries[location.hash.slice(1).split('-')[0].toUpperCase()] || /^#DK\d$/i.test(location.hash)) location.replace(`/map${location.hash}`); // links from before the map had its own page
@@ -29,6 +29,7 @@ makeMap(wrap, {
   for (const id of Object.keys(countries)) {
     if (countries[id].soon) continue;
     const zs = zonesOf(id), live = { kind: 'live' };
+    if (countries[id].apart) { for (const z of zs) if (cov.zones[z].data.length) power(z, false, live).then((d) => dominant(d, true)).then((top) => top && paint({ country: id, zone: z }, top.color)).catch(() => {}); continue; } // no total, so each zone in its own colour
     power(zs.length > 1 ? id : zs[0], zs.length > 1, live).catch((e) => { if (countries[id].whole) throw e; return power(zs[0], false, live); }).then((d) => dominant(d, true) || (!Object.keys(d.series).length && { color: '#cfd5d8' })).then((top) => top && paint({ country: id }, top.color)).catch(() => {});
   }
 }).catch(console.error);
