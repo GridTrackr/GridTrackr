@@ -81,6 +81,12 @@
    "terms": "https://creativecommons.org/licenses/by/4.0/",
    "caveat": "Published about a day later. Load from November 2026."
   },
+  "nyiso": {
+   "name": "NYISO",
+   "url": "https://www.nyiso.com/real-time-dashboard",
+   "licence": "No licence stated",
+   "caveat": "Live. Earlier days are from EIA."
+  },
   "transpower": {
    "name": "Transpower",
    "url": "https://www.transpower.co.nz/system-operator/live-system-and-market-data/consolidated-live-data",
@@ -643,8 +649,18 @@
    "data": [
     [
      "Generation by fuel",
+     "5 min",
+     "nyiso"
+    ],
+    [
+     "Generation by fuel",
      "hourly",
      "eia"
+    ],
+    [
+     "Load",
+     "5 min",
+     "nyiso"
     ],
     [
      "Load",

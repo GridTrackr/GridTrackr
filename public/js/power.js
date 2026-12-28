@@ -31,6 +31,13 @@ export function complete(d) {
   const most = Math.max(0, ...d.t.slice(Math.max(0, from)).map((_, k) => count(Math.max(0, from) + k)));
   let z = n;
   while (z - 1 > from && count(z - 1) > 0 && count(z - 1) < most) z--; // none at all is a total without fuels, which does count
+  // A source that makes up a tenth or more, and was there a day earlier, may be further behind than that: without it the total would be wrong. Two sources joined together may name them differently.
+  if (!d.source?.name.includes(' + ')) {
+    const at = new Map(d.t.map((x, i) => [+new Date(x), i])), mean = (v) => { const x = v.filter((y) => y != null); return x.length ? x.reduce((a, y) => a + Math.max(0, y), 0) / x.length : 0; };
+    const means = fuels.map(mean), all = means.reduce((a, x) => a + x, 0), big = fuels.filter((_, k) => means[k] >= all / 10);
+    const lacks = (i) => big.some((v) => v[i] == null && v[at.get(+new Date(d.t[i]) - DAY)] != null);
+    while (z > 1 && lacks(z - 1)) z--;
+  }
   return z === n ? d : { ...d, t: d.t.slice(0, z), series: Object.fromEntries(Object.entries(d.series).map(([f, v]) => [f, v.slice(0, z)])) };
 }
 
@@ -41,7 +48,7 @@ function minutes(id, total, period) {
   let refreshing = false;
   return keep(key, recent ? 280e3 : Infinity, async () => {
     let d;
-    const keyed = local && ['FI', 'US', 'BR', 'TW', 'LT', 'RO', 'BA', 'MD', 'IT', 'RE', 'GP', 'GF', 'MQ', 'COR', 'HR', 'GE', 'AX', 'EC', 'PA', 'NI', 'TR', 'LK'].includes(id.split('-')[0]); // their keys or stored data are only on the live site
+    const keyed = local && (period || id !== 'US-NY') && ['FI', 'US', 'BR', 'TW', 'LT', 'RO', 'BA', 'MD', 'IT', 'RE', 'GP', 'GF', 'MQ', 'COR', 'HR', 'GE', 'AX', 'EC', 'PA', 'NI', 'TR', 'LK'].includes(id.split('-')[0]); // their keys or stored data are only on the live site
     if (local && !keyed) {
       globalThis.GT_DEV_PROXY = true;
       const m = await import('/__src/sources.js'); // local preview only: the same code the Worker runs

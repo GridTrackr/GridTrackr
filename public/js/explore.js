@@ -1,7 +1,7 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
 import { makeMap, zoomFor } from '/js/map.js?v=29';
-import { power, dominant, colorOf, FUELS, OTHER, inside } from '/js/power.js?v=26';
+import { power, dominant, colorOf, FUELS, OTHER, inside } from '/js/power.js?v=27';
 import { makePeriod, bins, total, native, nameOf } from '/js/period.js?v=8';
 import { icon } from '/js/icons.js?v=3';
 
@@ -23,7 +23,7 @@ const frame = (ms) => { if (small() && stage.clientHeight < 60) return; moved = 
 function openZone(k) { detail(selected, k); history.replaceState(null, '', `#${k}`); }
 // The line under each section: the operators its figures come from, and only those.
 let cited = { fuels: [], generation: [], load: [] };
-const EXTRA = { Amprion: { name: 'Amprion', url: 'https://www.amprion.net/' },
+const EXTRA = { TenneT: { name: 'TenneT', url: 'https://netztransparenz.tennet.eu/' }, Amprion: { name: 'Amprion', url: 'https://www.amprion.net/' },
   Eurostat: { name: 'Eurostat', url: 'https://ec.europa.eu/eurostat/databrowser/view/nrg_cb_pem', licence: 'CC BY 4.0', terms: 'https://creativecommons.org/licenses/by/4.0/' } };
 function sourceLine(section, d, extra = []) {
   const all = cited[section].filter((k) => d.source || !countries[selected]?.total?.includes(k)).map((k) => cov.sources[k]).filter((x, i, a) => a.findIndex((y) => y.name === x.name) === i); // each operator once; one that gives a country's live total is not in the daily files
@@ -244,8 +244,8 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     ${d.stale ? `<div class="stale">The source isn't answering right now. Showing the last data received, fetched ${fmtTime(Date.parse(d.fetched))}.</div>` : ''}
     <section><div class="now" id="now"></div><div class="when" id="when"></div></section>
     <section><table class="grid mix"><thead><tr><th colspan="2">Generation by fuel<span id="wf"></span></th><th id="unit"></th><th>Share</th></tr></thead><tbody></tbody></table>
-    ${sourceLine('fuels', d, [d.estBy, (d.est && !d.estBy) || made.some((m) => m?.source === 'Eurostat') ? 'Eurostat' : ''])}</section>
-    <section><div class="tools"><h2>Generation</h2><select id="step" aria-label="Time step">${now.menu(own)}</select></div>${chart(HG, G.g, 'Generation by fuel, stacked')}${sourceLine('generation', d, [d.est && (d.estBy || 'Eurostat')])}</section>
+    ${sourceLine('fuels', d, [...(d.also || []), d.estBy, (d.est && !d.estBy) || made.some((m) => m?.source === 'Eurostat') ? 'Eurostat' : ''])}</section>
+    <section><div class="tools"><h2>Generation</h2><select id="step" aria-label="Time step">${now.menu(own)}</select></div>${chart(HG, G.g, 'Generation by fuel, stacked')}${sourceLine('generation', d, [...(d.also || []), d.est && (d.estBy || 'Eurostat')])}</section>
     ${L ? `<section><h2>Load</h2>${chart(HL, L.g, 'Load')}${sourceLine('load', d)}</section>` : ''}`;
   const put = (vals, load, whenG, whenL, energy, mix = vals, whenF = '') => {
     const tot = stacked(vals).at(-1), u = energy ? scale(Math.max(tot, load || 0), true) : power1, same = !L || whenG === whenL;

@@ -6,7 +6,7 @@
 // Pure fetch-based code so it runs in the Worker and, for testing, in a browser.
 
 import { REGIONS as AU_REGIONS, collect as auCollect, regionRows as auRows } from './aemo.js';
-import { FUELS, HOUR, iso, getJson, getRaw, build, localMs } from './common.js';
+import { FUELS, HOUR, iso, getJson, getRaw, fetchOk, build, localDay, localMs } from './common.js';
 import { liveOf, perHour, LIVE_FOR } from './live.js';
 import { nordic, statnett, sweden, SETTLED, ee, lv, pl, cz, hu, si, bg, it, uy, cy, pe, stored } from './europe.js';
 import { india, mn, lk } from './asia.js';
@@ -31,40 +31,74 @@ async function de({ since, until }, env, R) {
     try { d = await getJson(`${base}/${id}/${R}/${id}_${R}_quarterhour_${stamp}.json`); } catch { return; } // e.g. nuclear, which ended in April 2023
     for (const [ms, v] of d.series) if (ms >= since && ms < until && v !== null) (fuel === 'LOAD' ? lrows.push([ms, v * 4]) : rows.push([ms, fuel, v * 4])); // MWh per 15 min -> MW
   })));
-  const guess = R === 'LU' ? false : await solarByArea(base, ts, rows, R);
-  return build(rows, {
-    resolution: 'PT15M', ...(guess && { est: ['solar'], estBy: 'Amprion' }),
+  const guess = R === 'LU' ? null : await byArea(base, ts, rows, R);
+  // Without its wind or solar the total would be far too low, so the newest readings wait until all three are there.
+  const full = R === 'LU' || until < Date.now() - 72 * HOUR ? Infinity : Math.min(...Object.keys(AREAS).map((f) => rows.reduce((m, r) => (r[1] === f ? Math.max(m, r[0]) : m), 0)));
+  return build(rows.filter((r) => r[0] <= full), {
+    resolution: 'PT15M', ...guess,
     source: { name: 'SMARD (Bundesnetzagentur)', url: 'https://www.smard.de', licence: 'CC BY 4.0', credit: 'Bundesnetzagentur | SMARD.de' },
-    note: `${ZONES[R].name}. Net generation fed into the grid, converted from MWh per quarter hour to MW.${guess ? " Where Amprion has not published its measured solar, Amprion's own forecast of that morning stands in for its area." : ''}`,
+    note: `${ZONES[R].name}. Net generation fed into the grid, converted from MWh per quarter hour to MW.${guess?.est ? " Where Amprion has not published its measured solar, Amprion's own forecast of that morning stands in for its area." : ''}`,
     load: { rows: lrows, resolution: 'PT15M', note: 'Total grid load (Netzlast).' },
   });
 }
 
-// SMARD leaves Germany's solar out as soon as one of the four grid areas has not sent its own. Then the areas are added up here; Amprion's comes from its own site,
-// and where it has no measured value there, from the forecast next to it. Says whether a forecast was used.
-async function solarByArea(base, ts, rows, R) {
-  const have = new Set(rows.filter((r) => r[1] === 'solar').map((r) => r[0])), gap = rows.filter((r) => r[1] === 'wind_onshore' && !have.has(r[0])).map((r) => r[0]);
-  if (gap.length < 8) return false; // the newest quarters often come in one by one
-  const first = Math.min(...gap), last = Math.max(...gap), areas = ['50Hertz', 'TenneT', 'TransnetBW', ...(R === 'DE-LU' ? ['LU'] : [])];
-  let guess = false;
-  try {
-    const parts = await Promise.all(areas.map(async (a) => new Map((await Promise.all(ts.filter((t) => t > first - 8 * 24 * HOUR && t <= last).map((t) => getJson(`${base}/4068/${a}/4068_${a}_quarterhour_${t}.json`))))
-      .flatMap((d) => d.series).filter((x) => x[1] !== null).map(([ms, v]) => [ms, v * 4]))));
-    const days = new Set(gap.map((ms) => iso(ms + HOUR).slice(0, 10)).concat(gap.map((ms) => iso(ms + 2 * HOUR).slice(0, 10)))), amprion = new Map();
-    await Promise.all([...days].map(async (d) => {
-      for (const { date, values: [ahead, real] } of (await getJson(`https://www.amprion.net/api/grid-data/items/PV_EINSPEISUNG/quarterhour/${d}`)).items) {
-        const [D, M, Y, h, mi] = date.match(/\d+/g).map(Number);
-        amprion.set(localMs('Europe/Berlin', Y, M, D, h, mi), [real ?? ahead, real === null || real === undefined]);
+// SMARD leaves a source out of Germany's total as soon as one of the four grid areas has not sent its own. Then the areas are added up here, from measured figures only:
+// TenneT publishes its wind and solar on its own site too, often hours before they reach SMARD. The one exception is solar at Amprion, which measures it a day or two later: until then
+// its forecast stands in, marked as an estimate. Hours that stay incomplete are left out by the page.
+const AREAS = { wind_onshore: [4067, ['50Hertz', 'Amprion', 'TenneT', 'TransnetBW']], wind_offshore: [1225, ['50Hertz', 'TenneT']], solar: [4068, ['50Hertz', 'Amprion', 'TenneT', 'TransnetBW']] };
+async function byArea(base, ts, rows, R) {
+  const guess = new Set(), also = new Set(), site = {}, times = [...new Set(rows.filter((r) => r[1] === 'biomass').map((r) => r[0]))];
+  await Promise.all(Object.entries(AREAS).map(async ([fuel, [id, areas]]) => {
+    const have = new Set(rows.filter((r) => r[1] === fuel).map((r) => r[0])), gap = times.filter((ms) => !have.has(ms));
+    if (gap.length < 8) return; // the newest quarters often come in one by one
+    const first = Math.min(...gap), last = Math.max(...gap), weeks = ts.filter((t) => t > first - 8 * 24 * HOUR && t <= last), kind = fuel === 'solar' ? 'solar' : 'wind';
+    // a week without any reading yet has no file
+    const read = async (a) => new Map((await Promise.all(weeks.map((t) => getJson(`${base}/${id}/${a}/${id}_${a}_quarterhour_${t}.json`).catch((e) => { if (/404/.test(e.message)) return { series: [] }; throw e; })))).flatMap((d) => d.series).filter((x) => x[1] !== null).map(([ms, v]) => [ms, v * 4]));
+    try {
+      const plan = new Map(), parts = await Promise.all([...areas, ...(R === 'DE-LU' && fuel !== 'wind_offshore' ? ['LU'] : [])].map(async (a) => {
+        const own = await read(a), lacks = gap.filter((ms) => !own.has(ms));
+        if (a === 'TenneT' && lacks.length) for (const [ms, o] of await (site[kind] ||= tennet(kind, first, last)).catch((e) => { console.error('TenneT', e.message); return []; })) if (!own.has(ms) && o[fuel] !== undefined) { own.set(ms, o[fuel]); if (o[fuel]) also.add('TenneT'); }
+        if (a === 'Amprion' && fuel === 'solar' && lacks.length) for (const [ms, ahead, real] of await amprionSolar(lacks).catch(() => [])) if (!own.has(ms)) { if (real !== null) own.set(ms, real); else plan.set(ms, ahead); }
+        return own;
+      }));
+      for (const ms of gap) {
+        const v = parts.map((own, i) => own.get(ms) ?? (areas[i] === 'Amprion' ? plan.get(ms) : undefined));
+        if (v.some((x) => x === undefined || x === null)) continue;
+        rows.push([ms, fuel, v.reduce((t, x) => t + x, 0)]);
+        if (plan.get(ms) > 0) guess.add(fuel);
       }
-    }));
-    for (const ms of gap) {
-      const a = amprion.get(ms);
-      if (a?.[0] === undefined || a[0] === null || !parts.every((p) => p.has(ms))) continue;
-      rows.push([ms, 'solar', a[0] + parts.reduce((s, p) => s + p.get(ms), 0)]);
-      guess ||= a[1];
+    } catch (e) { console.error('Germany by area', fuel, e.message); } // then it stays empty, as before
+  }));
+  return { ...(guess.size && { est: [...guess], estBy: 'Amprion' }), ...(also.size && { also: [...also] }) };
+}
+// Amprion's own solar figures: [ms, forecast, measured or null].
+async function amprionSolar(gap) {
+  const days = new Set(gap.flatMap((ms) => [iso(ms + HOUR).slice(0, 10), iso(ms + 2 * HOUR).slice(0, 10)])), out = [];
+  await Promise.all([...days].map(async (d) => {
+    for (const { date, values: [ahead, real] } of (await getJson(`https://www.amprion.net/api/grid-data/items/PV_EINSPEISUNG/quarterhour/${d}`)).items) {
+      const [D, M, Y, h, mi] = date.match(/\d+/g).map(Number);
+      out.push([localMs('Europe/Berlin', Y, M, D, h, mi), ahead, real ?? null]);
     }
-  } catch (e) { console.error('German solar by area', e.message); } // then it stays empty, as before
-  return guess;
+  }));
+  return out;
+}
+// TenneT's own measured wind (all of it, and the part at sea) or solar: the file behind the download button on its page. Map of ms to { fuel: MW }.
+async function tennet(kind, from, to) {
+  const host = 'https://netztransparenz.tennet.eu', plain = (x) => x.replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+  const page = await getRaw(`${host}/electricity-market/transparency-pages/transparency-germany/network-figures/actual-and-forecast-${kind}-energy-feed-in/`, 'text');
+  const form = page.match(/<form method="post" id="csvForm"[^]*?<\/form>/)?.[0];
+  if (!form) throw new Error(`no download on the ${kind} page`);
+  const q = new URLSearchParams([...form.matchAll(/name="([^"]+)" value="([^"]*)"/g)].map((m) => [plain(m[1]), plain(m[2])])), day = (ms) => iso(ms + HOUR).slice(0, 10);
+  q.set('tx_tennetcw_transparency[sDate]', day(from)); q.set('tx_tennetcw_transparency[eDate]', day(to + 25 * HOUR)); // the last day itself is left out
+  const csv = await (await fetchOk(host + plain(form.match(/action="([^"]+)"/)[1]), { method: 'POST', body: q.toString(), headers: { 'content-type': 'application/x-www-form-urlencoded' } })).text();
+  const out = new Map(), mw = (x) => (x ? Number(x.replace(',', '.')) : undefined);
+  for (const l of csv.trim().split(/\r?\n/).slice(1)) {
+    const [d, t, , , all, sea] = l.split(';'), v = mw(all), s = mw(sea);
+    if (v === undefined || Number.isNaN(v)) continue;
+    const ms = localMs('Europe/Berlin', ...d.split('-').map(Number), ...t.split(':').slice(0, 2).map(Number));
+    if (kind === 'solar') out.set(ms, { solar: v }); else if (s !== undefined) out.set(ms, { wind_onshore: v - s, wind_offshore: s });
+  }
+  return out;
 }
 
 /* ---------------- France: éCO2mix (RTE) via ODRÉ, 15 min ---------------- */
@@ -585,18 +619,44 @@ async function us({ since, until }, env, respondent) {
   // Local preview only: EIA's shared DEMO_KEY (low rate limit). The live site needs the EIA_KEY secret.
   const key = env?.EIA_KEY || (globalThis.GT_DEV_PROXY ? 'DEMO_KEY' : null);
   if (!key) throw Object.assign(new Error('EIA API key not set yet'), { status: 503 });
+  if (respondent === 'NY' && until > Date.now() && since > Date.now() - 8 * 24 * HOUR) try { return await newYork(since); } catch (e) { console.error('NYISO', e.message); } // then EIA's, a day older
+  const at = (r) => Date.parse(r.period + ':00Z') - HOUR; // EIA names an hour by its end
   const q = new URLSearchParams({ api_key: key, frequency: 'hourly', 'data[0]': 'value', 'facets[respondent][]': respondent,
-    start: iso(since - (until > Date.now() - HOUR ? 48 * HOUR : 0)).slice(0, 13), end: iso(until).slice(0, 13), 'sort[0][column]': 'period', 'sort[0][direction]': 'asc', length: '5000' });
+    start: iso(since - (until > Date.now() - HOUR ? 48 * HOUR : 0) + HOUR).slice(0, 13), end: iso(until).slice(0, 13), 'sort[0][column]': 'period', 'sort[0][direction]': 'asc', length: '5000' });
   const d = await getJson(`https://api.eia.gov/v2/electricity/rto/fuel-type-data/data/?${q}`);
-  const rows = d.response.data.map((r) => [Date.parse(r.period + ':00Z'), EIA[r.fueltype] || 'other', Number(r.value)]);
+  const rows = d.response.data.map((r) => [at(r), EIA[r.fueltype] || 'other', Number(r.value)]);
   q.set('facets[type][]', 'D');
   const ld = await getJson(`https://api.eia.gov/v2/electricity/rto/region-data/data/?${q}`);
-  const lrows = ld.response.data.map((r) => [Date.parse(r.period + ':00Z'), Number(r.value)]);
+  const lrows = ld.response.data.map((r) => [at(r), Number(r.value)]);
   return build(rows, {
     resolution: 'PT1H',
     source: { name: 'U.S. EIA Hourly Electric Grid Monitor (EIA-930)', url: 'https://www.eia.gov/electricity/gridmonitor/', licence: 'Public domain', credit: 'U.S. Energy Information Administration' },
     note: `${respondent === 'US48' ? 'EIA total for the Lower 48 states (Alaska and Hawaii are not in EIA-930).' : US_REGIONS[respondent] ? `EIA region ${US_REGIONS[respondent][0]}.` : `EIA-930 balancing authority ${respondent}.`} Generation by fuel is published about a day after demand, so this chart covers four days.`,
     load: { rows: lrows, resolution: 'PT1H', note: 'Demand.' },
+  });
+}
+
+// New York's live view straight from its grid operator, every 5 minutes; EIA has the sources only once a day. Plants that burn either gas or oil run on gas nearly always.
+const NYISO = { 'Dual Fuel': 'gas', 'Natural Gas': 'gas', 'Other Fossil Fuels': 'oil', Nuclear: 'nuclear', Hydro: 'hydro', Wind: 'wind', 'Other Renewables': 'other', 'Energy Storage': 'storage' };
+async function newYork(since) {
+  const days = [], M5 = 300e3, sums = new Map(), load = new Map();
+  for (let ms = since; ms < Date.now() + 24 * HOUR; ms += 24 * HOUR) { const d = localDay(Math.min(ms, Date.now()), 'America/New_York').map((x) => String(x).padStart(2, '0')).join(''); if (!days.includes(d)) days.push(d); }
+  const read = async (name, d) => {
+    const lines = (await getRaw(`https://mis.nyiso.com/public/csv/${name}/${d}${name}.csv`, 'text')).replace(/"/g, '').trim().split(/\r?\n/).slice(1);
+    return lines.map((l) => l.split(',')).map(([t, zone, ...x]) => { const [M, D, Y, h, mi] = t.match(/\d+/g).map(Number); return [Math.ceil((Date.UTC(Y, M - 1, D, h + (zone === 'EDT' ? 4 : 5), mi)) / M5) * M5 - M5, ...x]; }); // a reading is stamped at its end
+  };
+  await Promise.all(days.map(async (d, i) => {
+    const [gen, use] = await Promise.all(['rtfuelmix', 'pal'].map((name) => read(name, d).catch((e) => { if (i === days.length - 1 && i) return []; throw e; }))); // just after midnight today's file is not there yet
+    for (const [ms, name, mw] of gen) { const f = NYISO[name] || 'other', k = `${ms} ${f}`, seen = sums.get(k) || sums.set(k, { ms, f, by: {} }).get(k); seen.by[name] = Number(mw); }
+    for (const [ms, name, , mw] of use) if (mw !== '' && mw !== undefined) (load.get(ms) || load.set(ms, {}).get(ms))[name] = Number(mw);
+  }));
+  const add = (o) => Object.values(o).reduce((t, x) => t + x, 0), keep = (r) => r[0] >= since;
+  const rows = [...sums.values()].map(({ ms, f, by }) => [ms, f, add(by)]).filter(keep);
+  if (!rows.length) throw new Error('no figures');
+  return build(rows, {
+    resolution: 'PT5M', source: { name: 'NYISO', url: 'https://www.nyiso.com/real-time-dashboard', licence: 'No licence stated', credit: 'New York Independent System Operator' },
+    note: 'Real-time figures. Gas includes plants that can burn gas or oil. Solar is not measured separately.',
+    load: { rows: [...load].filter(([, o]) => Object.keys(o).length === 11).map(([ms, o]) => [ms, add(o)]).filter(keep), resolution: 'PT5M', note: 'Actual load of the 11 areas.' },
   });
 }
 
