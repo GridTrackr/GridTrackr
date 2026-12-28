@@ -1304,6 +1304,16 @@
      "Load",
      "15 min",
      "terna"
+    ],
+    [
+     "Generation by fuel",
+     "15 min",
+     "entsoe"
+    ],
+    [
+     "Load",
+     "15 min",
+     "entsoe"
     ]
    ]
   },
