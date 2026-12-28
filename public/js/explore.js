@@ -1,7 +1,7 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
 import { makeMap, zoomFor } from '/js/map.js?v=34';
-import { power, dominant, colorOf, OTHER, nameFuel } from '/js/power.js?v=36';
+import { power, dominant, colorOf, OTHER, nameFuel } from '/js/power.js?v=37';
 import { makePeriod, bins, total, native, nameOf, hours } from '/js/period.js?v=10';
 import { icon } from '/js/icons.js?v=3';
 
@@ -282,8 +282,8 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     box.querySelector('#wf').textContent = whenF && `, ${whenF.split(' · ')[0]}`;
     const most = Math.max(...mix.map(pos)) || 1, all = stacked(mix).at(-1);
     const row = (f, v, tip, est) => {
-      const share = all ? (pos(v) / all) * 100 : 0, [name, heat] = nameFuel(id, f, est);
-      return `<tr${tip ? ` title="${esc(tip)}"` : ''}><td style="--c:${colorOf(f)}">${icon(f)}${esc(name)}${heat && ` <span class="q">(${heat})</span>`}</td><td class="len"><i style="width:${((pos(v) / most) * 100).toFixed(1)}%;background:${colorOf(f)}"></i></td><td>${est && v != null ? '~' : ''}${u.num(v)}</td><td class="q">${v == null ? '' : `${share > 0 && share < 0.5 ? '&lt;1' : Math.round(share)}%`}</td></tr>`;
+      const share = all ? (pos(v) / all) * 100 : 0;
+      return `<tr${tip ? ` title="${esc(tip)}"` : ''}><td style="--c:${colorOf(f)}">${icon(f)}${esc(nameFuel(id, f, est))}</td><td class="len"><i style="width:${((pos(v) / most) * 100).toFixed(1)}%;background:${colorOf(f)}"></i></td><td>${est && v != null ? '~' : ''}${u.num(v)}</td><td class="q">${v == null ? '' : `${share > 0 && share < 0.5 ? '&lt;1' : Math.round(share)}%`}</td></tr>`;
     };
     box.querySelector('.mix tbody').innerHTML = rows.map((k) => {
       const f = fuels[k], est = d.est?.includes(f);
@@ -304,12 +304,11 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   const ahead = (ms) => { const k = FT.length ? near(FT, ms) : -1; return k >= 0 && Math.abs(FT[k] - ms) < F0.end[inF[k]] - FT[k] ? k : -1; }; // the forecast for a moment, if there is one
   const tell = (c, i, j, px, py, touch) => {
     const u = scale(top, long), f = c ? -1 : under(px, py, i), tip = tips[gen ? c : 0];
-    const [label, v] = c ? [LOAD(), LV[j]] : f < 0 ? ['Generation', stack[i].at(-1)] : [esc(spell(fuels[f])), G0.cols[f][i]];
+    const [label, v] = c ? [LOAD(), LV[j]] : f < 0 ? ['Generation', stack[i].at(-1)] : [esc(nameFuel(id, fuels[f], d.est?.includes(fuels[f]))), G0.cols[f][i]];
     hide();
     tip.innerHTML = `<p>${c ? when(L0, j, d.load.resolution) : when(G0, i, d.resolution)}</p><div>${f < 0 ? '' : `<i style="background:${colorOf(fuels[f])}"></i>`}<span>${label}</span><b>${d.est?.includes(fuels[f]) ? '~' : ''}${u.num(v)} ${u.name}</b></div>${c ? forecast(ahead(LT[j]), u) : ''}`;
     show(tip, c ? x(LT[j]) : x(T[i]), py, touch);
   };
-  const spell = (f) => { const [name, heat] = nameFuel(id, f, d.est?.includes(f)); return heat ? `${name} (${heat})` : name; };
   const forecast = (k, u) => (k < 0 ? '' : `<div><span>Forecast</span><b>${u.num(FV[k])} ${u.name}</b></div>`);
   const show = (tip, px, py, touch) => {
     tip.hidden = false;

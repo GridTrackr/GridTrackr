@@ -6,12 +6,10 @@ export const FUELS = {
   pumped_storage: 'Pumped storage', wind_onshore: 'Wind onshore', wind_offshore: 'Wind offshore', wind: 'Wind', solar: 'Solar', geothermal: 'Geothermal',
   storage: 'Batteries', waste: 'Waste', oil_shale: 'Oil shale', renewable: 'Renewables', other: 'Other', rest: 'All other sources', total: 'All sources together',
 };
-// What is burnt to make steam or turn a turbine is named outright, with "thermal" behind it.
-const BURNT = ['lignite', 'coal', 'gas', 'oil', 'biomass', 'waste', 'oil_shale', 'thermal'];
 // Where the operator gives one figure for everything it burns and no official split exists: what is in it.
 const LUMPED = { CN: 'Coal, gas and other', JP: 'Gas, coal and oil', BB: 'Fossil fuels', 'CA-PE': 'Fossil fuels', AX: 'Fossil fuels' };
-// [name, 'thermal' or '']. est: from the EU's statistics, which count hard coal and lignite together.
-export const nameFuel = (id, f, est) => [f === 'thermal' ? LUMPED[id] || 'Mixed fuels' : est && f === 'coal' ? 'Coal' : FUELS[f] || f, BURNT.includes(f) ? 'thermal' : ''];
+// est: from the EU's statistics, which count hard coal and lignite together.
+export const nameFuel = (id, f, est) => (f === 'thermal' ? LUMPED[id] || 'Mixed fuels' : est && f === 'coal' ? 'Coal' : FUELS[f] || f);
 const HOUR = 3600e3, DAY = 24 * HOUR;
 const css = getComputedStyle(document.documentElement);
 export const colorOf = (fuel) => css.getPropertyValue(`--f-${fuel}`).trim() || css.getPropertyValue('--f-other').trim();
