@@ -8,6 +8,7 @@
 // every 10 minutes those of Romania, Moldova, Lithuania, Croatia and Bosnia, and every half hour those of the French islands, Italy's (from Terna, once its key is set)
 // and Britain's local solar and wind. Live figures for Sweden, Norway, Brazil and New Zealand every 10 minutes (live.js).
 import { getPower, getCountry, getDaily, collectAU, collectWA, collectTW, collectEU, collectIT, collectGB, collectLK, collectDK, collectLive, ZONES, zonesOf } from './sources.js';
+import { checkEntsoe } from './entsoe.js';
 import { OFF } from '../public/js/off.js';
 
 const CACHE_SECONDS = 300;
@@ -33,7 +34,7 @@ export default {
   async scheduled(event, env, ctx) {
     if (!env.GT) return;
     // One source being down must not stop the others.
-    ctx.waitUntil(Promise.all([collectAU, collectWA, collectTW, collectEU, collectIT, collectGB, collectLK, collectDK, collectLive].map((f) => f(env, OFF).catch((e) => console.error(f.name, e.message)))));
+    ctx.waitUntil(Promise.all([collectAU, collectWA, collectTW, collectEU, collectIT, collectGB, collectLK, collectDK, collectLive, checkEntsoe].map((f) => f(env, OFF).catch((e) => console.error(f.name, e.message)))));
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
