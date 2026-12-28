@@ -514,7 +514,7 @@
   "mo_vn": {
    "name": "EVN",
    "url": "https://www.evn.com.vn/vi-VN/news-l/Thong-tin-chung-60-2015",
-   "licence": "Source to be named",
+   "licence": "Credit required",
    "caveat": "Rooftop solar is left out because EVN only estimates it; gas includes some diesel."
   },
   "mo_zw": {
@@ -533,7 +533,7 @@
   "mo_cn": {
    "name": "National Bureau of Statistics",
    "url": "https://www.stats.gov.cn/english/PressRelease/",
-   "licence": "Source to be named",
+   "licence": "Credit required",
    "terms": "https://www.stats.gov.cn/english/nbs/200701/t20070104_59236.html",
    "caveat": "Larger power producers only, as first published; January and February come as one figure and are left empty."
   },

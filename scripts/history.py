@@ -290,7 +290,7 @@ def own(query, zone, tz, per_hour, step, pause):
         t, end = utc(a), utc(b + DAY)
         while t < end:
             u = min(end, t + step * DAY)
-            d = get(f'https://gridtrackr.com/api/power?{query}', **{'from': f'{t:%Y-%m-%dT%H:00Z}', 'to': f'{u:%Y-%m-%dT%H:00Z}'})
+            d = get(f'https://gridtrackr.com/api/power?{query}&measured=1', **{'from': f'{t:%Y-%m-%dT%H:00Z}', 'to': f'{u:%Y-%m-%dT%H:00Z}'})
             for ts, cols in ((d['t'], d['series']), ((d.get('load') or {}).get('t', []), {'load': (d.get('load') or {}).get('mw', [])})):
                 day = [dt.datetime.fromisoformat(x).astimezone(z).date() for x in ts]
                 for k, v in cols.items():
@@ -500,7 +500,7 @@ def us_regions(a, b):
     b = min(b, TODAY - 3 * DAY)  # the newest days are often still incomplete
 
     def one(r, u, v):
-        d = get(f'https://gridtrackr.com/api/power?zone=US-{r}&daily=1', **{'from': f'{u}T00:00Z', 'to': f'{v + DAY}T00:00Z'})
+        d = get(f'https://gridtrackr.com/api/power?zone=US-{r}&daily=eia', **{'from': f'{u}T00:00Z', 'to': f'{v + DAY}T00:00Z'})
         days = collections.defaultdict(dict)
         for t, cols in ((d['t'], d['series']), (d['load']['t'], {'load': d['load']['mwh']})):
             for k, vals in cols.items():
