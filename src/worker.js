@@ -3,7 +3,8 @@
 //   GET /api/power?zone=DK1      generation by fuel type and load for one zone, last 48 hours, finest resolution
 //   GET /api/power?country=DK    the country total: the sum of that country's own zones (same as the zone if it has one)
 //   &from=2026-12-01T00:00Z&to=2026-12-08T00:00Z   that period instead of the last 48 hours; whole hours, up to 8 days
-//   GET /api/power?country=KE    places that publish days, months or quarters only (they have a "step" in /api/zones): all there is, or &from=…&to=… for a part
+//   GET /api/power?country=KE    places that publish days, months or quarters only (they have a "step" in /api/zones): all there is, or &from=…&to=… for a part;
+//                                where only the split by fuel is quarterly, it is in "by_quarter" beside the monthly totals
 //   &daily=1                     totals per day in MWh, up to 400 days, for the US regions (US-TEX and so on)
 // Every 5 minutes (cron trigger) the Worker also collects AEMO's newest Australian files and Taipower's current figures into KV (binding GT),
 // every 10 minutes those of Romania, Moldova, Lithuania, Croatia, Bosnia, Mexico and Puerto Rico, and every half hour those of the French islands, Italy's (from Terna, once its key is set)
@@ -14,7 +15,7 @@ import { collectEntsoe, collectForecast, checkEntsoe } from './entsoe.js';
 import { OFF } from '../public/js/off.js';
 
 const CACHE_SECONDS = 300;
-const EDITION = 20; // raise it when figures are corrected, so that no answer stored before that is served again
+const EDITION = 21; // raise it when figures are corrected, so that no answer stored before that is served again
 const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), {
   status,
   headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', ...extra },
@@ -42,9 +43,12 @@ async function slowPlace(id, params, env, origin) {
   if (!(to > from)) return { error: 'from and to must be times such as 2026-12-01T00:00Z' };
   const all = Array.from({ length: n }, (_, i) => i).filter((i) => start(at(i)) >= from && start(at(i)) < to), cols = Object.values(f.series), unit = place.step === 'day' ? 'MW' : 'MWh';
   const g = all.filter((i) => cols.some((v) => v[i] != null)), l = all.filter((i) => f.load?.[i] != null), src = (what) => [...new Set(cov.zones[id].data.filter((r) => (r[0] === 'Load') === (what === 'load')).map((r) => r[2]))].map((k) => cov.sources[k])[0];
+  const Q = f.quarters, k0 = Q && Number(Q.first.slice(0, 4)) * 4 + Number(Q.first.at(-1)) - 1, named = (i) => `${Math.floor((k0 + i) / 4)}-Q${((k0 + i) % 4) + 1}`;
+  const kept = Q ? Array.from({ length: Object.values(Q.series)[0].length }, (_, i) => i).filter((i) => start(named(i)) >= from && start(named(i)) < to && Object.values(Q.series).some((v) => v[i] != null)) : [];
   const source = (s) => s && { name: s.name, url: s.url, licence: s.licence || 'No licence stated by the source', credit: s.credit || s.name };
   return { country: id, name: place.name, resolution: { day: 'P1D', month: 'P1M', quarter: 'P3M' }[place.step], unit, source: source(src('generation') || src('load')), note: [...new Set([src('generation'), src('load')].map((s) => s?.caveat).filter(Boolean))].join(' '),
-    t: (g.length ? g : l).map(at), series: Object.fromEntries(Object.entries(f.series).map(([k, v]) => [k, g.map((i) => v[i])])), load: l.length ? { unit, source: source(src('load')), t: l.map(at), [unit.toLowerCase()]: l.map((i) => f.load[i]) } : null };
+    t: (g.length ? g : l).map(at), series: Object.fromEntries(Object.entries(f.series).map(([k, v]) => [k, g.map((i) => v[i])])),
+    ...(kept.length && { by_quarter: { resolution: 'P3M', unit, t: kept.map(named), series: Object.fromEntries(Object.entries(Q.series).map(([k, v]) => [k, kept.map((i) => v[i])])) } }), load: l.length ? { unit, source: source(src('load')), t: l.map(at), [unit.toLowerCase()]: l.map((i) => f.load[i]) } : null };
 }
 
 const EARLIEST = Date.UTC(2015, 0, 1), HOUR = 3600e3;

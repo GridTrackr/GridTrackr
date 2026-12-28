@@ -385,7 +385,7 @@
    "url": "https://armstat.am/en/?nid=82",
    "licence": "All rights reserved",
    "terms": "https://armstat.am/en/?nid=82",
-   "caveat": "Preliminary. From September 2023 power that own-use producers exchange with the grid is counted too."
+   "caveat": "Preliminary. Thermal plants, which burn natural gas, are shown as gas. From September 2023 power that own-use producers exchange with the grid is counted too."
   },
   "mo_bf": {
    "name": "INSD, SONABEL",
@@ -411,7 +411,7 @@
    "url": "https://www.statsbots.org.bw/latest-publications",
    "licence": "Free use with source",
    "terms": "https://www.statsbots.org.bw/terms-use",
-   "caveat": "Published four times a year; the split by fuel exists per quarter only."
+   "caveat": "Published four times a year; the split by fuel exists per quarter only, since the third quarter of 2024. Oil is diesel."
   },
   "mo_gh": {
    "name": "Energy Commission of Ghana",
@@ -521,7 +521,7 @@
    "name": "ZIMSTAT",
    "url": "https://zimstat.co.zw/energy-statistics/",
    "licence": "ZIMSTAT copyright",
-   "caveat": "Published four times a year; the split by power station exists per quarter only."
+   "caveat": "Published four times a year; the split exists per quarter only: coal is the Hwange station, hydro the Kariba station, other the independent producers."
   },
   "kpx_fuels": {
    "name": "KPX, data.go.kr",
@@ -2285,7 +2285,7 @@
    "name": "Armenia",
    "data": [
     [
-     "Generation",
+     "Generation by fuel",
      "monthly",
      "mo_am"
     ]
@@ -2329,6 +2329,11 @@
   "BW": {
    "name": "Botswana",
    "data": [
+    [
+     "Generation by fuel",
+     "quarterly",
+     "mo_bw"
+    ],
     [
      "Generation",
      "monthly",
@@ -2544,6 +2549,11 @@
   "ZW": {
    "name": "Zimbabwe",
    "data": [
+    [
+     "Generation by fuel",
+     "quarterly",
+     "mo_zw"
+    ],
     [
      "Generation",
      "monthly",

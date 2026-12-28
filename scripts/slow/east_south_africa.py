@@ -158,6 +158,32 @@ def result(old, step, gen, load, load_is, source, unit='MWh'):
     return out
 
 
+def quarters(old, new, months):
+    """The split by fuel where a source has it per quarter only: {'2026-Q3': {fuel: MWh}} added to what is already known.
+    A quarter counts when its fuels add up to the three monthly totals."""
+    Q = {}
+    if old and old.get('quarters'):
+        q = old['quarters']
+        for i, p in enumerate(span(q['first'], shift(q['first'], len(next(iter(q['series'].values()))) - 1))):
+            Q[p] = {f: s[i] for f, s in q['series'].items() if s[i] is not None}
+    for p, v in new.items():
+        m = [months.get(ym(p[:4], 3 * int(p[-1]) - 2 + i)) for i in range(3)]
+        if None in m or not near(sum(v.values()), sum(m), 0.002):
+            say(f'{p}: fuels {sum(v.values()):,.0f} MWh do not fit the months {m}; left out')
+            continue
+        Q[p] = v
+    Q = {p: v for p, v in Q.items() if v}
+    if not Q:
+        return None
+    P = span(min(Q), max(Q))
+    return {'first': P[0], 'series': {f: [None if (Q.get(p) or {}).get(f) is None else round(Q[p][f], 1) for p in P] for f in sorted({f for v in Q.values() for f in v})}}
+
+
+def totals(r):
+    """{month: MWh} of a result, all fuels together."""
+    return {p: sum(x) for i, p in enumerate(periods_of(r)) if (x := [s[i] for s in r['series'].values() if s[i] is not None])}
+
+
 def periods_of(r):
     n = len(next(iter(r['series'].values())))
     return span(r['first'], shift(r['first'], n - 1))
@@ -360,6 +386,21 @@ def za(old, full):
 
 # --- Botswana -----------------------------------------------------------
 
+def bw_split(pages):
+    """Table 2: {'2026-Q3': {fuel: MWh}}"""
+    for t in pages[::-1]:
+        m = re.search(r'Generation by Source in MWH:\s*(First|Second|Third|Fourth) Quarter (20\d\d)', t, re.I)
+        body = m and t[m.end():m.end() + 300].split('ELECTRICITY GENERATION')[0]
+        if not m or 'Coal' not in body:
+            continue
+        v = {k: number(x) for k, x in re.findall(r'(Coal|Solar|Diesel|Total)\s+(\d[\d,]*(?:\.\d+)?)', body)}
+        extra = set(re.findall(r'(?m)^\s*([A-Z][A-Za-z ]+?)\s+\d[\d,.]*\s+\d', body)) - set(v)
+        if extra or not near(sum(x for k, x in v.items() if k != 'Total'), v.get('Total', 0), 0.001):
+            raise ValueError(f'table 2 has changed: {body}')
+        return {f"{m[2]}-Q{['first', 'second', 'third', 'fourth'].index(m[1].lower()) + 1}": {'coal': v['Coal'], 'solar': v['Solar'], 'oil': v['Diesel']}}
+    return {}
+
+
 def bw(old, full):
     page = 'https://www.statsbots.org.bw/latest-publications'
     L = links(page, r'Electricity.*(Generation|Distribution).*\.pdf$')
@@ -371,12 +412,22 @@ def bw(old, full):
     D = year_table(cut(r'Table 11:\s*Physical Volume of Electricity Distribution \(MWh\)'))
     gen = quarter_check('generation', *G)
     load = quarter_check('distribution', *D, twin=gen)
-    return result(old, 'month', {p: x and {'total': x} for p, x in gen.items()}, load,
+    r = result(old, 'month', {p: x and {'total': x} for p, x in gen.items()}, load,
                   'electricity generated plus imported and distributed in Botswana, grid losses included', {
         'name': 'Statistics Botswana', 'url': page,
         'licence': 'Free to use, publish and distribute with Statistics Botswana named as the source',
         'terms': 'https://www.statsbots.org.bw/terms-use',
-        'caveat': 'Published four times a year; the split by fuel exists per quarter only.'})
+        'caveat': 'Published four times a year; the split by fuel exists per quarter only, since the third quarter of 2024. Oil is diesel.'})
+    split = bw_split(pages)
+    if full or not (old and old.get('quarters')):                  # each brief has the fuels of its own quarter only
+        for n in range(1, 10):
+            for u in links(f'{page}?page={n}', r'publications/Electricity.*(Generation|Distribution).*\.pdf$'):
+                try:
+                    split = {**bw_split(pdf_pages(fetch(u, 'pdf'))), **split}
+                except (ValueError, urllib.error.HTTPError) as e:
+                    say(f'{u}: {str(e)[:90]}')
+    r['quarters'] = quarters(old, split, totals(r))
+    return r
 
 
 # --- Namibia ------------------------------------------------------------
@@ -794,24 +845,45 @@ def ls(old, full):
 
 # --- Zimbabwe -----------------------------------------------------------
 
+def zw_split(pages, p, total):
+    """The two large stations, in GWh, from the text of the report on that quarter; the independent producers are the rest."""
+    t = re.sub(r'\s+', ' ', ' '.join(pages))
+    v = {}
+    for f, name in (('coal', 'Hwange'), ('hydro', 'Kariba')):
+        m = re.search(name + r' Power Station (?:which )?generated (?:a total of )?([\d,.]+) ?GWh of electricity, (?:representing|constituting) ([\d.]+) percent', t)
+        if not m or not total or abs(number(m[1]) * 1e5 / total - float(m[2])) > 0.2:
+            say(f'{p}: {name} not found, or its share does not fit')
+            return {}
+        v[f] = number(m[1]) * 1000
+    return {p: {**v, 'other': total - sum(v.values())}}
+
+
 def zw(old, full):
     page = 'https://zimstat.co.zw/energy-statistics/'
     L = {}
     for u in links(page, r'\.pdf$'):
-        m = re.search(r'/(20\d\d)/Q([1-4])/|Q([1-4])[_-](20\d\d)', u)
+        m = re.search(r'/(20\d\d)/Q([1-4])/|Q([1-4])[ _-](20\d\d)', u)
         if m and re.search(r'(?i)IEG|electricity', u):
             L.setdefault((m.group(1) or m.group(4), m.group(2) or m.group(3)), u)
+            if not re.search('(?i)IMP', u):                        # the report on electricity alone goes before the one that has mining too
+                L[m.group(1) or m.group(4), m.group(2) or m.group(3)] = u
     if not L:
         raise ValueError('no report on the page')
-    pages = pdf_pages(fetch(L[max(L)], 'pdf'))
-    t = page_with(pages, r'Volume of Electricity Generation in GWh', 300)[-1]
+    pages = {k: pdf_pages(fetch(u, 'pdf')) for k, u in L.items() if k == max(L) or full or not (old and old.get('quarters'))}
+    t = page_with(pages[max(L)], r'Volume of Electricity Generation in GWh', 300)[-1]
     t = t[t.index('Volume of Electricity Generation in GWh'):]
     t = t[:re.search(r'Appendix\s+B', t).start()]
     gen = quarter_check('generation', *year_table(t))
-    return result(old, 'month', {p: x and {'total': x * 1000} for p, x in gen.items()}, None, None, {
+    r = result(old, 'month', {p: x and {'total': x * 1000} for p, x in gen.items()}, None, None, {
         'name': 'Zimbabwe National Statistics Agency', 'url': page,
         'licence': 'ZIMSTAT copyright', 'terms': None,
-        'caveat': 'Published four times a year; the split by power station exists per quarter only.'})
+        'caveat': 'Published four times a year; the split exists per quarter only: coal is the Hwange station, hydro the Kariba station, other the independent producers.'})
+    M, split = totals(r), {}
+    for (y, q), x in sorted(pages.items()):
+        m = [M.get(ym(y, 3 * int(q) - 2 + i)) for i in range(3)]
+        split |= zw_split(x, f'{y}-Q{q}', None if None in m else sum(m))
+    r['quarters'] = quarters(old, split, M)
+    return r
 
 
 # --- Uganda -------------------------------------------------------------

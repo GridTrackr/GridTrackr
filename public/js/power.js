@@ -8,8 +8,8 @@ export const FUELS = {
 };
 // Where the operator gives one figure for everything it burns and no official split exists: what is in it.
 const LUMPED = { CN: 'Coal, gas and other', JP: 'Gas, coal and oil', BB: 'Fossil fuels', 'CA-PE': 'Fossil fuels', AX: 'Fossil fuels' };
-// est: from the EU's statistics, which count hard coal and lignite together.
-export const nameFuel = (id, f, est) => (f === 'thermal' ? LUMPED[id] || 'Mixed fuels' : est && f === 'coal' ? 'Coal' : FUELS[f] || f);
+// est: from yearly or monthly statistics, which count hard coal and lignite together. In China those name coal and biomass, and this is what is left.
+export const nameFuel = (id, f, est) => (f === 'thermal' ? (est && id === 'CN' ? 'Gas, oil and waste heat' : LUMPED[id]) || 'Mixed fuels' : est && f === 'coal' ? 'Coal' : FUELS[f] || f);
 const HOUR = 3600e3, DAY = 24 * HOUR;
 const css = getComputedStyle(document.documentElement);
 export const colorOf = (fuel) => css.getPropertyValue(`--f-${fuel}`).trim() || css.getPropertyValue('--f-other').trim();
@@ -116,28 +116,42 @@ async function slow(id, span, step) {
   const g = cut.filter(gen), t = g.length ? g : l;
   const newest = all.findLast((i) => gen(i) || use(i));
   if (!t.length) throw Object.assign(none(), { only: span.from >= at(newest + 1) ? 'Not published yet' : '' });
-  return { t: t.map(at), series: g.length ? Object.fromEntries(Object.keys(FUELS).filter((k) => f.series[k] && t.some((i) => f.series[k][i] != null)).map((k) => [k, t.map((i) => mw(f.series[k], i))])) : {},
-    resolution: res, load: { t: l.map(at), mw: l.map((i) => mw(f.load, i)), resolution: res }, ...(shown && { span: shown }) };
+  const own = { t: t.map(at), series: g.length ? Object.fromEntries(Object.keys(FUELS).filter((k) => f.series[k] && t.some((i) => f.series[k][i] != null)).map((k) => [k, t.map((i) => mw(f.series[k], i))])) : {}, resolution: res };
+  return { ...own, ...(f.quarters && byQuarter(f.quarters, first, a, z, f.series.total, begin, own)), load: { t: l.map(at), mw: l.map((i) => mw(f.load, i)), resolution: res }, ...(shown && { span: shown }) };
+}
+
+// Some sources have the fuels per quarter only, beside monthly totals. Then the whole quarters of the period come first, by fuel or as a total where they have no split,
+// and the months stay at hand as d.finer. a and z: the months shown, counted from the first one there is, which is month number "first".
+function byQuarter(q, first, a, z, months, begin, own) {
+  const q0 = Number(q.first.slice(0, 4)) * 12 + (Number(q.first.at(-1)) - 1) * 3, fuels = Object.keys(FUELS).filter((k) => q.series[k]);
+  const list = Array.from({ length: Math.max(0, z - a) }, (_, i) => first + a + i).filter((m) => m % 3 === 0 && m + 3 <= first + z);
+  const part = (f, m) => q.series[f][(m - q0) / 3] ?? null, has = (m) => fuels.some((f) => part(f, m) != null);
+  const whole = (m) => { const v = months.slice(m - first, m - first + 3); return v.every((x) => x != null) ? v.reduce((s, x) => s + x, 0) : null; };
+  const kept = list.filter((m) => has(m) || whole(m) != null), mw = (v, m) => (v == null ? null : (v * HOUR) / (begin(m + 3) - begin(m)));
+  if (!kept.some(has)) return null; // months only
+  const rows = [...fuels.map((f) => [f, kept.map((m) => mw(part(f, m), m))]), ['total', kept.map((m) => (has(m) ? null : mw(whole(m), m)))]];
+  return { t: kept.map(begin), series: Object.fromEntries(rows.filter(([, v]) => v.some((x) => x != null))), resolution: 'P3M', finer: own };
 }
 
 // span: { kind: 'live' | 'day' | 'week' | 'month' | 'year' | 'all', from, to }
 export function power(id, total, span) {
-  if (countries[id]?.step) return slow(id, span, countries[id].step);
+  if (countries[id]?.step) return slow(id, span, countries[id].step).then((d) => spread(d, id));
   if (span.kind === 'live') return minutes(id, total, null).then((d) => spread(d, id));
   if (span.kind === 'day' || span.kind === 'week') return minutes(id, total, { from: span.from, to: span.to }).then((d) => spread(d, id));
   return days(id, total, span.kind === 'all' ? null : span).then((d) => spread(d, id));
 }
 
 let mixes = null;
-const mix = () => (mixes ||= get('/data/fuels.json?v=5').catch((e) => { mixes = null; throw e; }));
+const mix = () => (mixes ||= get('/data/fuels.json?v=6').catch((e) => { mixes = null; throw e; }));
 // Operators that give much of their generation as one figure: it is shared out over its fuels in the proportions the EU's statistics have for the country,
-// month by month ({ fuel: name there }), or those of the latest twelve months (or year) where a month is not out yet. d.est names the fuels that come from this.
+// month by month ({ fuel: name there }; China's from its electricity council, year by year), or those of the latest twelve months (or year) where a month is not out yet. d.est names the fuels that come from this.
 const ALL6 = { gas: 'gas', coal: 'coal', oil: 'oil', biomass: 'biomass', waste: 'waste', hydro: 'hydro' };
 const FIVE = { coal: 'coal', gas: 'gas', oil: 'oil', biomass: 'biomass', waste: 'waste' };
 const LUMP = { ...Object.fromEntries(['BG', 'DK', 'FI', 'IT', 'LT', 'SE', 'SI'].map((c) => [c, { thermal: FIVE }])),
   CZ: { thermal: { coal: 'coal', oil: 'oil', biomass: 'biomass', waste: 'waste' } }, CY: { thermal: { oil: 'oil', gas: 'gas' } }, LV: { thermal: { gas: 'gas' } }, // Czech gas has its own figure; Latvia's thermal plants burn gas
   BR: { thermal: { ...FIVE, nuclear: 'nuclear', other: 'other' } }, NO: { thermal: { ...FIVE, other: 'other', yearly: true } },
   IE: { rest: ALL6 }, HR: { rest: ALL6 }, BA: { total: { lignite: 'coal', hydro: 'hydro', wind: 'wind', solar: 'solar', biomass: 'biomass' } },
+  CN: { thermal: { coal: 'coal', biomass: 'biomass', thermal: 'rest', yearly: true } },
   EE: { renewable: { wind: 'wind', biomass: 'biomass', solar: 'solar', hydro: 'hydro' }, rest: { oil_shale: 'oil_shale', gas: 'gas', oil: 'oil', waste: 'waste', yearly: true } } };
 async function spread(d, id) {
   const lumps = Object.entries(LUMP[id] || {}).filter(([f]) => d.series[f]), known = lumps.length && (await mix().catch(() => null));
@@ -163,7 +177,7 @@ async function spread(d, id) {
       est.add(f);
     });
   }
-  return { ...d, series: Object.fromEntries(Object.keys(FUELS).filter((f) => series[f]).map((f) => [f, series[f]])), est: [...est], estFrom: id === 'BR' ? 'ONS' : 'Eurostat' };
+  return { ...d, series: Object.fromEntries(Object.keys(FUELS).filter((f) => series[f]).map((f) => [f, series[f]])), est: [...est], estFrom: { BR: 'ONS', CN: ['CEC', 'NEA'] }[id] || 'Eurostat' };
 }
 
 // What each operator counts as "other", from the names it gives its own groups. Shown when the row is pointed at.

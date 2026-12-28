@@ -127,14 +127,17 @@ export function makePeriod(dock, change) {
   show();
   // The time step has its own menu beside the charts. It is kept for each kind of period.
   // own: the step of the data on the page, in minutes, or d, m or q. Only that step and whole multiples of it are offered.
-  const offered = (own) => {
+  // both: the data has quarters by fuel and months without; the quarters come first, and what is picked there is kept apart.
+  let two = 'q';
+  const offered = (own, both) => {
+    if (both) return kind === 'all' ? ['q', 'm', 'y'] : ['q', 'm'];
     if (typeof own !== 'number') { const on = STEPS[kind].filter((k) => RANK[k] >= RANK[own]); return !on.length || (own === 'q' && !on.includes('q')) ? [own, ...on] : on; }
     const on = STEPS[kind].filter((k) => typeof k !== 'number' || (k >= own && k % own === 0));
     return typeof own === 'number' && ['live', 'day'].includes(kind) && !on.includes(own) ? [own, ...on] : on;
   };
-  span.step = (own) => { const on = offered(own); return on.includes(steps[kind]) ? steps[kind] : on[0]; };
-  span.menu = (own) => offered(own).map((k) => `<option value="${k}"${k === span.step(own) ? ' selected' : ''}>${LABEL[k] || `${k} min`}</option>`).join('');
-  span.pick = (v) => { steps[kind] = +v || v; tell(); };
+  span.step = (own, both) => { const on = offered(own, both); if (both) return on.includes(two) ? two : 'q'; return on.includes(steps[kind]) ? steps[kind] : on[0]; };
+  span.menu = (own, both) => offered(own, both).map((k) => `<option value="${k}"${k === span.step(own, both) ? ' selected' : ''}>${LABEL[k] || `${k} min`}</option>`).join('');
+  span.pick = (v, both) => { if (both) two = v; else steps[kind] = +v || v; tell(); };
   return span;
 }
 

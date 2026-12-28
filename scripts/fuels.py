@@ -25,6 +25,10 @@ FUELS = {'C0000': 'coal', 'G3000': 'gas', 'O4000XBIO': 'oil', 'CF_R': 'biomass',
 # The yearly fuels are finer. In Estonia the gas from coke ovens and gas works is made from oil shale; its renewables are counted apart.
 YEARLY = {'NO': {'G3000': 'gas', 'O4000XBIO': 'oil', 'R5110-5150_W6000RI': 'biomass', 'R5300': 'biomass', 'W6210': 'waste', 'W6220': 'waste', 'C0350-0370': 'other'},
           'EE': {'S2000': 'oil_shale', 'C0350-0370': 'oil_shale', 'G3000': 'gas', 'O4000XBIO': 'oil', 'W6220': 'waste'}}
+# China's statistics bureau gives one monthly figure for everything that is burnt. The China Electricity Council's yearly reports have the shares of coal and of
+# non-fossil sources in all generation (non-fossil in 2023 and 2024: worked back from the growth the next report gives), the National Energy Administration has biomass in TWh. What is left is gas, oil and waste heat. In GWh; add a year each February.
+#         all generation, TWh; coal %; non-fossil % (biomass included); biomass, TWh
+CHINA = {'2022': (8690, 58.4, 36.2, 182.4), '2023': (9460, 57.9, 35.9, 198.0), '2024': (9910, 54.8, 39.5, 208.3), '2025': (10420, 51.1, 42.9, 224.7)}
 BRAZIL = {'Gás': 'gas', 'Carvão': 'coal', 'Biomassa': 'biomass', 'Nuclear': 'nuclear', 'Resíduos Industriais': 'waste', 'Óleo Combustível': 'oil', 'Óleo Diesel': 'oil', 'Multi-Combustível Diesel/Óleo': 'oil'}
 AGENT = {'User-Agent': 'GridTrackr/0.1 (+https://gridtrackr.com)'}
 
@@ -74,6 +78,7 @@ def main(args):
         yearly[c] = {y: {k: round(x, 1) for k, x in v.items() if x > 0} for y, v in sorted(years.items()) if sum(v.values()) > 0}
         if len(yearly[c]) < 3:
             raise SystemExit('Eurostat sent too little: file left as it was')
+    yearly['CN'] = {y: {'coal': round(all_ * coal * 10, 1), 'biomass': bio * 1000, 'rest': round(all_ * (100 - clean - coal) * 10, 1)} for y, (all_, coal, clean, bio) in CHINA.items()}
     br = had.get('countries', {}).get('BR', {})
     want, d = [], dt.date.today().replace(day=1)
     for _ in range(int(args[args.index('--br') + 1]) if '--br' in args else 1):
@@ -87,7 +92,7 @@ def main(args):
             except Exception as e:  # tried again the next day
                 print('BR', m, 'failed:', repr(e), file=sys.stderr)
     out['BR'] = dict(sorted(br.items()))
-    OUT.write_text(json.dumps({'source': 'Eurostat; Brazil: ONS', 'url': 'https://ec.europa.eu/eurostat/databrowser/view/nrg_cb_pem', 'unit': 'GWh', 'countries': out, 'yearly': yearly}, separators=(',', ':')) + '\n', encoding='utf-8')
+    OUT.write_text(json.dumps({'source': 'Eurostat; Brazil: ONS; China: CEC and NEA', 'url': 'https://ec.europa.eu/eurostat/databrowser/view/nrg_cb_pem', 'unit': 'GWh', 'countries': out, 'yearly': yearly}, separators=(',', ':')) + '\n', encoding='utf-8')
     for c, v in [*out.items(), *yearly.items()]:
         print(c, len(v), 'to', max(v, default='-'))
 

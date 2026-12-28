@@ -85,7 +85,7 @@ def build(step, gen, load, load_is, source, old=None):
         raise ValueError('unknown fuel names %s' % odd)
     if any(v < 0 for g in g0.values() for v in g.values()) or any(v < 0 for v in l0.values()):
         raise ValueError('negative figure')
-    if 'total' in fuels and len(fuels) > 1:
+    if any('total' in g and len(g) > 1 for g in g0.values()):
         raise ValueError('total next to fuels')
     for name, line in (('generation', {p: sum(g.values()) for p, g in g0.items()}), ('load', l0)):
         for p in periods:
@@ -547,6 +547,59 @@ def om(old, full):
 
 # ---------- Armenia: monthly report of the statistical committee ----------
 
+# Section 1.2.1 has the year to date by kind of plant, in Russian and in Armenian. All thermal plants there burn natural gas.
+AM_ROWS = {'r': {'total': 'Электроэнергия', 'gas': 'ТЭЦ', 'hydro': 'ГЭС', 'nuclear': 'ААЭС', 'wind': '[Вв]етряные электростанции|ВЭС|Другие источники', 'solar': '[Сс]олнечные электростанции'},
+           'a': {'total': 'Էլեկտրաէներգիա', 'gas': 'ՋԷԿ', 'hydro': 'ՀԷԿ', 'nuclear': 'ՀԱԷԿ', 'wind': 'հողմային էլեկտրակայաններ', 'solar': 'արևային էլեկտրակայաններ'}}
+_am = {}
+
+
+def am_to_date(p):
+    """{fuel: GWh from January to the month}, or None. The fuels must add up to the printed total."""
+    import pypdf
+    if p in _am:
+        return _am[p]
+    _am[p] = None
+    for lang, names in AM_ROWS.items():                            # now and then one of the two editions has a misprint
+        try:
+            b = fetch('https://armstat.am/file/article/sv_%s_%s%s_121.pdf' % (p[5:], p[2:4], lang))
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                raise
+            continue
+        if b[:4] != b'%PDF':
+            continue
+        t = re.sub(r'\s+', ' ', ' '.join(x.extract_text() or '' for x in pypdf.PdfReader(io.BytesIO(b)).pages[-3:]))
+        head = re.search(names['total'] + r'[^\d,]?1?, [^\d]{5,40}\d', t)
+        if not head:
+            continue
+        v = {}
+        for f, name in names.items():
+            m = re.search('(?:%s)1?[^\\d]{0,40}?(\\d,\\d{3}\\.\\d|\\d[\\d ]*[.,]\\d)(?=1?[^\\d.,])' % name, t[head.start():head.start() + 700])
+            if m:
+                v[f] = float(re.match(r'\d,\d{3}\.\d|\d{4,}[.,]\d|\d{1,3}(?: \d{3})*[.,]\d', m[1])[0].replace(' ', '').replace(',', '' if ',' in m[1] and '.' in m[1] else '.'))
+        whole = v.pop('total', 0)
+        if p == '2018-02':                                         # this report has the two names the wrong way round, as the one of February 2019 shows
+            v['hydro'], v['nuclear'] = v['nuclear'], v['hydro']
+        if len(v) >= 4 and abs(sum(v.values()) - whole) <= 0.5:
+            _am[p] = v
+            break
+        say(p, lang, 'plants add up to %.1f, printed total %.1f' % (sum(v.values()), whole))
+    return _am[p]
+
+
+def am_split(p, total):
+    """The month by fuel in MWh: the year to date less that of the month before. None if it does not fit the month's own total (GWh)."""
+    now = am_to_date(p)
+    then = {} if p[5:] == '01' else am_to_date(before(p))
+    if now is None or then is None:
+        return None
+    v = {f: round(x - then.get(f, 0), 1) for f, x in now.items()}
+    if any(x < -0.2 for x in v.values()) or abs(sum(v.values()) - total) > max(1, 0.005 * total):
+        say('fuels left out', p, v, 'total', total)
+        return None
+    return {f: max(0, x) * 1000 for f, x in v.items()}
+
+
 def am(old, full):
     import pypdf
     today = date.today()
@@ -607,16 +660,16 @@ def am(old, full):
         if old and not full and p == min(month):                   # the report before it was not read this time
             continue
         if fits:
-            gen[p] = {'total': v * 1000}
+            gen[p] = am_split(p, v) or {'total': v * 1000}
         else:
             say('LEFT OUT', p, v, 'does not fit the year to date', to_date.get(before(p)), '->', to_date[p])
     for p in sorted(to_date):
         if p[5:] == '12' and all(p[:5] + '%02d' % m in gen for m in range(1, 13)):
-            say(p[:4], 'sum of months %.1f, published %.1f GWh' % (sum(gen[p[:5] + '%02d' % m]['total'] for m in range(1, 13)) / 1000, to_date[p]))
+            say(p[:4], 'sum of months %.1f, published %.1f GWh' % (sum(sum(gen[p[:5] + '%02d' % m].values()) for m in range(1, 13)) / 1000, to_date[p]))
     return build('month', gen, {}, None, {
         'name': 'Statistical Committee of the Republic of Armenia (Armstat)', 'url': 'https://armstat.am/en/?nid=82',
         'licence': 'all rights reserved, source to be named; resale not mentioned', 'terms': 'https://armstat.am/en/?nid=82',
-        'caveat': 'Preliminary. From September 2023 power that own-use producers exchange with the grid is counted too.'}, None if full else old)
+        'caveat': 'Preliminary. Thermal plants, which burn natural gas, are shown as gas. From September 2023 power that own-use producers exchange with the grid is counted too.'}, None if full else old)
 
 
 READERS = {'JP': jp, 'KR': kr, 'HK': hk, 'CN': cn, 'MO': mo, 'OM': om, 'AM': am}

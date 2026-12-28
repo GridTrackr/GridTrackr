@@ -4,7 +4,8 @@
     python -X utf8 scripts/slow.py --from folder [SG KE ...]     (take over results that the readers have already written)
 
 The readers are in scripts/slow/, one file per region, each with READERS = {country code: function(old, full)}; what they gave last time is in scripts/slow/out.
-Days go to public/data/history (average MW), months and quarters to public/data/monthly (MWh). Needs pypdf, openpyxl, xlrd and pdftotext.
+Days go to public/data/history (average MW), months and quarters to public/data/monthly (MWh). Where only the split by fuel is quarterly, it is
+in "quarters" beside the monthly totals. Needs pypdf, openpyxl, xlrd and pdftotext.
 A country that is new also needs its place in public/data/coverage.json, with "step": "day", "month" or "quarter", and an outline (build-areas.py).
 """
 import datetime as dt
@@ -58,8 +59,26 @@ def check(c, r):
         raise ValueError('a figure below zero or not a number')
 
 
+def check_quarters(r):
+    """The split by fuel that a source has per quarter only, beside its monthly totals: it must add up to them."""
+    q = r['quarters']
+    cols, y, k = [*q['series'].values()], int(q['first'][:4]), int(q['first'][-1])
+    if r['step'] != 'month' or len({len(v) for v in cols}) != 1 or set(q['series']) - FUELS or len(cols[0]) > count(q['first'], 'quarter'):
+        raise ValueError('the quarters are not in order')
+    at = (y - int(r['first'][:4])) * 12 + 3 * k - 3 - int(r['first'][5:]) + 1
+    for i in range(len(cols[0])):
+        v = [s[i] for s in cols if s[i] is not None]
+        m = [x for s in r['series'].values() for x in s[at + 3 * i:at + 3 * i + 3] if x is not None]
+        if v and (min(v) < 0 or abs(sum(v) - sum(m)) > 0.01 * sum(m)):
+            raise ValueError(f'quarter {i + 1} from {q["first"]}: fuels {sum(v):.0f}, months {sum(m):.0f} MWh')
+
+
 def save(c, r, old):
     check(c, r)
+    if r.get('quarters'):
+        check_quarters(r)
+    elif old and old.get('quarters'):
+        raise ValueError('the split by quarter is gone')
     have = lambda f: sum(x is not None for v in [*f['series'].values(), f.get('load') or []] for x in v)
     if old and have(r) < 0.9 * have(old):
         raise ValueError(f'only {have(r)} figures where there were {have(old)}')
@@ -68,6 +87,8 @@ def save(c, r, old):
     series = {k: neat(v) for k, v in r['series'].items() if any(v)}
     load = neat(r['load']) if r.get('load') else [None] * n
     out = {'first': r['first'], 'series': series, 'load': load}
+    if r.get('quarters'):
+        out['quarters'] = {'first': r['quarters']['first'], 'series': {k: neat(v) for k, v in r['quarters']['series'].items() if any(v)}}
     if c == 'KR':  # the load is already there, day by day (history.py): only the fuels are added
         old = json.loads(path(c, 'day').read_text(encoding='utf-8'))
         a, b = dt.date.fromisoformat(old['first']), dt.date.fromisoformat(r['first'])
