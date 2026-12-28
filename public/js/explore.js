@@ -2,7 +2,7 @@
 import { cov, countries, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
 import { makeMap, zoomFor } from '/js/map.js?v=34';
 import { power, dominant, colorOf, OTHER, nameFuel, monthOf } from '/js/power.js?v=40';
-import { explain } from '/js/method.js?v=1';
+import { explain } from '/js/method.js?v=2';
 import { makePeriod, bins, total, native, nameOf, hours } from '/js/period.js?v=11';
 import { icon } from '/js/icons.js?v=3';
 
@@ -157,10 +157,24 @@ function lackAll(box, shows, why = LACK) {
   box.innerHTML = `<section><div class="now" id="now">${lackFigure('Generation', why)}${lackFigure(LOAD(), why)}</div></section>${lackFuels(why)}${lackChart('Generation', why)}${lackChart(LOAD(), why)}`;
 }
 // Q1 to Q4, each under the middle of its bar; the year stands with the first one and with every Q1.
-function quarterTicks(from, to) {
-  const out = [], d = new Date(from);
-  for (let q = new Date(d.getFullYear(), d.getMonth() - (d.getMonth() % 3), 1); q < to; q = new Date(q.getFullYear(), q.getMonth() + 3, 1)) out.push([+q + 45 * 864e5, `Q${q.getMonth() / 3 + 1}${!out.length || !q.getMonth() ? ` ${q.getFullYear()}` : ''}`]);
-  return out;
+// Under bars every label names a whole bar: its day, month, quarter or year. Over several years the first bar of each year has its label.
+function barTicks(b, mid) {
+  const at = b.t.map((t) => new Date(t)), n = at.length, year = (i) => at[i].getFullYear(), fresh = (i) => !i || year(i) !== year(i - 1), say = (i, o) => at[i].toLocaleDateString('en-GB', o);
+  const years = b.step === 'y' || (b.step === 'm' && n > 18) || (b.step === 'q' && n > 8), several = year(0) !== year(n - 1);
+  return mid.map((x, i) => {
+    if (years) return fresh(i) && [x, `${year(i)}`, year(i)];
+    if (b.step === 'q') return [x, `Q${at[i].getMonth() / 3 + 1}${fresh(i) ? ` ${year(i)}` : ''}`, i];
+    if (b.step === 'm') return [x, several && fresh(i) && i ? `${year(i)}` : say(i, { month: 'short' }), at[i].getMonth()];
+    return [x, say(i, b.step === 'd' && n <= 10 ? { weekday: 'short' } : { day: 'numeric', month: 'short' }), i];
+  }).filter(Boolean);
+}
+// As many labels as there is room for: every one, every second, and so on.
+function fit(marks, x) {
+  for (const k of [1, 2, 3, 4, 5, 6, 7, 10, 12, 14, 20, 24, 30, 50]) {
+    const kept = marks.filter(([, , at], i) => (at ?? i) % k === 0);
+    if (kept.every(([at, s], i) => !i || x(at) - x(kept[i - 1][0]) > (s.length + kept[i - 1][1].length) * 3.2 + 8)) return kept;
+  }
+  return marks.slice(0, 1);
 }
 let opened = ''; // the estimate whose method is open, as place and fuel
 async function draw(tries = 3) { // tries: how often it may ask again by itself
@@ -220,7 +234,8 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   };
   const top = Math.max(maxG, maxL), axis = scale(top, long), power1 = scale(top, false);
   if (top / axis.by < 0.1) P.l = 48; // room for labels such as 0.0005
-  const marks = mine.step === 'q' && until - t0 < 800 * 864e5 ? quarterTicks(t0, until) : ticks(t0, until);
+  const within = (px) => Math.min(W - 18, Math.max(P.l + 14, px)); // labels stay inside the chart
+  const marks = fit(bars ? barTicks(G0, T) : ticks(t0, until), (at) => within(x(at)));
   // Frame shared by both charts: gridlines, value labels and time labels.
   const frame = (H, lo, hi) => {
     const y = (v) => P.t + (1 - (v - lo) / (hi - lo)) * (H - P.t - P.b);
@@ -228,9 +243,8 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     let g = `<text x="0" y="9" class="ax">${axis.name}</text>`;
     for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + 1e-9; v += step) g += `<line x1="${P.l}" x2="${W - P.r}" y1="${y(v)}" y2="${y(v)}" class="gl"/><text x="${P.l - 6}" y="${y(v) + 4}" class="ax" text-anchor="end">${+(v / axis.by).toFixed(5)}</text>`;
     for (const [at, label] of marks) {
-      const bin = bars ? G0.t.findIndex((t, i) => at >= t && at < G0.end[i]) : -1;
-      const tx = x(bin < 0 ? at : T[bin]);
-      if (tx <= W - 8) g += `<text x="${Math.min(W - 18, Math.max(P.l + 14, tx))}" y="${H - 4}" class="ax" text-anchor="middle">${label}</text>`;
+      const tx = x(at);
+      if (tx <= W - 8) g += `<text x="${within(tx)}" y="${H - 4}" class="ax" text-anchor="middle">${label}</text>`;
     }
     return { y, g };
   };
