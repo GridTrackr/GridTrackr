@@ -9,7 +9,7 @@ import { REGIONS as AU_REGIONS, collect as auCollect, regionRows as auRows } fro
 import { FUELS, HOUR, iso, getJson, getRaw, fetchOk, build, localDay, localMs } from './common.js';
 import { liveOf, perHour, LIVE_FOR } from './live.js';
 import { withNewest } from './entsoe.js';
-import { nordic, statnett, norwayFlow, sweden, SETTLED, ee, lv, pl, cz, hu, si, bg, it, uy, cy, pe, stored } from './europe.js';
+import { nordic, statnett, sweden, SETTLED, ee, lv, pl, cz, hu, si, bg, it, uy, cy, pe, stored } from './europe.js';
 import { india, mn, lk, kr } from './asia.js';
 import { cr, bo, gt, bb } from './america.js';
 import { collect as waCollect } from './wa.js';
@@ -108,7 +108,7 @@ async function fr({ since, until }) {
   const split = ',eolien_terrestre,eolien_offshore,destockage_batterie'; // only in the real-time dataset
   const ask = (dataset, extra) => {
     const q = new URLSearchParams({
-      select: `date_heure,consommation,nucleaire,gaz,charbon,fioul,eolien,solaire,hydraulique,hydraulique_step_turbinage,bioenergies,ech_physiques${extra}`,
+      select: `date_heure,consommation,nucleaire,gaz,charbon,fioul,eolien,solaire,hydraulique,hydraulique_step_turbinage,bioenergies${extra}`,
       where: `date_heure >= date'${iso(since)}' and date_heure < date'${iso(until)}' and nucleaire is not null`,
       order_by: 'date_heure',
     });
@@ -118,11 +118,10 @@ async function fr({ since, until }) {
   // Real-time data covers about the last two months; before that the consolidated figures take over.
   const first = d.length ? Date.parse(d[0].date_heure) : until;
   if (first > since + HOUR && until < Date.now()) d = [...(await ask('eco2mix-national-cons-def', '')).filter((r) => Date.parse(r.date_heure) < first), ...d];
-  const rows = [], lrows = [], flow = [];
+  const rows = [], lrows = [];
   for (const r of d) {
     const ms = Date.parse(r.date_heure);
     lrows.push([ms, r.consommation]);
-    if (r.ech_physiques !== null) flow.push([ms, Number(r.ech_physiques)]);
     const step = Number(r.hydraulique_step_turbinage) || 0;
     rows.push([ms, 'nuclear', r.nucleaire], [ms, 'gas', r.gaz], [ms, 'coal', r.charbon], [ms, 'oil', r.fioul],
       [ms, 'solar', r.solaire], [ms, 'biomass', r.bioenergies], [ms, 'storage', r.destockage_batterie],
@@ -135,12 +134,11 @@ async function fr({ since, until }) {
     resolution: half ? 'PT30M' : 'PT15M',
     source: { name: 'éCO2mix, RTE via ODRÉ', url: 'https://odre.opendatasoft.com/explore/dataset/eco2mix-national-tr/', licence: 'Licence Ouverte 2.0', credit: 'RTE / ODRÉ' },
     note: 'Real-time data, later replaced by consolidated figures.',
-    load: { rows: lrows, resolution: half ? 'PT30M' : 'PT15M', note: 'Consumption, mainland France.' }, flow: { rows: flow, resolution: half ? 'PT30M' : 'PT15M' },
+    load: { rows: lrows, resolution: half ? 'PT30M' : 'PT15M', note: 'Consumption, mainland France.' },
   });
 }
 
 /* ---------------- Great Britain: Elexon BMRS FUELINST, 5 min ---------------- */
-const CABLES = { INTFR: 'FR', INTIFA2: 'FR', INTELEC: 'FR', INTNEM: 'BE', INTNED: 'NL', INTNSL: 'NO', INTVKL: 'DK', INTEW: 'IE', INTGRNL: 'IE', INTIRL: 'GB-NIR' };
 const ELEXON = { CCGT: 'gas', OCGT: 'gas', COAL: 'coal', OIL: 'oil', NUCLEAR: 'nuclear', WIND: 'wind', NPSHYD: 'hydro', PS: 'pumped_storage', BIOMASS: 'biomass', OTHER: 'other' };
 // Solar panels and small wind farms on local networks: NESO's estimates per half hour, about a tenth of all generation.
 // Finished months come from small files (scripts/history.py, every morning), the last days from the store that collectGB keeps up to date.
@@ -172,11 +170,10 @@ async function gb({ since, until }, env) {
   const q = new URLSearchParams({ publishDateTimeFrom: iso(since), publishDateTimeTo: iso(Math.min(until + 5 * 60e3, Date.now())) });
   const day = (ms) => iso(ms).slice(0, 10), days = `settlementDateFrom=${day(since)}&settlementDateTo=${day(Math.min(until, Date.now()))}`;
   const d = await getJson(`https://data.elexon.co.uk/bmrs/api/v1/datasets/${long ? `FUELHH/stream?${days}` : `FUELINST/stream?${q}`}`);
-  const rows = [], flow = [];
+  const rows = [];
   const local = await gbLocal(since, until, env), half = (ms) => local.get(Math.floor(ms / (30 * 60e3)) * 30 * 60e3), seen = new Set();
   for (const r of d) {
     const f = ELEXON[r.fuelType], ms = Date.parse(r.startTime), e = half(ms);
-    if (r.fuelType.startsWith('INT') && ms >= since && ms < until) flow.push([ms, CABLES[r.fuelType] || 'other', r.generation]);
     if (!f || !e) continue; // a total without the local part would be too low
     rows.push([ms, f, r.generation]);
     if (!seen.has(ms)) { seen.add(ms); rows.push([ms, 'solar', e[0]], [ms, 'wind', e[1]]); }
@@ -187,7 +184,7 @@ async function gb({ since, until }, env) {
     resolution: long ? 'PT30M' : 'PT5M',
     source: { name: 'Elexon BMRS (FUELINST) and NESO', url: 'https://bmrs.elexon.co.uk', licence: 'BMRS licence; NESO Open Data Licence', credit: 'Contains BMRS data © Elexon Limited copyright and database right. Supported by National Energy SO Open Data' },
     note: 'Measured on the transmission grid, plus NESO estimates of solar and small wind on local networks.',
-    load: { rows: lrows, resolution: 'PT30M', note: 'Initial national demand outturn (INDO), plus the demand met by local solar and wind.' }, flow: { rows: flow, resolution: long ? 'PT30M' : 'PT5M', note: 'Net import over the cables to other countries and Northern Ireland; below zero is net export.' },
+    load: { rows: lrows, resolution: 'PT30M', note: 'Initial national demand outturn (INDO), plus the demand met by local solar and wind.' },
   });
 }
 
@@ -212,20 +209,12 @@ async function be({ since, until }) {
       await new Promise((ok) => setTimeout(ok, 4000));
     }
   };
-  // The flow on each border, where Elia counts what leaves Belgium as positive; a quarter counts once every border is in. Again a dataset for the finished days and one for the newest hours.
-  const border = async (set) => getJson(`https://opendata.elia.be/api/explore/v2.1/catalog/datasets/${set}/exports/json?${new URLSearchParams({ select: 'datetime,controlarea,physicalflowatborder', where: `${span} and physicalflowatborder is not null` })}`);
-  const flows = async () => {
-    const at = new Map();
-    for (const r of (await Promise.all([border('ods026'), until > Date.now() - 48 * HOUR ? border('ods160') : []])).flat()) { const ms = Date.parse(r.datetime); (at.get(ms) || at.set(ms, {}).get(ms))[{ F: 'FR', N: 'NL', G: 'DE', L: 'LU', U: 'GB' }[r.controlarea[0]] || 'other'] = -r.physicalflowatborder; }
-    const all = Math.max(0, ...[...at.values()].map((o) => Object.keys(o).length)); // five since 2020
-    return [...at].filter(([, o]) => Object.keys(o).length === all).flatMap(([ms, o]) => Object.entries(o).map(([k, v]) => [ms, k, v]));
-  };
-  const [now, past, flow] = await Promise.all([until > Date.now() - 24 * HOUR ? today() : [], total('ods001', 'totalload'), flows().catch((e) => { console.error('Elia borders', e.message); return []; })]), lrows = [...now, ...past];
+  const lrows = (await Promise.all([until > Date.now() - 24 * HOUR ? today() : [], total('ods001', 'totalload')])).flat();
   return build(rows, {
     resolution: 'PT15M',
     source: { name: 'Elia Open Data (ods201)', url: 'https://opendata.elia.be/explore/dataset/ods201/', licence: 'CC BY 4.0', credit: 'Elia' },
     note: 'Published with a delay of a few hours.',
-    load: { rows: lrows, resolution: 'PT15M', note: 'Total load, including local networks and losses.' }, flow: { rows: flow, resolution: 'PT15M' },
+    load: { rows: lrows, resolution: 'PT15M', note: 'Total load, including local networks and losses.' },
   });
 }
 
@@ -300,7 +289,7 @@ function dkFetch(span, env) {
 }
 async function dk(span, env, area) {
   const d = await dkFetch(span, env);
-  const rows = [], lrows = [], flow = [];
+  const rows = [], lrows = [];
   const X = ['ExchangeGreatBelt', 'ExchangeGermany', 'ExchangeNetherlands', 'ExchangeGreatBritain', 'ExchangeNorway', 'ExchangeSweden', 'BornholmSE4'];
   const P = ['ProductionGe100MW', 'ProductionLt100MW', 'OffshoreWindPower', 'OnshoreWindPower', 'SolarPower'];
   for (const r of d.records) {
@@ -308,7 +297,6 @@ async function dk(span, env, area) {
     const ms = Date.parse(r.Minutes5UTC + 'Z');
     if (ms < span.since || ms >= span.until) continue;
     if (P.every((k) => r[k] !== null)) lrows.push([ms, P.concat(X).reduce((a, k) => a + (r[k] ?? 0), 0)]);
-    if (X.some((k) => r[k] !== null)) X.forEach((k, i) => flow.push([ms, [area === 'DK1' ? 'DK2' : 'DK1', 'DE', 'NL', 'GB', 'NO', 'SE', 'SE'][i], r[k] ?? 0]));
     rows.push([ms, 'thermal', (r.ProductionGe100MW ?? 0) + (r.ProductionLt100MW ?? 0)], [ms, 'wind_offshore', r.OffshoreWindPower],
       [ms, 'wind_onshore', r.OnshoreWindPower], [ms, 'solar', r.SolarPower]);
   }
@@ -316,7 +304,7 @@ async function dk(span, env, area) {
     resolution: 'PT5M',
     source: { name: 'Energi Data Service (Energinet)', url: 'https://www.energidataservice.dk/tso-electricity/ElectricityProdex5MinRealtime', licence: 'CC BY 4.0', credit: 'Energinet' },
     note: 'In this real-time dataset, thermal plants are not split by fuel.',
-    load: { rows: lrows, resolution: 'PT5M', note: `Calculated as production plus net imports in ${area}.` }, flow: { rows: flow, resolution: 'PT5M', note: `Net import over the cables and lines out of ${area}; below zero is net export.` },
+    load: { rows: lrows, resolution: 'PT5M', note: `Calculated as production plus net imports in ${area}.` },
   });
 }
 
@@ -741,7 +729,7 @@ export const ZONES = Object.fromEntries(Object.entries(ALL).filter(([, z]) => !O
 // Countries whose operator publishes its own total; used instead of adding the zones up.
 const COUNTRY_TOTAL = { US: { fn: us, arg: 'US48' }, BR: { fn: br, arg: 'SIN' },
   SE: { fn: sweden, recent: LIVE_FOR, zones: true }, NZ: { fn: newZealand, recent: LIVE_FOR, zones: true },
-  NO: { fn: statnett, recent: SETTLED, flow: norwayFlow } }; // only for this long back; before that the zones are added up
+  NO: { fn: statnett, recent: SETTLED } }; // only for this long back; before that the zones are added up
 export const COUNTRY_NAMES = { DE: 'Germany', GR: 'Greece', LU: 'Luxembourg', FR: 'France', GB: 'United Kingdom', BE: 'Belgium', DK: 'Denmark', IE: 'Ireland', FI: 'Finland', NO: 'Norway', SE: 'Sweden', US: 'United States', AU: 'Australia', BR: 'Brazil', TW: 'Taiwan', NZ: 'New Zealand' };
 export const zonesOf = (country) => Object.keys(ZONES).filter((z) => ZONES[z].country === country && !ZONES[z].within);
 
@@ -755,10 +743,9 @@ const spanOf = (period) => {
 function trim(out, { since, until }, period) {
   if (!period) return out;
   const cut = (t) => t.map((x, i) => i).filter((i) => { const ms = Date.parse(t[i]); return ms >= since && ms < until; });
-  const g = cut(out.t), line = (s) => { const k = cut(s.t); return { ...s, t: k.map((i) => s.t[i]), mw: k.map((i) => s.mw[i]) }; };
-  const lines = (s) => { const k = cut(s.t); return { ...s, t: k.map((i) => s.t[i]), series: Object.fromEntries(Object.entries(s.series).map(([n, v]) => [n, k.map((i) => v[i])])) }; };
+  const g = cut(out.t), l = out.load && cut(out.load.t);
   return { ...out, t: g.map((i) => out.t[i]), series: Object.fromEntries(Object.entries(out.series).map(([f, v]) => [f, g.map((i) => v[i])])),
-    load: out.load && line(out.load), ...(out.net_import && { net_import: line(out.net_import) }), ...(out.flows && { flows: lines(out.flows) }) };
+    load: out.load && { ...out.load, t: l.map((i) => out.load.t[i]), mw: l.map((i) => out.load.mw[i]) } };
 }
 // Totals per day in MWh, straight from EIA, for longer periods. Only the US has them.
 export async function getDaily(zone, env, { from, to }) {
@@ -800,12 +787,12 @@ function onStep(t, vals, step) {
   return new Map([...s].map(([k, [a, n]]) => [k, a / n]));
 }
 // Add the zones up at time steps that every zone has; a fuel a zone doesn't have counts as zero there.
-function sumZones(parts, res, names = Object.keys(FUELS)) {
+function sumZones(parts, res) {
   const step = STEP[res];
   const per = parts.map((p) => Object.fromEntries(Object.entries(p.series).map(([f, v]) => [f, onStep(p.t, v, step)])));
   const have = per.map((m) => { const s = new Set(); for (const b of Object.values(m)) for (const k of b.keys()) s.add(k); return s; });
   const T = [...have[0]].filter((k) => have.every((h) => h.has(k))).sort((a, b) => a - b);
-  const fuels = names.filter((f) => per.some((m) => m[f]));
+  const fuels = Object.keys(FUELS).filter((f) => per.some((m) => m[f]));
   const series = {};
   for (const f of fuels) series[f] = T.map((k) => {
     let sum = 0;
@@ -837,21 +824,10 @@ async function addUp(country, zs, env, period, span) {
     const l = sumZones(parts.map((p) => ({ t: p.load.t, series: { other: p.load.mw } })), lres);
     load = { resolution: lres, note: `Sum of the zones' load. ${parts[0].load.note.replace(/ in [A-Z0-9-]+\.$/, '.')}`, t: l.T.map(iso), mw: l.series.other };
   }
-  // What the zones import, added up: what goes from one to another cancels out. Not for a country with a zone whose borders are not measured.
-  let flow = await COUNTRY_TOTAL[country]?.flow?.(span).catch((e) => { console.error('borders', country, e.message); });
-  if (!flow && parts.every((p) => p.net_import)) {
-    const fres = coarsest(parts.map((p) => p.net_import.resolution)), f = sumZones(parts.map((p) => ({ t: p.net_import.t, series: { other: p.net_import.mw } })), fres);
-    flow = { resolution: fres, note: 'Net import from neighbours as measured on the borders; below zero is net export.', t: f.T.map(iso), mw: f.series.other };
-  }
-  let flows = null;
-  if (parts.every((p) => p.flows)) {
-    const fres = coarsest(parts.map((p) => p.flows.resolution)), f = sumZones(parts.map((p) => p.flows), fres, [...new Set(parts.flatMap((p) => Object.keys(p.flows.series)))].filter((k) => !zs.includes(k)));
-    flows = { resolution: fres, note: parts[0].flows.note, t: f.T.map(iso), series: f.series };
-  }
   const srcs = [...new Map(parts.map((p) => [p.source.name, p.source])).values()];
   return {
     zone: null, country, name: COUNTRY_NAMES[country] || country, aggregated: true, zones: zs,
-    unit: 'MW', resolution: res, t: T.map(iso), series, load, ...(flow?.t.length && { net_import: flow }), ...(flows?.t.length && { flows }),
+    unit: 'MW', resolution: res, t: T.map(iso), series, load,
     source: srcs.length === 1 ? srcs[0] : { name: srcs.map((x) => x.name).join(' + '), url: srcs[0].url, licence: srcs.map((x) => x.licence).join(' + '), credit: srcs.map((x) => x.credit).join(', ') },
     note: `Country total: ${zs.join(' + ')}, added at each ${{ PT3M: '3-minute', PT5M: '5-minute', PT15M: '15-minute', PT30M: '30-minute', PT1H: 'hourly' }[res] || res} step. ${parts[0].note}`,
     fuels: Object.fromEntries(Object.keys(series).map((f) => [f, FUELS[f]])), fetched: iso(Date.now()),
