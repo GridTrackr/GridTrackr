@@ -1,6 +1,6 @@
-// Latin America and the Caribbean, read straight from each operator. Direct when asked for: Costa Rica, Bolivia, Guatemala, Barbados.
-// Panama, Nicaragua and Ecuador show only today, so europe.js collects them. (Uruguay and Peru are in europe.js, Brazil in sources.js.)
-import { HOUR, iso, getJson, getRaw, build, localMs } from './common.js';
+// Latin America and the Caribbean, read straight from each operator. Direct when asked for: Costa Rica, Bolivia, Guatemala, Barbados, Dominican Republic.
+// Panama, Nicaragua, Ecuador, Mexico and Puerto Rico show only today, so europe.js collects them. (Uruguay and Peru are in europe.js, Brazil in sources.js.)
+import { HOUR, iso, getJson, getRaw, fetchOk, build, localMs, localDay } from './common.js';
 import { daysOf } from './asia.js';
 
 const Q = 15 * 60e3, NONE = 'No licence stated by the source';
@@ -201,4 +201,63 @@ export async function ca({ since, until }, env, id) {
     ...(lrows.length && { load: { rows: lrows, resolution: id === 'ON' ? 'PT1H' : 'PT15M', note: 'Demand in the province.' } }),
   });
   return out.t.length || !out.load ? out : { ...out, t: out.load.t };
+}
+
+// Mexico: CENACE's nine control regions, the hours of today so far on Mexico City's clock. 24 at the head of a list is the last hour of yesterday.
+// Baja California and Baja California Sur are grids of their own; the other seven are the national system, for which the page also gives the whole.
+// Its servers now and then hand out another version of the same hours, in which the seven do not add up to that whole: such an answer is not used.
+export const MX = { BCA: [1, 'Baja California'], BCS: [2, 'Baja California Sur'], CEN: [3, 'Central'], NES: [4, 'Northeast'], NOR: [5, 'Northwest'], NTE: [6, 'North'], OCC: [7, 'West'], ORI: [8, 'East'], PEN: [9, 'Peninsular'] };
+const NATIONAL = Object.keys(MX).filter((id) => MX[id][0] > 2);
+export async function mexico() {
+  if (new Date().getUTCMinutes() % 30 < 20) return {};
+  const tz = 'America/Mexico_City', now = Date.now();
+  const ask = async (n) => { // { hour: [generation, demand] }, counted from midnight
+    const r = await fetchOk('https://www.cenace.gob.mx/GraficaDemanda.aspx/obtieneValoresTotal', { method: 'POST', body: `{'gerencia':'${n}'}`, headers: { 'content-type': 'application/json; charset=utf-8' } });
+    return Object.fromEntries(JSON.parse((await r.json()).d).map((x, i) => [i === 0 && Number(x.hora) === 24 ? -1 : Number(x.hora) - 1, [Number(x.valorGeneracion), Number(x.valorDemanda)]]).filter(([, v]) => v[0] > 0 && v[1] > 0));
+  };
+  const ids = Object.keys(MX), [all, ...each] = await Promise.all([ask(10), ...ids.map((id) => ask(MX[id][0]))]), by = Object.fromEntries(ids.map((id, i) => [id, each[i]]));
+  const hours = Object.keys(all).map(Number).filter((h) => h >= 0).sort((a, b) => a - b);
+  if (!hours.length) return {};
+  for (const h of hours) for (const k of [0, 1]) if (Math.abs(NATIONAL.reduce((a, id) => a + (by[id][h]?.[k] || 0), 0) - all[h][k]) > 10) throw new Error('the regions do not add up to the national figure');
+  let start = localMs(tz, ...localDay(now, tz));
+  if (start + (hours.at(-1) + 1) * HOUR > now + Q) start = localMs(tz, ...localDay(start - HOUR, tz)); // just after midnight the page still shows yesterday
+  return { zones: Object.fromEntries(ids.map((id) => [`MX-${id}`, Object.fromEntries(hours.filter((h) => by[id][h]).map((h) => [start + h * HOUR, { total: by[id][h][0], load: by[id][h][1] }]))])) };
+}
+
+// Puerto Rico: PREPA's page, the readings of this moment. Hydro, wind, solar, landfill gas and the coal plant (AES) are measured one by one;
+// what is left is split between gas and oil by the shares the page gives.
+export async function pr() {
+  const s = await getRaw('https://operationdata.prepa.pr.gov/dataSource.js', 'text');
+  const [, m, d, y, h, mi, half] = s.match(/dataFechaAcualizado = '(\d+)\/(\d+)\/(\d+) (\d+):(\d+):\d+ (AM|PM)'/), ms = Date.UTC(y, m - 1, d, (h % 12) + (half === 'PM' ? 12 : 0) + 4, mi);
+  const share = Object.fromEntries([...s.matchAll(/fuel: '(\w+)', value: ([\d.]+)/g)].map((x) => [x[1], Number(x[2])])), all = Number(s.match(/Desc: 'Total de Generaci[^']*', value: ([\d.]+)/)[1]);
+  const sites = [...s.matchAll(/Type: '([^']*)', Desc: '([^']*)', SiteTotal: (-?[\d.]+)/g)], sum = (type, name) => sites.filter((x) => x[1] === type && (!name || x[2] === name)).reduce((a, x) => a + Math.max(0, Number(x[3])), 0);
+  const o = { coal: sum('COGEN', 'AES'), hydro: sum('Hidroelectricas'), wind: sum('Renovable', 'Wind'), solar: sum('Renovable', 'Solar'), biomass: sum('Renovable', 'Landfill') };
+  const rest = all - Object.values(o).reduce((a, v) => a + v, 0), oil = share.Bunker + share.Diesel;
+  if (!(all > 0 && rest > 0 && oil + share.LNG > 0)) throw new Error('PREPA sent no figures');
+  return { [Math.round(ms / 600e3) * 600e3]: { ...o, gas: (rest * share.LNG) / (oil + share.LNG), oil: (rest * oil) / (oil + share.LNG) } };
+}
+
+/* ---------------- Dominican Republic: Organismo Coordinador, hourly by plant, within the hour, since 2015 ---------------- */
+// Thermal plants by the fuel in their name, or by what they burn; the rest run on fuel oil or diesel. scripts/history.py reads this list too.
+export const OC = [
+  ['solar', 'SOLAR|FOTOVOLTAICO'], ['biomass', 'BIO-ENERGY'], ['coal', 'CARBON|^ITABO|PUNTA CATALINA'], ['oil', ' (FO|CFO|SFO|FUEL OIL)$'],
+  ['gas', ' (GN|CGN|SGN|GAS NATURAL)$|^(AES ANDRES|LOS MINA|PARQUE ENERGETICO|ENERGAS|SIBA|MANZANILLO|ESTRELLA DEL MAR 3)'], ['oil', ''],
+].map(([f, r]) => [f, new RegExp(r)]);
+const OC_KIND = { EOLICA: 'wind', SOLAR: 'solar', HIDROELECTRICA: 'hydro' };
+export async function dominican({ since, until }) {
+  const ahead = -4 * HOUR, rows = [];
+  await Promise.all(daysOf({ since, until }, ahead).map(async (d) => {
+    const [y, m, n] = d.split('-'), start = Date.parse(`${d}T00:00Z`) - ahead;
+    const { GetPostDespacho: list } = await getJson(`https://apps.oc.org.do/wsOCWebsiteChart/Service.asmx/GetPostDespachoJSon?Fecha=${m}/${n}/${y}`), all = list.find((r) => r.CENTRAL === 'Total Generado');
+    for (const r of list) {
+      const kind = plain(r.GRUPO), name = plain(r.CENTRAL).trim();
+      if (kind === 'TOTALES') continue;
+      const f = OC_KIND[kind] || OC.find(([, x]) => x.test(name))[0];
+      for (let h = 1; h <= 24; h++) { const ms = start + (h - 1) * HOUR; if (all?.[`H${h}`] > 0 && ms >= since && ms < until && ms + HOUR <= Date.now()) rows.push([ms, f, Math.max(0, r[`H${h}`] || 0)]); }
+    }
+  }));
+  return build(rows, {
+    resolution: 'PT1H', source: { name: 'Organismo Coordinador (Dominican Republic)', url: 'https://www.oc.org.do/', licence: NONE, credit: 'Organismo Coordinador del SENI' },
+    note: 'Gross, so with what the plants use themselves. Each plant is under the fuel in its name or the one it mainly burns.',
+  });
 }

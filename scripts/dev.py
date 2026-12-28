@@ -20,7 +20,11 @@ PROXY_HOSTS = {'api.energidataservice.dk', 'www.smartgriddashboard.com', 'data.f
                'www.ceps.cz', 'rtdwweb.mavir.hu', 'www.eles.si', 'www.eso.bg', 'driftsdata.statnett.no', 'api.elhub.no', 'www.transelectrica.ro',
                'moldelectrica.md', 'www.litgrid.eu', 'www.nosbih.ba', 'data.wa.aemo.com.au', 'pronos.adme.com.uy', 'opendata-corse.edf.fr', 'opendata-guadeloupe.edf.fr', 'www.hops.hr', 'tsoc.org.cy', 'www.coes.org.pe', 'npp.gov.in', 'admin.gse.com.ge',
                'www.ast.lv', 'apps.grupoice.com', 'www.cndc.bo', 'wl12.amm.org.gt', 'dataservices.acelerex.com', 'sitr.cnd.com.pa', 'www.cndc.gob.ni', 'www.cenace.gob.ec', 'grafik.kraftnat.ax',
-               'dashboard.energy.mn', 'gendata.pucsl.gov.lk', 'ytbsbilgi.teias.gov.tr', 'www.amprion.net', 'integra.ons.org.br', 'www.transpower.co.nz', 'mis.nyiso.com', 'netztransparenz.tennet.eu', 'epsis.kpx.or.kr', 'api.statcan.gc.ca', 'kostt.com'}
+               'dashboard.energy.mn', 'gendata.pucsl.gov.lk', 'ytbsbilgi.teias.gov.tr', 'www.amprion.net', 'integra.ons.org.br', 'www.transpower.co.nz', 'mis.nyiso.com', 'netztransparenz.tennet.eu', 'epsis.kpx.or.kr', 'api.statcan.gc.ca', 'kostt.com',
+               'www.cenace.gob.mx', 'operationdata.prepa.pr.gov', 'apps.oc.org.do', 'www.sothailand.com', 'niggrid.org', 'www.sev.fo'}
+
+# Remembers cookies, which a page's own code may not set: Nigeria's form needs them.
+OPEN = urllib.request.build_opener(urllib.request.HTTPCookieProcessor())
 
 RELOAD = b"""<script>
 (() => {
@@ -99,7 +103,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         more = {k: self.headers[k] for k in ('Content-Type', 'SOAPAction') if body is not None and self.headers.get(k)} | {k: self.headers[k] for k in ('Range', 'Authorization') if self.headers.get(k)}
         req = urllib.request.Request(urllib.parse.quote(url, safe=":/?&=%$+,;@()'!*~"), data=body, headers={'User-Agent': 'GridTrackr-dev/0.1', 'Accept': '*/*', **more})
         try:
-            with urllib.request.urlopen(req, timeout=40) as r:
+            with OPEN.open(req, timeout=40) as r:
                 return self._send(r.read(), 'application/json', r.status)
         except urllib.error.HTTPError as e:
             return self._send(e.read(), 'application/json', e.code)

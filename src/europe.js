@@ -1,7 +1,7 @@
 // European grid operators read since December 2026. Each reader has the same shape as those in sources.js.
 // Where an operator states no licence, `licence` says so; public/js/off.js takes a country off again.
 import { HOUR, iso, getJson, getRaw, fetchOk, build, localMs, localDay } from './common.js';
-import { ec, ni, pa } from './america.js';
+import { ec, ni, pa, pr, mexico, MX } from './america.js';
 import { tr } from './asia.js';
 import { liveOf, perHour } from './live.js';
 
@@ -460,15 +460,17 @@ const COLLECT = {
     if (night.length > 12 && night.reduce((a, b) => a + b) / night.length > 0.25 * Math.max(...all)) throw new Error('solar output is stuck');
     return out;
   }])),
+  PR: pr,
+  MX: mexico, // { zones: { id: … } }, all nine at once
 };
 export async function collectEU(env, off = []) {
   if (new Date().getUTCMinutes() % 10 >= 5) return; // every other run
   const days = {};
   await Promise.all(Object.entries(COLLECT).filter(([id]) => !off.includes(id)).map(async ([id, read]) => {
     try {
-      const got = Object.entries(await read());
+      const all = await read(), got = Object.entries(all.zones || { [id]: all }).flatMap(([zone, times]) => Object.entries(times).map(([ms, o]) => [ms, o, zone]));
       if (got.some(([ms]) => ms > Date.now() + HOUR)) throw new Error('sent a time in the future'); // a misread date must not end up under another day
-      for (const [ms, o] of got) (((days[iso(Number(ms)).slice(0, 10)] ||= {})[id] ||= {})[ms] = Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round(v * 10) / 10])));
+      for (const [ms, o, zone] of got) (((days[iso(Number(ms)).slice(0, 10)] ||= {})[zone] ||= {})[ms] = Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round(v * 10) / 10])));
     } catch (e) { console.error('collectEU', id, e.message); } // one operator being down must not stop the others
   }));
   for (const [day, got] of Object.entries(days)) {
@@ -491,6 +493,8 @@ const STORED = {
     `Estimated by EDF from its meters, hourly.${id === 'RE' ? ' Biomass is wood pellets, bagasse and liquid biofuel.' : ''}${id === 'COR' ? ' Imports by cable are not generation.' : ''}`,
     `Everything fed into the grid${id === 'COR' ? ', imports included' : ''}.`, 'Licence Ouverte 2.0', '27 December 2026']])),
   HR: ['PT10M', 'HOPS', 'https://www.hops.hr/', 'HOPS names wind, solar and batteries; hydro and thermal plants are one figure.', 'Load of the Croatian system, partly estimated.', undefined, '27 December 2026'],
+  PR: ['PT10M', 'PREPA', 'https://operationdata.prepa.pr.gov/', 'Gas and oil are split by the shares on PREPA\'s page, which are whole percentages. Biomass is landfill gas.', '', undefined, '28 December 2026'],
+  ...Object.fromEntries(Object.keys(MX).map((id) => [`MX-${id}`, ['PT1H', 'CENACE (Mexico)', 'https://www.cenace.gob.mx/GraficaDemanda.aspx', 'Net generation, which CENACE does not split by source here.', 'Demand.', undefined, '28 December 2026']])),
   XK: ['PT1H', 'KOSTT', 'https://kostt.com/Transparency/LoadForecast', 'KOSTT does not split production by source.', 'Load.', undefined, '28 December 2026'],
   BA: ['PT1H', 'NOSBiH', 'https://www.nosbih.ba/en/ees/graf-potrosnje/', 'NOSBiH does not split production by source.', 'Consumption.'],
 };
@@ -533,10 +537,13 @@ const ARCHIVE = {
 // Each hour is named by its end on Bosnia's clock.
 const bosnia = (s, [y, m, d]) => [...s.matchAll(/production-time">(\d+):00<.*?production-actual">([\d.]*)<.*?consumption-actual">([\d.]*)</gs)].filter((r) => Number(r[2]))
   .map((r) => [localMs('Europe/Sarajevo', y, m, d, Number(r[1]) || 24) - HOUR, { total: Number(r[2]), ...(Number(r[3]) && { load: Number(r[3]) }) }]);
-export async function stored({ since, until }, env, id) {
+const read = new WeakMap(); // the zones of one visitor's request (span is that request's own object) share its days
+export async function stored(span, env, id) {
+  const { since, until } = span;
   if (!env?.GT) throw Object.assign(new Error('European data store not set up yet'), { status: 503 });
-  const keys = [];
-  for (let d = Math.floor(since / DAY) * DAY; d < Math.min(until, Date.now() + HOUR); d += DAY) keys.push(env.GT.get(`eu:${iso(d).slice(0, 10)}`, 'json'));
+  const keys = read.get(span) || [];
+  if (!read.has(span)) read.set(span, keys);
+  if (!keys.length) for (let d = Math.floor(since / DAY) * DAY; d < Math.min(until, Date.now() + HOUR); d += DAY) keys.push(env.GT.get(`eu:${iso(d).slice(0, 10)}`, 'json'));
   const rows = [], lrows = [], [resolution, name, url, note, use, licence, begun = '26 December 2026'] = STORED[id];
   const own = (await Promise.all(keys)).flatMap((day) => Object.entries(day?.[id] || {})).map(([k, o]) => [Number(k), o]), begin = Math.min(until, ...own.map(([ms]) => ms));
   const older = ARCHIVE[id] && begin - since > HOUR ? (await ARCHIVE[id](since, begin)).filter(([ms]) => ms < begin) : [];
@@ -547,7 +554,7 @@ export async function stored({ since, until }, env, id) {
   }
   return build(rows, {
     resolution, source: { name, url, licence: licence || NONE, credit: name },
-    note: ARCHIVE[id] ? note : `Collected by GridTrackr since ${begun}. ${note}`, load: { rows: lrows, resolution, note: use },
+    note: ARCHIVE[id] ? note : `Collected by GridTrackr since ${begun}. ${note}`, load: lrows.length ? { rows: lrows, resolution, note: use } : null,
   });
 }
 
@@ -629,5 +636,16 @@ export async function pe({ since, until }) {
   return build(rows, {
     resolution: 'PT30M', source: { name: 'COES', url: 'https://www.coes.org.pe/Portal/portalinformacion/generacion', licence: NONE, credit: 'COES (Peru)' },
     note: 'Generation on the national interconnected system.', load: { rows: lrows, resolution: 'PT30M', note: 'Demand.' },
+  });
+}
+
+/* ---------------- Faroe Islands: SEV, hourly, about three hours behind, since 2022 ---------------- */
+const SEV = { Oil: 'oil', Water: 'hydro', Wind: 'wind', Biogas: 'biomass', Solar: 'solar' };
+export async function fo({ since, until }) {
+  const at = (ms) => iso(ms).replace(/\D/g, '').slice(0, 14), sums = new Map();
+  const list = (await getJson(`https://www.sev.fo/api/elproduction/search?type=item&group=motivepower&from=${at(since)}&to=${at(until)}`)).map((r) => [Date.parse(`${r.date.replace(' ', 'T')}Z`), SEV[r.motivepower] || 'other', r.mwh]);
+  for (const [ms, , v] of list) sums.set(ms, (sums.get(ms) || 0) + v);
+  return build(list.filter(([ms]) => sums.get(ms) > 0 && ms >= since && ms < until), {
+    resolution: 'PT1H', source: { name: 'SEV', url: 'https://www.sev.fo/', licence: NONE, credit: 'SEV' }, note: 'All plants on the islands.',
   });
 }

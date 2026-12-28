@@ -1,6 +1,6 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
-import { makeMap, zoomFor } from '/js/map.js?v=32';
+import { makeMap, zoomFor } from '/js/map.js?v=33';
 import { power, dominant, colorOf, FUELS, OTHER, inside } from '/js/power.js?v=33';
 import { makePeriod, bins, total, native, nameOf } from '/js/period.js?v=9';
 import { icon } from '/js/icons.js?v=3';
@@ -163,10 +163,11 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     box.classList.remove('busy');
     if (mine.kind === 'live' && box.dataset.shows === `${id} live`) return; // keep a chart that is already up
     const total = id === selected && multi(id);
-    if (!total && /answered 404|No live power data/.test(e.message)) { lackAll(box, `${id} ${mine.kind}`); return; }
+    const none = (x) => /answered 404|No live power data/.test(x.message); // a total also needs a look at one zone: it may only be some of them that lack the period
+    if (none(e) && (!total || await power(zonesOf(id)[0], false, mine).then(() => false, none))) { if (!old()) lackAll(box, `${id} ${mine.kind}`); return; }
     const busy = ['day', 'week'].includes(mine.kind) && tries > 0 && !/key|set up|answered 404/i.test(e.message); // the source is slow or limits us: ask again by itself
     if (busy) setTimeout(() => { if (!old()) draw(tries - 1); }, 15e3);
-    box.innerHTML = `<div class="wait">${busy ? 'The source is slow to answer. Trying again.' : total && !/key|set up/i.test(e.message) ? 'Not every zone has data for this period, so there is no total. Turn on Show zones and pick one.' : /answered 404/.test(e.message) ? 'No data for this period yet.' : /key|set up/i.test(e.message) ? 'Data for this market is being connected.' : 'The source did not answer just now. Try again in a minute.'}</div>`;
+    box.innerHTML = `<div class="wait">${busy ? 'The source is slow to answer. Trying again.' : total && !/key|set up/i.test(e.message) ? 'Not every zone has data for this period, so there is no total. Turn on Zones and pick one.' : /answered 404/.test(e.message) ? 'No data for this period yet.' : /key|set up/i.test(e.message) ? 'Data for this market is being connected.' : 'The source did not answer just now. Try again in a minute.'}</div>`;
     return;
   }
   const made = await Promise.all(Object.keys(d.series).map((f) => (id === selected ? inside(selected, f, asked).catch(() => null) : null))); // what is in figures not split by fuel, for whole countries

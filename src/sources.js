@@ -9,9 +9,10 @@ import { REGIONS as AU_REGIONS, collect as auCollect, regionRows as auRows } fro
 import { FUELS, HOUR, iso, getJson, getRaw, fetchOk, build, localDay, localMs } from './common.js';
 import { liveOf, perHour, LIVE_FOR } from './live.js';
 import { withNewest } from './entsoe.js';
-import { nordic, statnett, sweden, SETTLED, ee, lv, pl, cz, hu, si, bg, it, uy, cy, pe, stored } from './europe.js';
-import { india, mn, lk, kr } from './asia.js';
-import { cr, bo, gt, bb, ca } from './america.js';
+import { nordic, statnett, sweden, SETTLED, ee, lv, pl, cz, hu, si, bg, it, uy, cy, pe, stored, fo } from './europe.js';
+import { india, mn, lk, kr, th } from './asia.js';
+import { cr, bo, gt, bb, ca, dominican, MX } from './america.js';
+import { ng } from './africa.js';
 import { collect as waCollect } from './wa.js';
 import { OFF } from '../public/js/off.js';
 export { collectEU, collectIT } from './europe.js';
@@ -718,6 +719,12 @@ const ALL = {
   MN: { country: 'MN', name: 'Mongolia', fn: mn },
   LK: { country: 'LK', name: 'Sri Lanka', fn: lk },
   KR: { country: 'KR', name: 'South Korea', fn: kr },
+  TH: { country: 'TH', name: 'Thailand', fn: th },
+  NG: { country: 'NG', name: 'Nigeria', fn: ng },
+  DO: { country: 'DO', name: 'Dominican Republic', fn: dominican },
+  PR: { country: 'PR', name: 'Puerto Rico', fn: stored, arg: 'PR' },
+  FO: { country: 'FO', name: 'Faroe Islands', fn: fo },
+  ...Object.fromEntries(Object.entries(MX).map(([id, [, name]]) => [`MX-${id}`, { country: 'MX', name, fn: stored, arg: `MX-${id}` }])),
   XK: { country: 'XK', name: 'Kosovo', fn: stored, arg: 'XK' },
   HR: { country: 'HR', name: 'Croatia', fn: stored, arg: 'HR' },
   ...Object.fromEntries(Object.entries({ ON: 'Ontario', QC: 'Quebec', AB: 'Alberta', NB: 'New Brunswick', NS: 'Nova Scotia', NL: 'Newfoundland and Labrador', PE: 'Prince Edward Island', YT: 'Yukon' }).map(([id, name]) => [`CA-${id}`, { country: 'CA', name, fn: ca, arg: id }])),
@@ -732,7 +739,7 @@ const COUNTRY_TOTAL = { US: { fn: us, arg: 'US48' }, BR: { fn: br, arg: 'SIN' },
   SE: { fn: sweden, recent: LIVE_FOR, zones: true }, NZ: { fn: newZealand, recent: LIVE_FOR, zones: true },
   NO: { fn: statnett, recent: SETTLED } }; // only for this long back; before that the zones are added up
 const APART = ['CA']; // the provinces publish different things, so adding them up would give a wrong total
-export const COUNTRY_NAMES = { CA: 'Canada', DE: 'Germany', GR: 'Greece', LU: 'Luxembourg', FR: 'France', GB: 'United Kingdom', BE: 'Belgium', DK: 'Denmark', IE: 'Ireland', FI: 'Finland', NO: 'Norway', SE: 'Sweden', US: 'United States', AU: 'Australia', BR: 'Brazil', TW: 'Taiwan', NZ: 'New Zealand' };
+export const COUNTRY_NAMES = { CA: 'Canada', MX: 'Mexico', DE: 'Germany', GR: 'Greece', LU: 'Luxembourg', FR: 'France', GB: 'United Kingdom', BE: 'Belgium', DK: 'Denmark', IE: 'Ireland', FI: 'Finland', NO: 'Norway', SE: 'Sweden', US: 'United States', AU: 'Australia', BR: 'Brazil', TW: 'Taiwan', NZ: 'New Zealand' };
 export const zonesOf = (country) => Object.keys(ZONES).filter((z) => ZONES[z].country === country && !ZONES[z].within);
 
 // The last 48 hours, or the given period: { from, to } in milliseconds.

@@ -18,6 +18,7 @@ import os
 import pathlib
 import re
 import sys
+import threading
 import time
 import unicodedata
 import urllib.error
@@ -1155,6 +1156,84 @@ def korea(a, b):
     return {'KR': m.days(12, 'Asia/Seoul')}
 
 
+def thailand(a, b):
+    """EGAT's system operator: one figure for the whole system, every minute."""
+    def read(d):
+        v = [x[1] for x in json.loads(text(f'https://www.sothailand.com/sysgen/api/hist/actual?timestamp={d:%d-%m-%Y}')).get('list') or [] if x[1] > 0]
+        return d, {'total': sum(v) / len(v)} if len(v) >= 1300 else {}
+    return {'TH': {d: v for d, v in pool(read, each_day(a, b), 3) if v}}
+
+
+def dominican(a, b):
+    """Organismo Coordinador: every plant by the hour, one day at a time. Which plant burns what is listed in src/america.js."""
+    src = (OUT.parents[2] / 'src/america.js').read_text(encoding='utf-8')
+    fuels = [(f, re.compile(r)) for f, r in re.findall(r"\['(\w+)', '([^']*)'\]", re.search(r'const OC = \[.*?\]\.map', src, re.S).group(0))]
+    kinds = {'EOLICA': 'wind', 'SOLAR': 'solar', 'HIDROELECTRICA': 'hydro'}
+    plain = lambda s: ''.join(c for c in unicodedata.normalize('NFD', s) if not unicodedata.combining(c)).upper().strip()
+
+    def read(d):
+        rows = json.loads(text(f'https://apps.oc.org.do/wsOCWebsiteChart/Service.asmx/GetPostDespachoJSon?Fecha={d:%m/%d/%Y}'))['GetPostDespacho'] or []
+        whole = next((r for r in rows if r['CENTRAL'] == 'Total Generado'), {})
+        on = [f'H{h}' for h in range(1, 25) if (whole.get(f'H{h}') or 0) > 0]
+        out = collections.defaultdict(float)
+        for r in rows if len(on) >= 22 else []:
+            kind, name = plain(r['GRUPO']), plain(r['CENTRAL'])
+            if kind != 'TOTALES':
+                out[kinds.get(kind) or next(f for f, x in fuels if x.search(name))] += sum(max(0, r[h] or 0) for h in on) / len(on)
+        return d, dict(out)
+    return {'DO': {d: v for d, v in pool(read, each_day(a, b), 3) if v}}
+
+
+def nigeria(a, b):
+    """NISO: a form that is opened once and then asked for each day. A row per plant, 24 hours. Which plants are hydro is listed in src/africa.js."""
+    hydro = re.compile(re.search(r'const HYDRO = /(.*?)/;', (OUT.parents[2] / 'src/africa.js').read_text(encoding='utf-8')).group(1))
+    url, local = 'https://niggrid.org/GenerationProfile2', threading.local()
+
+    def read(d):
+        if not hasattr(local, 'form'):
+            local.web = urllib.request.build_opener(urllib.request.HTTPCookieProcessor())
+            local.web.addheaders = [('User-Agent', 'GridTrackr/0.1 (+https://gridtrackr.com)')]
+            local.form = dict(re.findall(r'<input type="hidden" name="([^"]+)"[^>]*?value="([^"]*)"', local.web.open(url, timeout=90).read().decode()))
+        body = urllib.parse.urlencode({**local.form, 'ctl00$MainContent$txtReadingDate': f'{d:%Y/%m/%d}', 'ctl00$MainContent$btnGetReadings': 'Get Generation'}).encode()
+        for k in range(4):
+            try:
+                s = local.web.open(url, body, timeout=90).read().decode()
+                break
+            except OSError:
+                if k == 3:
+                    raise
+                time.sleep(5 * (k + 1))
+        rows = [[re.sub(r'<[^>]+>', '', c).strip() for c in re.findall(r'<td[^>]*>(.*?)</td>', r, re.S)] for r in re.findall(r'<tr.*?</tr>', s, re.S)]
+        rows = [(r[1].upper(), [max(0, float(x.replace(',', '') or 0)) for x in r[2:26]]) for r in rows if len(r) > 25 and r[1]]
+        on = [h for h in range(24) if sum(v[h] for _, v in rows) > 0]
+        out = {'hydro': 0, 'gas': 0}
+        for name, v in rows if len(on) >= 22 else []:
+            out['hydro' if hydro.search(name) else 'gas'] += sum(v[h] for h in on) / len(on)
+        return d, out if out['gas'] else {}
+    return {'NG': {d: v for d, v in pool(read, each_day(a, b), 2) if v}}
+
+
+def faroe(a, b):
+    """SEV: MWh per hour for each kind of plant, a month at a time."""
+    F = {'Oil': 'oil', 'Water': 'hydro', 'Wind': 'wind', 'Biogas': 'biomass', 'Solar': 'solar'}
+    m = Mean()
+    for _, rows in pool(lambda x, y: (x, json.loads(text(f'https://www.sev.fo/api/elproduction/search?type=item&group=motivepower&from={x:%Y%m%d}000000&to={y + DAY:%Y%m%d}000000'))), months(a, b), 2):
+        on = {r['date'] for r in rows if r['mwh'] > 0}
+        for r in rows:
+            d = dt.date.fromisoformat(r['date'][:10])
+            if r['date'] in on and a <= d <= b:
+                m.add(d, F.get(r['motivepower'], 'other'), r['mwh'])
+    return {'FO': m.days(1, 'UTC')}
+
+
+def mexico(a, b):
+    """CENACE shows only today, so its nine regions are read from our own store."""
+    out = {}
+    for z in ('BCA', 'BCS', 'CEN', 'NES', 'NOR', 'NTE', 'OCC', 'ORI', 'PEN'):
+        out |= own(f'zone=MX-{z}', f'MX-{z}', 'America/Mexico_City', 1, 8, 0)(a, b)
+    return out
+
+
 # Statistics Canada's sets: { our fuel: names there }. Definitions as in src/america.js; Saskatchewan has one figure a day.
 CANADA = {
     # Alberta: coal, dual fuel and gas as one figure until 2024
@@ -1289,7 +1368,9 @@ SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), 
            'AU-WA': (wa, dt.date(2020, 11, 4)), 'UY': (uy, dt.date(2019, 1, 1)), 'CY': (cy, dt.date(2018, 1, 1)), 'PE': (pe, dt.date(2018, 1, 1)),
            'LV': (latvia, dt.date(2018, 1, 1)), 'CR': (costa_rica, dt.date(2018, 1, 1)), 'BO': (bolivia, dt.date(2024, 3, 1)), 'GT': (guatemala, dt.date(2025, 7, 1)), 'BB': (barbados, dt.date(2023, 3, 10)),
            'MN': (mongolia, dt.date(2024, 1, 1)), 'LK': (sri_lanka, dt.date(2024, 1, 1)), 'KR': (korea, dt.date(2018, 1, 1)), 'CA': (canada, dt.date(2023, 6, 1)),
+           'TH': (thailand, dt.date(2024, 8, 1)), 'DO': (dominican, dt.date(2018, 1, 1)), 'NG': (nigeria, dt.date(2023, 1, 1)), 'FO': (faroe, dt.date(2022, 1, 1)),
            # only today is shown, so from the day we began to store them
+           'MX': (mexico, dt.date(2026, 12, 29)), 'PR': (own('zone=PR', 'PR', 'America/Puerto_Rico', 6, 8, 0), dt.date(2026, 12, 29)),
            'XK': (own('zone=XK', 'XK', 'Europe/Belgrade', 1, 8, 0), dt.date(2026, 12, 28)),
            'TR': (own('zone=TR', 'TR', 'Europe/Istanbul', 4, 8, 0), dt.date(2026, 12, 28)),
            'AX': (own('zone=AX', 'AX', 'Europe/Helsinki', 4, 8, 0), dt.date(2026, 12, 28)), 'EC': (own('zone=EC', 'EC', 'America/Guayaquil', 2, 8, 0), dt.date(2026, 12, 28)),
@@ -1305,8 +1386,8 @@ SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), 
            # these show only the current figures, so their history starts when we began to store them
            'RO': (ro, dt.date(2018, 1, 1)), 'MD': (own('zone=MD', 'MD', 'Europe/Chisinau', 6, 8, 0), dt.date(2026, 12, 27)), 'HR': (own('zone=HR', 'HR', 'Europe/Zagreb', 6, 8, 0), dt.date(2026, 12, 28)),
            'BA': (ba, dt.date(2020, 1, 1))}
-FILES = {'CA': 'CA-ON', 'DE': 'DE', 'LU': 'LU', 'FI': 'FI', 'US': 'US', 'US-REGIONS': 'US-TEX', 'BR': 'BR', 'AU': 'AU-NSW1', 'TW': 'TW', 'FR': 'FR', 'BE': 'BE', 'GB': 'GB-GBN', 'DK': 'DK1', 'IE': 'IE', 'NO': 'NO1', 'SE': 'SE1',
-         **{c: c for c in ('EE', 'PL', 'CZ', 'HU', 'SI', 'BG', 'LT', 'RO', 'MD', 'BA', 'IT', 'AU-WA', 'UY', 'CY', 'PE', 'IN', 'GE', 'LV', 'CR', 'BO', 'GT', 'BB', 'MN', 'LK', 'KR', 'XK', 'TR', 'AX', 'EC', 'PA', 'NI', 'HR', 'RE', 'GP', 'GF', 'MQ', 'COR')}}
+FILES = {'CA': 'CA-ON', 'MX': 'MX-CEN', 'DE': 'DE', 'LU': 'LU', 'FI': 'FI', 'US': 'US', 'US-REGIONS': 'US-TEX', 'BR': 'BR', 'AU': 'AU-NSW1', 'TW': 'TW', 'FR': 'FR', 'BE': 'BE', 'GB': 'GB-GBN', 'DK': 'DK1', 'IE': 'IE', 'NO': 'NO1', 'SE': 'SE1',
+         **{c: c for c in ('EE', 'PL', 'CZ', 'HU', 'SI', 'BG', 'LT', 'RO', 'MD', 'BA', 'IT', 'AU-WA', 'UY', 'CY', 'PE', 'IN', 'GE', 'LV', 'CR', 'BO', 'GT', 'BB', 'MN', 'LK', 'KR', 'TH', 'DO', 'NG', 'FO', 'PR', 'XK', 'TR', 'AX', 'EC', 'PA', 'NI', 'HR', 'RE', 'GP', 'GF', 'MQ', 'COR')}}
 
 # Read in full every day: our own store of Italy still fills with older months. Saved once two years are in.
 WHOLE = {'IT'}

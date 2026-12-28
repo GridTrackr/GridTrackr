@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-27",
+ "updated": "2026-12-28",
  "sources": {
   "smard": {
    "name": "Bundesnetzagentur | SMARD.de",
@@ -326,6 +326,39 @@
    "url": "https://energy-information.canada.ca/en/resources/high-frequency-electricity-data",
    "licence": "Statistics Canada Open Licence",
    "terms": "https://www.statcan.gc.ca/en/terms-conditions/open-licence"
+  },
+  "cenacemx": {
+   "name": "CENACE (Mexico)",
+   "url": "https://www.cenace.gob.mx/GraficaDemanda.aspx",
+   "licence": "No licence stated",
+   "caveat": "Not split by source."
+  },
+  "prepa": {
+   "name": "PREPA",
+   "url": "https://operationdata.prepa.pr.gov/",
+   "licence": "All rights reserved",
+   "caveat": "Gas and oil are split by whole percentages."
+  },
+  "ocdo": {
+   "name": "Organismo Coordinador (Dominican Republic)",
+   "url": "https://www.oc.org.do/",
+   "licence": "All rights reserved"
+  },
+  "egat": {
+   "name": "EGAT (System Operator)",
+   "url": "https://www.sothailand.com/sysgen/egat/",
+   "licence": "No licence stated",
+   "caveat": "Not split by source."
+  },
+  "niso": {
+   "name": "NISO (Nigeria)",
+   "url": "https://niggrid.org/GenerationProfile2",
+   "licence": "All rights reserved"
+  },
+  "sev": {
+   "name": "SEV",
+   "url": "https://www.sev.fo/",
+   "licence": "No licence stated"
   }
  },
  "zones": {
@@ -1819,6 +1852,191 @@
   "CA-NU": {
    "name": "Nunavut",
    "data": []
+  },
+  "TH": {
+   "name": "Thailand",
+   "data": [
+    [
+     "Generation",
+     "5 min",
+     "egat"
+    ]
+   ]
+  },
+  "NG": {
+   "name": "Nigeria",
+   "data": [
+    [
+     "Generation by fuel",
+     "hourly",
+     "niso"
+    ]
+   ]
+  },
+  "DO": {
+   "name": "Dominican Republic",
+   "data": [
+    [
+     "Generation by fuel",
+     "hourly",
+     "ocdo"
+    ]
+   ]
+  },
+  "PR": {
+   "name": "Puerto Rico",
+   "data": [
+    [
+     "Generation by fuel",
+     "10 min",
+     "prepa"
+    ]
+   ]
+  },
+  "FO": {
+   "name": "Faroe Islands",
+   "data": [
+    [
+     "Generation by fuel",
+     "hourly",
+     "sev"
+    ]
+   ]
+  },
+  "MX-BCA": {
+   "name": "Baja California",
+   "data": [
+    [
+     "Generation",
+     "hourly",
+     "cenacemx"
+    ],
+    [
+     "Load",
+     "hourly",
+     "cenacemx"
+    ]
+   ]
+  },
+  "MX-BCS": {
+   "name": "Baja California Sur",
+   "data": [
+    [
+     "Generation",
+     "hourly",
+     "cenacemx"
+    ],
+    [
+     "Load",
+     "hourly",
+     "cenacemx"
+    ]
+   ]
+  },
+  "MX-CEN": {
+   "name": "Central",
+   "data": [
+    [
+     "Generation",
+     "hourly",
+     "cenacemx"
+    ],
+    [
+     "Load",
+     "hourly",
+     "cenacemx"
+    ]
+   ]
+  },
+  "MX-NES": {
+   "name": "Northeast",
+   "data": [
+    [
+     "Generation",
+     "hourly",
+     "cenacemx"
+    ],
+    [
+     "Load",
+     "hourly",
+     "cenacemx"
+    ]
+   ]
+  },
+  "MX-NOR": {
+   "name": "Northwest",
+   "data": [
+    [
+     "Generation",
+     "hourly",
+     "cenacemx"
+    ],
+    [
+     "Load",
+     "hourly",
+     "cenacemx"
+    ]
+   ]
+  },
+  "MX-NTE": {
+   "name": "North",
+   "data": [
+    [
+     "Generation",
+     "hourly",
+     "cenacemx"
+    ],
+    [
+     "Load",
+     "hourly",
+     "cenacemx"
+    ]
+   ]
+  },
+  "MX-OCC": {
+   "name": "West",
+   "data": [
+    [
+     "Generation",
+     "hourly",
+     "cenacemx"
+    ],
+    [
+     "Load",
+     "hourly",
+     "cenacemx"
+    ]
+   ]
+  },
+  "MX-ORI": {
+   "name": "East",
+   "data": [
+    [
+     "Generation",
+     "hourly",
+     "cenacemx"
+    ],
+    [
+     "Load",
+     "hourly",
+     "cenacemx"
+    ]
+   ]
+  },
+  "MX-PEN": {
+   "name": "Peninsular",
+   "data": [
+    [
+     "Generation",
+     "hourly",
+     "cenacemx"
+    ],
+    [
+     "Load",
+     "hourly",
+     "cenacemx"
+    ]
+   ]
   }
  },
  "countries": {
@@ -2199,6 +2417,50 @@
     "CA-NU"
    ],
    "apart": true
+  },
+  "TH": {
+   "name": "Thailand",
+   "zones": [
+    "TH"
+   ]
+  },
+  "NG": {
+   "name": "Nigeria",
+   "zones": [
+    "NG"
+   ]
+  },
+  "DO": {
+   "name": "Dominican Republic",
+   "zones": [
+    "DO"
+   ]
+  },
+  "PR": {
+   "name": "Puerto Rico",
+   "zones": [
+    "PR"
+   ]
+  },
+  "FO": {
+   "name": "Faroe Islands",
+   "zones": [
+    "FO"
+   ]
+  },
+  "MX": {
+   "name": "Mexico",
+   "zones": [
+    "MX-BCA",
+    "MX-BCS",
+    "MX-CEN",
+    "MX-NES",
+    "MX-NOR",
+    "MX-NTE",
+    "MX-OCC",
+    "MX-ORI",
+    "MX-PEN"
+   ]
   }
  }
 }

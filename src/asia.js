@@ -133,3 +133,18 @@ export async function tr() {
   for (const { zaman, deger } of lists[1]) if (deger > 0 && out[start(zaman)]) out[start(zaman)].load = deger;
   return out;
 }
+
+/* ---------------- Thailand: EGAT's system operator, one reading a minute, averaged per five, since August 2024 ---------------- */
+export async function th({ since, until }) {
+  const ahead = 7 * HOUR, mean = new Map();
+  for (const { d, list } of await Promise.all(daysOf({ since, until }, ahead).map(async (d) => ({ d, ...(await getJson(`https://www.sothailand.com/sysgen/api/hist/actual?timestamp=${d.split('-').reverse().join('-')}`)) })))) {
+    for (const [s, mw] of list || []) {
+      const ms = Math.floor((Date.parse(`${d}T00:00Z`) - ahead + s * 1000) / FIVE) * FIVE, x = mean.get(ms) || [0, 0];
+      if (mw > 0 && ms >= since && ms < until) mean.set(ms, [x[0] + mw, x[1] + 1]);
+    }
+  }
+  return build([...mean].map(([ms, [sum, n]]) => [ms, 'total', sum / n]), {
+    resolution: 'PT5M', source: { name: 'EGAT (System Operator)', url: 'https://www.sothailand.com/sysgen/egat/', licence: NONE, credit: 'Electricity Generating Authority of Thailand (EGAT)' },
+    note: "EGAT's system generation, which it does not split by source here.",
+  });
+}

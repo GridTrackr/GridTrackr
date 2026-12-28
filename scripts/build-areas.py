@@ -4,6 +4,7 @@ Input (Natural Earth, public domain, https://github.com/nvkelso/natural-earth-ve
   ne_10m_admin_0_map_units.geojson and ne_10m_admin_1_states_provinces.geojson
 
     python -I scripts/build-areas.py map_units.geojson admin_1.geojson public/data/areas.json
+    python -I scripts/build-areas.py map_units.geojson admin_1.geojson public/data/areas.json MX,TH   (only these countries)
 
 Only the parts a grid operator's data covers are included: mainland France (Corsica and the overseas places on their own),
 the lower 48 US states, Australia without the Northern Territory, Cyprus without the north, Ecuador without the Galápagos. Coasts are generous on purpose, because the map draws its own water on top.
@@ -18,6 +19,7 @@ UNITS = {'France': ('FR', 'FR'), 'Belgium': ('BE', 'BE'), 'Ireland': ('IE', 'IE'
 UNITS |= {k: ('BE', 'BE') for k in ('Flemish Region', 'Walloon Region', 'Brussels Capital Region', 'Flemish', 'Walloon', 'Brussels')}
 UNITS |= {'Estonia': ('EE', 'EE'), 'Lithuania': ('LT', 'LT'), 'Poland': ('PL', 'PL'), 'Czechia': ('CZ', 'CZ'), 'Hungary': ('HU', 'HU'), 'Slovenia': ('SI', 'SI'), 'Italy': ('IT', 'IT'), 'Romania': ('RO', 'RO'),
           'Bulgaria': ('BG', 'BG'), 'Greece': ('GR', 'GR'), 'India': ('IN', 'IN'), 'Bangladesh': ('BD', 'BD'), 'Georgia': ('GE', 'GE'), 'Aland': ('AX', 'AX'), **{k: (v, v) for k, v in {'Latvia': 'LV', 'Costa Rica': 'CR', 'Bolivia': 'BO', 'Guatemala': 'GT', 'Barbados': 'BB', 'Ecuador': 'EC', 'Panama': 'PA', 'Nicaragua': 'NI', 'Turkey': 'TR', 'Mongolia': 'MN', 'Sri Lanka': 'LK', 'South Korea': 'KR', 'Kosovo': 'XK'}.items()}, 'Ajaria': ('GE', 'GE'), 'Moldova': ('MD', 'MD'), **{k: ('BA', 'BA') for k in ('Bosnia and Herzegovina', 'Republic Srpska', 'Brcko District')}}
+UNITS |= {'Nigeria': ('NG', 'NG'), 'Thailand': ('TH', 'TH'), 'Dominican Republic': ('DO', 'DO'), 'Puerto Rico': ('PR', 'PR'), 'Faroe Islands': ('FO', 'FO')}
 STATES = {'New South Wales': 'AU-NSW1', 'Australian Capital Territory': 'AU-NSW1', 'Jervis Bay Territory': 'AU-NSW1', 'Queensland': 'AU-QLD1',
           'Victoria': 'AU-VIC1', 'South Australia': 'AU-SA1', 'Tasmania': 'AU-TAS1', 'Western Australia': 'AU-WA',
           'Nordjylland': 'DK1', 'Midtjylland': 'DK1', 'Syddanmark': 'DK1', 'Hovedstaden': 'DK2', 'Sjaælland': 'DK2', 'Sjælland': 'DK2'}
@@ -27,6 +29,11 @@ STATES |= {f'SE-{s}': z for z, v in {'SE1': 'BD', 'SE2': 'AC Z Y X', 'SE3': 'W S
 # Brazil's subsystems follow the states, by their ISO code
 STATES |= {f'BR-{s}': z for z, v in {'BR-N': 'AM AP PA TO MA RR', 'BR-NE': 'PI CE RN PB PE AL SE BA', 'BR-S': 'PR SC RS', 'BR-SE': 'ES MG RJ SP GO DF MT MS AC RO'}.items() for s in v.split()}
 STATES |= {f'NZ-{s}': 'NZ-N' if s in 'AUK WKO WGN MWT TKI NTL BOP GIS HKB' else 'NZ-S' for s in 'AUK WKO WGN MWT TKI NTL BOP GIS HKB STL MBH NSN TAS WTC OTA CAN'.split()}
+# Mexico's nine control regions, by the states they mainly cover; a few run a little across a state border
+MEXICO = {'BCA': ['Baja California'], 'BCS': ['Baja California Sur'], 'NOR': ['Sonora', 'Sinaloa'], 'NTE': ['Chihuahua', 'Durango'], 'NES': ['Coahuila', 'Nuevo León', 'Tamaulipas'],
+          'OCC': ['Nayarit', 'Jalisco', 'Colima', 'Michoacán', 'Guanajuato', 'Querétaro', 'Aguascalientes', 'Zacatecas', 'San Luis Potosí'], 'CEN': ['México', 'Morelos', 'Hidalgo', 'Distrito Federal'],
+          'ORI': ['Veracruz', 'Puebla', 'Tlaxcala', 'Guerrero', 'Oaxaca', 'Chiapas', 'Tabasco'], 'PEN': ['Campeche', 'Yucatán', 'Quintana Roo']}
+STATES |= {f'MX {s}': f'MX-{z}' for z, v in MEXICO.items() for s in v}
 KEEP = {'US': (-126, 24, -66, 50), 'FR': (-6, 41, 10, 52), 'AU': (112, -45, 155, -9), 'BR': (-75, -34.5, -34, 6), 'NZ': (166, -47.5, 179, -34), 'EC': (-82, -6, -75, 2), 'CR': (-86.5, 8, -82, 12)}  # lon/lat box; parts outside are left out
 
 
@@ -50,7 +57,7 @@ def simplify(p, tol):
     return [p[i] for i in sorted(keep)]
 
 
-def main(units, states, dst):
+def main(units, states, dst, only=''):
     zones, seen = {}, set()
 
     def add(country, zone, geom):
@@ -61,7 +68,7 @@ def main(units, states, dst):
                 continue
             rings = []
             for r in poly:
-                s = [[round(x, 3), round(y, 3)] for x, y in simplify([q[:2] for q in r], 0.01 if country in ('US', 'AU', 'BR', 'IN') else 0.004)]
+                s = [[round(x, 3), round(y, 3)] for x, y in simplify([q[:2] for q in r], 0.01 if country in ('US', 'AU', 'BR', 'IN', 'MX') else 0.004)]
                 if len(s) >= 4:
                     rings.append(s)
             if rings:
@@ -76,13 +83,15 @@ def main(units, states, dst):
             add(*UNITS[name], f['geometry'])
     for f in json.load(open(states, encoding='utf-8'))['features']:
         p = f['properties']
-        if p['iso_a2'] in ('AU', 'DK', 'BR', 'NZ', 'NO', 'SE'):
-            z = STATES.get(p['name']) or STATES.get(p['iso_3166_2'])
+        if p['iso_a2'] in ('AU', 'DK', 'BR', 'NZ', 'NO', 'SE', 'MX'):
+            z = STATES.get(f"{p['iso_a2']} {p['name']}") or STATES.get(p['name']) or STATES.get(p['iso_3166_2'])
             print(p['iso_a2'], p['name'], '->', z)
             if z:
                 add(p['iso_a2'], z, f['geometry'])
     print('units found:', sorted(seen))
     out = [{'type': 'Feature', 'properties': {'country': c, 'zone': z}, 'geometry': {'type': 'MultiPolygon', 'coordinates': m}} for (c, z), m in zones.items()]
+    if only:  # the other outlines stay as they are
+        out = [f for f in json.load(open(dst, encoding='utf-8'))['features'] if f['properties']['country'] not in only.split(',')] + [f for f in out if f['properties']['country'] in only.split(',')]
     json.dump({'type': 'FeatureCollection', 'features': out}, open(dst, 'w', encoding='utf-8'), separators=(',', ':'))
     print({z: len(m) for (c, z), m in zones.items()})
 
