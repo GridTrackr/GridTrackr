@@ -47,11 +47,10 @@ export const fuelOf = (type) => TYPE[type] || 'other';
 
 /* ---------------- The newest hours, where the metered figures come a day or more later ---------------- */
 // Collected into KV under "entsoe": { at, zones: { NO1: { from, step, series: { fuel: [MW] }, load: [MW] } } }, the last three days.
-const BE = '10YBE----------2', IT = '10YIT-GRTN-----B', KEEP = 72 * HOUR;
-// Each type goes where the metered figures before it have it: Elhub counts everything burnt or unnamed as thermal; Sweden leaves its heat and power plants unnamed; Elia has waste in other; Terna has one figure for wind and one for everything burnt.
+const BE = '10YBE----------2', KEEP = 72 * HOUR;
+// Each type goes where the metered figures before it have it: Elhub counts everything burnt or unnamed as thermal; Sweden leaves its heat and power plants unnamed; Elia has waste in other.
 const PLAIN = { B10: 'hydro', B11: 'hydro', B12: 'hydro', B14: 'nuclear', B16: 'solar', B18: 'wind_offshore', B19: 'wind_onshore' };
-const FUEL = { N: (t) => PLAIN[t] || 'thermal', S: (t) => PLAIN[t] || 'other', B: (t) => (t === 'B17' ? 'other' : fuelOf(t)),
-  I: (t) => (PLAIN[t] || ({ B09: 'geothermal', B25: 'storage' }[t] || 'thermal')).replace(/_o..?shore$/, '') };
+const FUEL = { N: (t) => PLAIN[t] || 'thermal', S: (t) => PLAIN[t] || 'other', B: (t) => (t === 'B17' ? 'other' : fuelOf(t)) };
 const RESTS = ['B10', 'B25']; // left empty while they stand still
 
 export function tidy(gen, use, fuel) {
@@ -71,13 +70,6 @@ export function tidy(gen, use, fuel) {
   return { from, step, series, ...(load.size && { load: line(Math.max(...load.keys()), (ms) => load.get(ms) ?? null) }) };
 }
 
-// Italy's newest quarters can come in before all of the country is in them. Load never falls by a tenth in a quarter of an hour, so both lines end where it seems to.
-export function whole(z) {
-  if (!z.load) return z;
-  const late = Math.max(1, z.load.length - Math.round((4 * HOUR) / z.step)), drop = z.load.findIndex((v, i) => i >= late && (v === null || v < 0.9 * z.load[i - 1])), n = drop < 0 ? z.load.length : drop;
-  return { ...z, series: Object.fromEntries(Object.entries(z.series).map(([f, v]) => [f, v.slice(0, n)])), load: z.load.slice(0, n) };
-}
-
 // Puts newly read hours on to those kept before them, and drops what is older than three days.
 export function join(old, z) {
   if (!old || old.step !== z.step || (z.from - old.from) % z.step || z.from < old.from || z.from > old.from + Object.values(old.series)[0].length * old.step) return z;
@@ -95,9 +87,8 @@ export async function collectEntsoe(env) {
     const span = { since: now - (all || !old[zone] ? KEEP : 8 * HOUR), until: now };
     try {
       // Sweden's load by zone jumps by thousands of MW here, so it stays with eSett; Belgium's is newer at Elia.
-      const [gen, use] = await Promise.all([generation(span, env, area), 'NI'.includes(zone[0]) ? load(span, env, area) : []]);
-      const z = tidy(gen, use, FUEL[zone[0]]);
-      zones[zone] = join(old[zone], zone === 'IT' ? whole(z) : z);
+      const [gen, use] = await Promise.all([generation(span, env, area), zone[0] === 'N' ? load(span, env, area) : []]);
+      zones[zone] = join(old[zone], tidy(gen, use, FUEL[zone[0]]));
     } catch (e) {
       if (!last) return true;
       console.error('collectEntsoe', zone, e.message);
@@ -105,7 +96,7 @@ export async function collectEntsoe(env) {
     }
   };
   const again = []; // one zone at a time, gently, and once more at the end for those it did not answer
-  for (const x of Object.entries({ ...AREA, BE, IT })) if (await read(x)) again.push(x);
+  for (const x of Object.entries({ ...AREA, BE })) if (await read(x)) again.push(x);
   for (const x of again) await read(x, true);
   await env.GT.put('entsoe', JSON.stringify({ at: iso(now), zones }));
 }
@@ -116,8 +107,6 @@ export async function withNewest(out, zone, { since, until }, env) {
   if (until < Date.now() - KEEP || !env?.GT) return out;
   const z = (await env.GT.get('entsoe', 'json').catch(() => null))?.zones?.[zone];
   if (!z) return out;
-  // What Italian producers use on site is not in ENTSO-E's figures, neither in generation nor in load. The live view leaves it out of Terna's too, so that both parts measure the same.
-  const cut = zone === 'IT' && until - since < 72 * HOUR && out.series.other && out.load, site = cut && new Map(out.t.map((x, i) => [x, out.series.other[i]]));
   // [ms, MW] on the metered figures' own time step, from the first step after them; a step counts once all of it is there.
   const after = (t, v, step) => {
     const got = [], start = t.length ? Date.parse(t.at(-1)) + step : Math.ceil(Math.max(since, z.from) / step) * step;
@@ -129,7 +118,6 @@ export async function withNewest(out, zone, { since, until }, env) {
   };
   const fresh = Object.entries(z.series).filter(([f, v]) => out.series[f] || v.some((x) => x)).flatMap(([f, v]) => after(out.t, v, RES[out.resolution]).map(([ms, x]) => [ms, f, x]));
   if (!fresh.length) return out;
-  if (cut) out = { ...out, series: Object.fromEntries(Object.entries(out.series).filter(([f]) => f !== 'other')), load: { ...out.load, mw: out.load.mw.map((v, i) => (v === null || site.get(out.load.t[i]) == null ? null : v - site.get(out.load.t[i]))) }, note: 'Net generation and load, without what producers use on site.' };
   const from = until > Date.now() ? Math.min(since - 1, Math.max(...fresh.map((r) => r[0])) - 48 * HOUR) : -Infinity, keep = (r) => r[0] > from, { load: l } = out;
   const lrows = l ? [...l.t.map((x, i) => [Date.parse(x), l.mw[i]]), ...(z.load ? after(l.t, z.load, RES[l.resolution]) : [])] : [];
   return build([...Object.entries(out.series).flatMap(([f, v]) => v.map((x, i) => [Date.parse(out.t[i]), f, x])), ...fresh].filter(keep), {

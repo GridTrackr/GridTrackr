@@ -686,7 +686,7 @@ const ALL = {
   CZ: { country: 'CZ', name: 'Czech Republic', fn: cz },
   HU: { country: 'HU', name: 'Hungary', fn: hu },
   SI: { country: 'SI', name: 'Slovenia', fn: si },
-  IT: { country: 'IT', name: 'Italy', fn: it, newest: true },
+  IT: { country: 'IT', name: 'Italy', fn: it },
   RO: { country: 'RO', name: 'Romania', fn: stored, arg: 'RO' },
   BG: { country: 'BG', name: 'Bulgaria', fn: bg },
   MD: { country: 'MD', name: 'Moldova', fn: stored, arg: 'MD' },
