@@ -49,7 +49,7 @@ async function de({ since, until }, env, R) {
 // its forecast stands in, marked as an estimate. Hours that stay incomplete are left out by the page.
 const AREAS = { wind_onshore: [4067, ['50Hertz', 'Amprion', 'TenneT', 'TransnetBW']], wind_offshore: [1225, ['50Hertz', 'TenneT']], solar: [4068, ['50Hertz', 'Amprion', 'TenneT', 'TransnetBW']] };
 async function byArea(base, ts, rows, R) {
-  const guess = new Set(), also = new Set(), site = {}, times = [...new Set(rows.filter((r) => r[1] === 'biomass').map((r) => r[0]))];
+  const guess = new Set(), also = new Set(), ahead = new Map(), site = {}, times = [...new Set(rows.filter((r) => r[1] === 'biomass').map((r) => r[0]))];
   await Promise.all(Object.entries(AREAS).map(async ([fuel, [id, areas]]) => {
     const have = new Set(rows.filter((r) => r[1] === fuel).map((r) => r[0])), gap = times.filter((ms) => !have.has(ms));
     if (gap.length < 8) return; // the newest quarters often come in one by one
@@ -67,11 +67,14 @@ async function byArea(base, ts, rows, R) {
         const v = parts.map((own, i) => own.get(ms) ?? (areas[i] === 'Amprion' ? plan.get(ms) : undefined));
         if (v.some((x) => x === undefined || x === null)) continue;
         rows.push([ms, fuel, v.reduce((t, x) => t + x, 0)]);
+        if (plan.has(ms)) ahead.set(ms, plan.get(ms));
         if (plan.get(ms) > 0) guess.add(fuel);
       }
     } catch (e) { console.error('Germany by area', fuel, e.message); } // then it stays empty, as before
   }));
-  return { ...(guess.size && { est: [...guess], estBy: 'Amprion' }), ...(also.size && { also: [...also] }) };
+  const t = [...ahead.keys()].sort((a, b) => a - b);
+  return { ...(guess.size && { est: [...guess], estBy: 'Amprion', est_method: [{ fuels: ['solar'], how: "Measured solar of the 50Hertz, TenneT and TransnetBW areas, plus Amprion's own forecast for its area until its measured solar is published",
+    sources: [{ name: 'Amprion', url: 'https://www.amprion.net/' }], forecast: { resolution: 'PT15M', t: t.map(iso), mw: t.map((ms) => Math.round(ahead.get(ms) * 10) / 10) } }] }), ...(also.size && { also: [...also] }) };
 }
 // Amprion's own solar figures: [ms, forecast, measured or null].
 async function amprionSolar(gap) {

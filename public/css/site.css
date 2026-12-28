@@ -98,6 +98,18 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .mix td { padding-top: 6px; padding-bottom: 6px; }
 .mix td:first-child { white-space: nowrap; }
 .mix .len { width: 40%; }
+/* an estimate, and how it was made */
+[data-est] { cursor: pointer; }
+.est { padding: 0; text-decoration: underline dotted var(--dim); text-underline-offset: 3px; }
+[data-est]:hover .est { text-decoration-color: var(--text); }
+.mix .how td { border-top: 0; padding: 2px 0 12px; white-space: normal; text-align: left; }
+.how dl { margin: 0; padding: 10px 12px; background: var(--hover); border-radius: 6px; font-size: 12px; line-height: 1.5; display: grid; gap: 8px; }
+.how dl > div { display: grid; grid-template-columns: 64px 1fr; gap: 12px; }
+.how h3 { margin: 0; padding: 10px 12px 0; background: var(--hover); border-radius: 6px 6px 0 0; font-size: 12px; font-weight: 600; }
+.how h3 + dl { border-radius: 0 0 6px 6px; padding-top: 6px; }
+.how dt { color: var(--dim); }
+.how dd { margin: 0; overflow-wrap: anywhere; }
+.how b { font-weight: 600; }
 .mix .len i { display: block; height: 10px; min-width: 2px; margin: 0; }
 .fi { width: 20px; height: 20px; margin: -2px 10px -2px 0; vertical-align: middle; fill: none; stroke: color-mix(in srgb, var(--c) 86%, #000); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 

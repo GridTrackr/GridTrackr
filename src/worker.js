@@ -7,7 +7,8 @@
 //                                where only the split by fuel is quarterly, it is in "by_quarter" beside the monthly totals
 //   &daily=1                     one figure per calendar day (average MW) as far back as there is, or &from=2026-01-01&to=2027-01-01 for a part
 //   &measured=1                  figures as published only. Otherwise mixed figures ("thermal", "rest") are shared out over their fuels, as on the map: est names the
-//                                fuels that are estimated this way, est_sources where the shares are from, and measured has the published figures they replace
+//                                fuels that are estimated this way, est_sources where the shares are from, est_method the GWh
+//                                behind the shares, enough to work every estimate out again, and measured the published figures they replace
 //   &daily=eia                   the US regions' daily totals in MWh straight from EIA, for scripts/history.py; needs from and to, up to 400 days
 // Every 5 minutes (cron trigger) the Worker also collects AEMO's newest Australian files and Taipower's current figures into KV (binding GT),
 // every 10 minutes those of Romania, Moldova, Lithuania, Croatia, Bosnia, Mexico and Puerto Rico, and every half hour those of the French islands, Italy's (from Terna, once its key is set)
@@ -19,7 +20,7 @@ import { OFF } from '../public/js/off.js';
 import { nameFuel, mixed, spread, joinDays, dayOf } from '../public/js/fuels.js';
 
 const CACHE_SECONDS = 300;
-const EDITION = 22; // raise it when figures are corrected, so that no answer stored before that is served again
+const EDITION = 23; // raise it when figures are corrected, so that no answer stored before that is served again
 const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), {
   status,
   headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', ...extra },

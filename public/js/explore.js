@@ -1,7 +1,8 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
 import { makeMap, zoomFor } from '/js/map.js?v=34';
-import { power, dominant, colorOf, OTHER, nameFuel } from '/js/power.js?v=39';
+import { power, dominant, colorOf, OTHER, nameFuel, monthOf } from '/js/power.js?v=40';
+import { explain } from '/js/method.js?v=1';
 import { makePeriod, bins, total, native, nameOf, hours } from '/js/period.js?v=11';
 import { icon } from '/js/icons.js?v=3';
 
@@ -25,11 +26,14 @@ function openZone(k) { detail(selected, k); history.replaceState(null, '', `#${k
 let cited = { fuels: [], generation: [], load: [] };
 const EXTRA = { TenneT: { name: 'TenneT', url: 'https://netztransparenz.tennet.eu/' }, Amprion: { name: 'Amprion', url: 'https://www.amprion.net/' },
   'ENTSO-E': { name: 'ENTSO-E', url: 'https://transparency.entsoe.eu/', licence: 'CC BY 4.0', terms: 'https://creativecommons.org/licenses/by/4.0/' } };
-function sourceLine(section, d, extra = []) {
+const behind = (section, d) => {
   const all = cited[section].filter((k) => d.source || !countries[selected]?.total?.includes(k)).map((k) => cov.sources[k]).filter((x, i, a) => a.findIndex((y) => y.name === x.name) === i); // each operator once; one that gives a country's live total is not in the daily files
   const said = all.filter((x) => d.source?.name.includes(x.name.split(' ')[0])); // where a country has several, the ones behind this very period
   const mine = !said.length ? all : section === 'load' && ['Elhub', 'Statnett'].every((n) => said.some((x) => x.name === n)) ? said.filter((x) => x.name === 'Statnett') : section === 'load' ? said.filter((x) => x.name !== 'Transpower') : said; // Norway's live load is all Statnett's, and Transpower shows no load
-  const list = [...mine, ...extra.filter(Boolean).map((k) => EXTRA[k] || k)].filter((s, i, a) => a.findIndex((y) => y.name === s.name) === i);
+  return mine;
+};
+function sourceLine(section, d, extra = []) {
+  const list = [...behind(section, d), ...extra.filter(Boolean).map((k) => EXTRA[k] || k)].filter((s, i, a) => a.findIndex((y) => y.name === s.name) === i);
   return `<p class="src">Source${list.length > 1 ? 's' : ''}: ${list.map((x) => {
     const licence = !x.licence || d.source?.licence?.startsWith('No licence') || x.credit || x.licence === 'No licence stated' ? '' : x.terms ? ` (<a href="${esc(x.terms)}" target="_blank" rel="noopener license">${esc(x.licence)}</a>)` : ` (${esc(x.licence)})`;
     return `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>${licence}`;
@@ -158,6 +162,7 @@ function quarterTicks(from, to) {
   for (let q = new Date(d.getFullYear(), d.getMonth() - (d.getMonth() % 3), 1); q < to; q = new Date(q.getFullYear(), q.getMonth() + 3, 1)) out.push([+q + 45 * 864e5, `Q${q.getMonth() / 3 + 1}${!out.length || !q.getMonth() ? ` ${q.getFullYear()}` : ''}`]);
   return out;
 }
+let opened = ''; // the estimate whose method is open, as place and fuel
 async function draw(tries = 3) { // tries: how often it may ask again by itself
   const box = document.getElementById('live'), id = zone, asked = span;
   let mine = asked;
@@ -185,7 +190,8 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   const own = [d.resolution, d.load?.resolution].map(native).reduce((a, b) => (b < a ? b : a)), both = !!d.finer; // the menu offers what this data has
   mine = { ...asked, ...d.span, step: now.step(own, both) };
   if (both && mine.step === 'm') d = { ...d, ...d.finer }; // the months, which have no fuels
-  const fuels = Object.keys(d.series), G0 = trim(bins(d.t, fuels.map((f) => d.series[f]), d.resolution, mine.step));
+  const fuels = Object.keys(d.series), was = Object.keys(d.measured || {}), columns = [...fuels.map((f) => d.series[f]), ...was.map((f) => d.measured[f])]; // was: the published figures behind the estimates
+  const Gall = trim(bins(d.t, columns, d.resolution, mine.step)), G0 = { ...Gall, cols: Gall.cols.slice(0, fuels.length) }, M0 = Gall.cols.slice(fuels.length);
   const n = G0.t.length;
   const called = (f, est) => (both && f === 'total' && fuels.length > 1 ? 'Not split by fuel' : nameFuel(id, f, est)); // quarters without a split beside those that have one
   if (!n) { lackAll(box, `${id} ${mine.kind}`); return; }
@@ -262,7 +268,7 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   };
   const when = (b, i, res) => (long ? nameOf(KIND[b.step], new Date(b.t[i])) + cover(b.sums[i], b.t[i], b.end[i], res) : `${fmtTime(b.t[i])}${native(res) > Math.max(mine.step, own) ? ` · ${RES[res]} data` : ''}`); // name the source's step only when it is coarser than the one picked
   // At rest: the newest reading when live, otherwise the total of the whole period.
-  const sumG = total(d.t, fuels.map((f) => d.series[f]), d.resolution), sumL = hasLoad ? total(d.load.t, [d.load.mw], d.load.resolution) : null;
+  const sumA = total(d.t, columns, d.resolution), sumG = { ...sumA, cols: sumA.cols.slice(0, fuels.length) }, sumM = sumA.cols.slice(fuels.length), sumL = hasLoad ? total(d.load.t, [d.load.mw], d.load.resolution) : null;
   // Norway's newest hours are a total only: the table by fuel then stays at the last hour that has the fuels.
   const known = (i) => { const has = (j) => G0.cols.some((c, k) => fuels[k] !== 'total' && c[j] != null); let j = i; while (j > 0 && !has(j)) j--; return has(j) ? j : i; };
   const first = mine.kind === 'live' ? G0.cols.map((c) => c[known(n - 1)]) : sumG.cols;
@@ -279,7 +285,7 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     ${sourceLine('fuels', d, [...(d.also || []), d.estBy, ...(d.est_sources || [])])}</section>
     <section><div class="tools"><h2>Generation</h2><select id="step" aria-label="Time step">${now.menu(own, both)}</select></div>${chart(HG, G.g, 'Generation by fuel, stacked')}${sourceLine('generation', d, [...(d.also || []), ...(d.est ? d.est_sources || [d.estBy] : [])])}</section>` : lackFuels() + lackChart('Generation')}
     ${L ? `<section>${gen ? `<div class="tools"><h2>${LOAD()}</h2>${key}</div>` : `<div class="tools"><h2>${LOAD()}</h2><select id="step" aria-label="Time step">${now.menu(own, both)}</select></div>`}${chart(HL, L.g, LOAD())}${sourceLine('load', d, [FT.length && 'ENTSO-E'])}</section>` : lackChart(LOAD())}`;
-  const put = (vals, load, whenG, whenL, energy, mix = vals, whenF = '') => {
+  const put = (vals, load, whenG, whenL, energy, mix = vals, whenF = '', base = sumM, from = -Infinity, to = Infinity) => { // base: what was published for the time from-to
     const tot = stacked(vals).at(-1) || 0, u = energy ? scale(Math.max(tot, load || 0), true) : power1, same = !L || whenG === whenL;
     const figure = (name, v, when) => `<div><span>${name}</span><b>${u.num(v)}<small>${u.name}</small></b>${same ? '' : `<div class="when">${when}</div>`}</div>`;
     box.querySelector('#now').innerHTML = (gen ? figure('Generation', tot, whenG) : lackFigure('Generation')) + (L ? figure(LOAD(), load, whenL) : lackFigure(LOAD()));
@@ -290,11 +296,11 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     const most = Math.max(...mix.map(pos)) || 1, all = stacked(mix).at(-1);
     const row = (f, v, tip, est) => {
       const share = all ? (pos(v) / all) * 100 : 0;
-      return `<tr${tip ? ` title="${esc(tip)}"` : ''}><td style="--c:${colorOf(f)}">${icon(f)}${esc(called(f, est))}</td><td class="len"><i style="width:${((pos(v) / most) * 100).toFixed(1)}%;background:${colorOf(f)}"></i></td><td>${est && v != null ? '~' : ''}${u.num(v)}</td><td class="q">${v == null ? '' : `${share > 0 && share < 0.5 ? '&lt;1' : Math.round(share)}%`}</td></tr>`;
+      return `<tr${tip ? ` title="${esc(tip)}"` : ''}${est ? ` data-est="${f}"` : ''}><td style="--c:${colorOf(f)}">${icon(f)}${esc(called(f, est))}</td><td class="len"><i style="width:${((pos(v) / most) * 100).toFixed(1)}%;background:${colorOf(f)}"></i></td><td>${est && v != null ? `<button class="est" aria-expanded="${opened === `${id} ${f}`}" aria-label="~${u.num(v)} ${u.name}, how this is estimated">~${u.num(v)}</button>` : u.num(v)}</td><td class="q">${v == null ? '' : `${share > 0 && share < 0.5 ? '&lt;1' : Math.round(share)}%`}</td></tr>`;
     };
     box.querySelector('.mix tbody').innerHTML = rows.map((k) => {
       const f = fuels[k], est = d.est?.includes(f);
-      return row(f, mix[k], est ? `Estimated from ${d.estBy ? `${d.estBy}'s forecast` : id === 'CN' ? 'the yearly shares' : d.est_sources[0].name}` : f === 'other' ? OTHER[selected] : '', est);
+      return row(f, mix[k], est ? 'How this is estimated' : f === 'other' ? OTHER[selected] : '', est) + (est && opened === `${id} ${f}` && mix[k] != null ? `<tr class="how"><td colspan="4">${explain({ d, f, v: mix[k], base: Object.fromEntries(was.map((k, i) => [k, base[i]])), from, to, u, energy, name: called(f, true), by: behind('generation', d), month: monthOf(d) })}</td></tr>` : '');
     }).join('');
   };
   // The box beside the finger or mouse: the fuel pointed at with its amount, the total above the colours, and the load on the second chart.
@@ -323,13 +329,20 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     tip.style.left = `${Math.max(0, at0 + 12 + w <= wide ? at0 + 12 : at0 - 12 - w)}px`;
     tip.style.top = `${touch ? 0 : Math.max(0, Math.min(tip.parentNode.clientHeight - h, py * by - h / 2))}px`; // on a touch screen out of the finger's way
   };
-  const at = (i, j, live) => { const age = (b, k) => (live && b.end[k] ? ` · ${ago(b.end[k])}` : ''), f = known(i), col = (x) => G0.cols.map((c) => c[x]); put(col(i), LV[j], when(G0, i, d.resolution) + age(G0, i), L && when(L0, j, d.load.resolution) + age(L0, j), long, col(f), f === i ? '' : live ? ago(G0.end[f]) : when(G0, f, d.resolution)); };
+  const at = (i, j, live) => { const age = (b, k) => (live && b.end[k] ? ` · ${ago(b.end[k])}` : ''), f = known(i), col = (x) => G0.cols.map((c) => c[x]); put(col(i), LV[j], when(G0, i, d.resolution) + age(G0, i), L && when(L0, j, d.load.resolution) + age(L0, j), long, col(f), f === i ? '' : live ? ago(G0.end[f]) : when(G0, f, d.resolution), M0.map((c) => c[f]), G0.t[f], G0.end[f]); };
   if (sumL) { const got = total(keep.map((i) => d.load.t[i]), [], d.load.resolution); sumL.hours = got.hours; sumL.n = got.n; }
   const name = (s, t, res) => `Total ${mine.name ? `for ${mine.name}` : `since ${new Date(t[0]).getFullYear()}`}${cover(s, mine.from ?? t[0], mine.to ?? t.at(-1) + (typeof native(res) === 'string' ? hours(t.at(-1), native(res)) : 0) * 3600e3, res)}`;
   const menu = box.querySelector('#step');
   menu.addEventListener('change', () => now.pick(menu.value, both));
   const charts = [...box.querySelectorAll('.chart')], curs = charts.map((c) => c.querySelector('.cursor'));
   const line = (px) => curs.forEach((c) => { c.setAttribute('x1', px); c.setAttribute('x2', px); });
+  box.querySelector('.mix tbody')?.addEventListener('click', (e) => { // an estimate shows how it was made, and hides it again
+    const f = e.target.closest('[data-est]')?.dataset.est;
+    if (!f) return;
+    opened = opened === `${id} ${f}` ? '' : `${id} ${f}`;
+    rest();
+    box.querySelector(`[data-est="${f}"] .est`)?.focus({ preventScroll: true });
+  });
   const rest = () => { line(-10); hide(); if (mine.kind === 'live') at(n - 1, LV.length - 1, true); else put(sumG.cols, sumL?.cols[0], name(sumG, d.t, d.resolution), sumL && name(sumL, d.load.t, d.load.resolution), true); };
   rest();
   const head = box.querySelector('#now').parentNode;

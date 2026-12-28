@@ -60,6 +60,13 @@ def brazil(month):
     return {k: round(v, 1) for k, v in sums.items() if v > 0}
 
 
+def china():
+    """The figures per year for the split, and in words where each comes from: shown when an estimate is clicked."""
+    years = {y: {'coal': round(all_ * coal * 10, 1), 'biomass': bio * 1000, 'rest': round(all_ * (100 - clean - coal) * 10, 1)} for y, (all_, coal, clean, bio) in CHINA.items()}
+    notes = {y: {'coal': f'{coal}% of all {all_:,} TWh generated', 'thermal': f'what is left of all {all_:,} TWh after {coal}% coal and {clean}% non-fossil'} for y, (all_, coal, clean, bio) in CHINA.items()}
+    return years, notes
+
+
 def main(args):
     had = json.loads(OUT.read_text(encoding='utf-8')) if OUT.exists() else {}
     out = {c: collections.defaultdict(dict) for c in COUNTRIES}
@@ -78,7 +85,7 @@ def main(args):
         yearly[c] = {y: {k: round(x, 1) for k, x in v.items() if x > 0} for y, v in sorted(years.items()) if sum(v.values()) > 0}
         if len(yearly[c]) < 3:
             raise SystemExit('Eurostat sent too little: file left as it was')
-    yearly['CN'] = {y: {'coal': round(all_ * coal * 10, 1), 'biomass': bio * 1000, 'rest': round(all_ * (100 - clean - coal) * 10, 1)} for y, (all_, coal, clean, bio) in CHINA.items()}
+    yearly['CN'], cn = china()
     br = had.get('countries', {}).get('BR', {})
     want, d = [], dt.date.today().replace(day=1)
     for _ in range(int(args[args.index('--br') + 1]) if '--br' in args else 1):
@@ -92,7 +99,7 @@ def main(args):
             except Exception as e:  # tried again the next day
                 print('BR', m, 'failed:', repr(e), file=sys.stderr)
     out['BR'] = dict(sorted(br.items()))
-    OUT.write_text(json.dumps({'source': 'Eurostat; Brazil: ONS; China: CEC and NEA', 'url': 'https://ec.europa.eu/eurostat/databrowser/view/nrg_cb_pem', 'unit': 'GWh', 'countries': out, 'yearly': yearly}, separators=(',', ':')) + '\n', encoding='utf-8')
+    OUT.write_text(json.dumps({'source': 'Eurostat; Brazil: ONS; China: CEC and NEA', 'url': 'https://ec.europa.eu/eurostat/databrowser/view/nrg_cb_pem', 'unit': 'GWh', 'countries': out, 'yearly': yearly, 'notes': {'CN': cn}}, separators=(',', ':')) + '\n', encoding='utf-8')
     for c, v in [*out.items(), *yearly.items()]:
         print(c, len(v), 'to', max(v, default='-'))
 
