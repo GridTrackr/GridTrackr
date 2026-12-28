@@ -91,12 +91,13 @@ async function days(id, total, period) {
 // Under Live they show the newest stretch there is (d.span says which), and shorter periods than their own step say so.
 const EVERY = { month: 1, quarter: 3 }, NEWEST = { day: 30, month: 12, quarter: 4 };
 async function slow(id, span, step) {
-  const only = { day: 'Daily figures only', month: 'Monthly figures only', quarter: 'Quarterly figures only' }[step], none = () => Object.assign(new Error('answered 404'), { only });
+  const only = { day: '', month: 'Monthly figures only', quarter: 'Quarterly figures only' }[step], none = () => Object.assign(new Error('answered 404'), { only });
   const month = (ms) => { const d = new Date(ms); return d.getFullYear() * 12 + d.getMonth(); }, begin = (m) => +new Date(Math.floor(m / 12), m % 12, 1);
   const name = (a, b, o) => `${new Date(a).toLocaleDateString('en-GB', o)} – ${new Date(b).toLocaleDateString('en-GB', o)}`;
   if (step === 'day') {
-    if (span.kind !== 'live') return days(id, false, span.kind === 'all' ? null : span);
-    const all = await days(id, false, null), last = Math.max(all.t.at(-1), all.load.t.at(-1) || 0), from = midnight(utcDay(last) - NEWEST.day + 1), to = midnight(utcDay(last) + 1);
+    const all = await days(id, false, null), last = Math.max(all.t.at(-1), all.load.t.at(-1) || 0);
+    if (span.kind !== 'live') { if (span.from > last) throw Object.assign(none(), { only: 'Not published yet' }); return span.kind === 'all' ? all : days(id, false, span); }
+    const from = midnight(utcDay(last) - NEWEST.day + 1), to = midnight(utcDay(last) + 1);
     return { ...(await days(id, false, { from, to })), span: { kind: 'newest', from, to, name: name(from, last, { day: 'numeric', month: 'short', year: 'numeric' }) } };
   }
   const n = EVERY[step];

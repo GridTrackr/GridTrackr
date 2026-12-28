@@ -542,6 +542,18 @@
    "licence": "Free use with source",
    "terms": "https://www.statssa.gov.za/publications/P4141/P4141October2026.pdf",
    "caveat": "Total of all producers, not split by fuel; the newest figures are preliminary."
+  },
+  "mo_eg": {
+   "name": "CAPMAS",
+   "url": "https://eip.gov.eg/IDSC/publication/PublicationDetailsList.aspx",
+   "licence": "No licence stated",
+   "caveat": "Read from a chart with one decimal in TWh (the bulletin prints the unit as GWh or MWh, which cannot be right); about three months late."
+  },
+  "mo_ke": {
+   "name": "KNBS",
+   "url": "https://www.knbs.or.ke/leading-economic-indicators/",
+   "licence": "All rights reserved",
+   "caveat": "Figures of the current year are provisional."
   }
  },
  "zones": {
@@ -2555,6 +2567,36 @@
      "mo_za"
     ]
    ]
+  },
+  "EG": {
+   "name": "Egypt",
+   "data": [
+    [
+     "Generation",
+     "monthly",
+     "mo_eg"
+    ],
+    [
+     "Load",
+     "monthly",
+     "mo_eg"
+    ]
+   ]
+  },
+  "KE": {
+   "name": "Kenya",
+   "data": [
+    [
+     "Generation by fuel",
+     "monthly",
+     "mo_ke"
+    ],
+    [
+     "Load",
+     "monthly",
+     "mo_ke"
+    ]
+   ]
   }
  },
  "countries": {
@@ -3165,6 +3207,20 @@
    "name": "South Africa",
    "zones": [
     "ZA"
+   ],
+   "step": "month"
+  },
+  "EG": {
+   "name": "Egypt",
+   "zones": [
+    "EG"
+   ],
+   "step": "month"
+  },
+  "KE": {
+   "name": "Kenya",
+   "zones": [
+    "KE"
    ],
    "step": "month"
   }
