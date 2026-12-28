@@ -2,10 +2,16 @@
 import { get, countries, zonesOf } from '/js/coverage.js';
 
 export const FUELS = {
-  nuclear: 'Nuclear', lignite: 'Lignite', coal: 'Hard coal', gas: 'Gas', oil: 'Oil', thermal: 'Thermal', biomass: 'Biomass', hydro: 'Hydro',
+  nuclear: 'Nuclear', lignite: 'Lignite', coal: 'Hard coal', gas: 'Gas', oil: 'Oil', thermal: 'Mixed fuels', biomass: 'Biomass', hydro: 'Hydro',
   pumped_storage: 'Pumped storage', wind_onshore: 'Wind onshore', wind_offshore: 'Wind offshore', wind: 'Wind', solar: 'Solar', geothermal: 'Geothermal',
   storage: 'Batteries', waste: 'Waste', oil_shale: 'Oil shale', renewable: 'Renewables', other: 'Other', rest: 'All other sources', total: 'All sources together',
 };
+// What is burnt to make steam or turn a turbine is named outright, with "thermal" behind it.
+const BURNT = ['lignite', 'coal', 'gas', 'oil', 'biomass', 'waste', 'oil_shale', 'thermal'];
+// Where the operator gives one figure for everything it burns and no official split exists: what is in it.
+const LUMPED = { CN: 'Coal, gas and other', JP: 'Gas, coal and oil', BB: 'Fossil fuels', 'CA-PE': 'Fossil fuels', AX: 'Fossil fuels' };
+// [name, 'thermal' or '']. est: from the EU's statistics, which count hard coal and lignite together.
+export const nameFuel = (id, f, est) => [f === 'thermal' ? LUMPED[id] || 'Mixed fuels' : est && f === 'coal' ? 'Coal' : FUELS[f] || f, BURNT.includes(f) ? 'thermal' : ''];
 const HOUR = 3600e3, DAY = 24 * HOUR;
 const css = getComputedStyle(document.documentElement);
 export const colorOf = (fuel) => css.getPropertyValue(`--f-${fuel}`).trim() || css.getPropertyValue('--f-other').trim();
@@ -124,11 +130,16 @@ export function power(id, total, span) {
   return days(id, total, span.kind === 'all' ? null : span).then((d) => spread(d, id));
 }
 
-const mix = () => (mixes ||= get('/data/fuels.json?v=4').catch((e) => { mixes = null; throw e; }));
+let mixes = null;
+const mix = () => (mixes ||= get('/data/fuels.json?v=5').catch((e) => { mixes = null; throw e; }));
 // Operators that give much of their generation as one figure: it is shared out over its fuels in the proportions the EU's statistics have for the country,
 // month by month ({ fuel: name there }), or those of the latest twelve months (or year) where a month is not out yet. d.est names the fuels that come from this.
 const ALL6 = { gas: 'gas', coal: 'coal', oil: 'oil', biomass: 'biomass', waste: 'waste', hydro: 'hydro' };
-const LUMP = { IE: { rest: ALL6 }, HR: { rest: ALL6 }, BA: { total: { lignite: 'coal', hydro: 'hydro', wind: 'wind', solar: 'solar', biomass: 'biomass' } },
+const FIVE = { coal: 'coal', gas: 'gas', oil: 'oil', biomass: 'biomass', waste: 'waste' };
+const LUMP = { ...Object.fromEntries(['BG', 'DK', 'FI', 'IT', 'LT', 'SE', 'SI'].map((c) => [c, { thermal: FIVE }])),
+  CZ: { thermal: { coal: 'coal', oil: 'oil', biomass: 'biomass', waste: 'waste' } }, CY: { thermal: { oil: 'oil', gas: 'gas' } }, LV: { thermal: { gas: 'gas' } }, // Czech gas has its own figure; Latvia's thermal plants burn gas
+  BR: { thermal: { ...FIVE, nuclear: 'nuclear', other: 'other' } }, NO: { thermal: { ...FIVE, other: 'other', yearly: true } },
+  IE: { rest: ALL6 }, HR: { rest: ALL6 }, BA: { total: { lignite: 'coal', hydro: 'hydro', wind: 'wind', solar: 'solar', biomass: 'biomass' } },
   EE: { renewable: { wind: 'wind', biomass: 'biomass', solar: 'solar', hydro: 'hydro' }, rest: { oil_shale: 'oil_shale', gas: 'gas', oil: 'oil', waste: 'waste', yearly: true } } };
 async function spread(d, id) {
   const lumps = Object.entries(LUMP[id] || {}).filter(([f]) => d.series[f]), known = lumps.length && (await mix().catch(() => null));
@@ -145,43 +156,21 @@ async function spread(d, id) {
     })());
     const when = d.t.map((ms) => { const t = new Date(ms); return yearly ? `${t.getFullYear()}` : `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}`; }), size = (v) => v.reduce((a, x) => a + (x || 0), 0);
     delete series[lump];
-    fuels.forEach((f, k) => {
-      const v = whole.map((x, i) => (x == null ? null : x * of(when[i])[k]));
-      if (size(v) <= 0.005 * size(whole)) return;
-      series[f] = series[f] ? series[f].map((x, i) => (x == null ? v[i] : x + (v[i] || 0))) : v;
+    const split = fuels.map((f, k) => [f, whole.map((x, i) => (x == null ? null : x * of(when[i])[k]))]), kept = split.filter(([, v]) => size(v) > 0.005 * size(whole));
+    if (!kept.length) kept.push(split[0]);
+    const sums = whole.map((_, i) => kept.reduce((a, [, v]) => a + (v[i] || 0), 0)); // the smallest are left out, and the rest make up the whole
+    kept.forEach(([f, v], k) => {
+      const own = v.map((x, i) => (x == null ? null : sums[i] ? (x * whole[i]) / sums[i] : k ? 0 : whole[i]));
+      series[f] = series[f] ? series[f].map((x, i) => (x == null ? own[i] : x + (own[i] || 0))) : own;
       est.add(f);
     });
   }
-  return { ...d, series: Object.fromEntries(Object.keys(FUELS).filter((f) => series[f]).map((f) => [f, series[f]])), est: [...est] };
+  return { ...d, series: Object.fromEntries(Object.keys(FUELS).filter((f) => series[f]).map((f) => [f, series[f]])), est: [...est], estFrom: id === 'BR' ? 'ONS' : 'Eurostat' };
 }
 
-// What is inside a figure that the operator does not split by fuel. The shares come from public/data/fuels.json (scripts/fuels.py):
-// monthly, or yearly for Norway. Czech gas has its own row already.
-const BURNT = ['coal', 'gas', 'oil', 'biomass', 'waste'];
-const PARTS = {
-  CZ: { thermal: ['coal', 'oil', 'biomass', 'waste'] }, CY: { thermal: ['oil', 'gas'] }, BR: { thermal: [...BURNT, 'nuclear', 'other'] },
-  ...Object.fromEntries(['BG', 'DK', 'FI', 'IT', 'LT', 'SE', 'SI'].map((c) => [c, { thermal: BURNT }])),
-};
-const YEARLY = { NO: { thermal: [...BURNT, 'other'] } };
 // What each operator counts as "other", from the names it gives its own groups. Shown when the row is pointed at.
 export const OTHER = { NZ: 'Live: factories that make heat and power together', SE: 'Live: solar and heat and power plants', TR: 'Waste heat', LV: 'Small plants, solar included', EC: 'Wind, solar, biomass and biogas', GT: 'Plants that burn both biomass and coal', AU: 'Energy from waste', CY: 'Small plants that also run at night, such as biogas', DE: 'Small conventional and small renewable groups', LU: 'Small conventional and small renewable groups', BE: 'Waste and other plants', CZ: "Alternative sources and factories' own plants", FI: 'Reserve plants and an estimate for small plants',
   HU: 'Waste, other renewables and other plants', PL: 'What PSE calls other and other renewable', IT: 'Power used on site by its producers' };
-let mixes = null;
-// For the period on the page, or the latest twelve months (or year) when it is too recent: { shares: [[fuel, 0 to 1], ...], when, source }.
-export async function inside(country, fuel, span) {
-  const parts = PARTS[country]?.[fuel] || YEARLY[country]?.[fuel], yearly = !PARTS[country]?.[fuel];
-  if (!parts) return null;
-  const all = (await mix())[yearly ? 'yearly' : 'countries'][country], out = Object.keys(all || {}).sort();
-  if (!out.length) return null;
-  const key = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`.slice(0, yearly ? 4 : 7); };
-  let of = span.kind === 'all' ? out : span.kind === 'live' ? [] : out.filter((m) => m >= key(span.from) && m <= key(span.to - 1));
-  if (!of.length) { if (span.from && key(span.from) < out[0]) return null; of = out.slice(yearly ? -1 : -12); }
-  const sums = parts.map((p) => [p, of.reduce((t, m) => t + (all[m][p] || 0), 0)]), total = sums.reduce((t, x) => t + x[1], 0);
-  if (!total) return null;
-  const name = (m) => (yearly ? m : new Date(`${m}-15`).toLocaleString('en-GB', { month: 'short', year: 'numeric' }));
-  return { shares: sums.map(([p, v]) => [p, v / total]).filter((x) => x[1] >= 0.01).sort((x, y) => (x[0] === 'other') - (y[0] === 'other') || y[1] - x[1]), source: country === 'BR' ? 'ONS' : 'Eurostat',
-    when: of.length === 1 ? name(of[0]) : `${name(of[0])} to ${name(of.at(-1))}` };
-}
 // The largest source, by the same rule as the list on the map page: every row for itself, the newest reading when live, otherwise the whole period.
 export function dominant(d, live) {
   const rows = Object.entries(d.series), split = rows.filter(([f]) => f !== 'total'), size = (v) => v.reduce((a, x) => a + Math.max(0, x || 0), 0);

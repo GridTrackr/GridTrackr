@@ -19,7 +19,7 @@ import urllib.parse
 import urllib.request
 
 OUT = pathlib.Path(__file__).resolve().parent.parent / 'public/data/fuels.json'
-COUNTRIES = ['BA', 'BG', 'CY', 'CZ', 'DK', 'EE', 'FI', 'HR', 'IE', 'IT', 'LT', 'SE', 'SI']
+COUNTRIES = ['BA', 'BG', 'CY', 'CZ', 'DK', 'EE', 'FI', 'HR', 'IE', 'IT', 'LT', 'LV', 'SE', 'SI']
 # "waste" is what Eurostat calls other non-renewable combustible fuels.
 FUELS = {'C0000': 'coal', 'G3000': 'gas', 'O4000XBIO': 'oil', 'CF_R': 'biomass', 'CF_NR_OTH': 'waste', 'RA100': 'hydro', 'RA300': 'wind', 'RA400': 'solar'}
 # The yearly fuels are finer. In Estonia the gas from coke ovens and gas works is made from oil shale; its renewables are counted apart.

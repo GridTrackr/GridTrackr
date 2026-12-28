@@ -1,7 +1,7 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
 import { makeMap, zoomFor } from '/js/map.js?v=34';
-import { power, dominant, colorOf, FUELS, OTHER, inside } from '/js/power.js?v=35';
+import { power, dominant, colorOf, OTHER, nameFuel } from '/js/power.js?v=36';
 import { makePeriod, bins, total, native, nameOf, hours } from '/js/period.js?v=10';
 import { icon } from '/js/icons.js?v=3';
 
@@ -173,7 +173,6 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     box.innerHTML = `<div class="wait">${busy ? 'The source is slow to answer. Trying again.' : total && !/key|set up/i.test(e.message) ? 'Not every zone has data for this period, so there is no total. Turn on Zones and pick one.' : /answered 404/.test(e.message) ? 'No data for this period yet.' : /key|set up/i.test(e.message) ? 'Data for this market is being connected.' : 'The source did not answer just now. Try again in a minute.'}</div>`;
     return;
   }
-  const made = await Promise.all(Object.keys(d.series).map((f) => (id === selected ? inside(selected, f, asked).catch(() => null) : null))); // what is in figures not split by fuel, for whole countries
   if (old()) return;
   if (d.refreshing && tries > 0) setTimeout(() => { if (!old()) draw(tries - 1); }, 10e3);
   box.classList.remove('busy');
@@ -270,8 +269,8 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     ${d.stale ? `<div class="stale">The source isn't answering right now. Showing the last data received, fetched ${fmtTime(Date.parse(d.fetched))}.</div>` : ''}
     <section><div class="now" id="now"></div><div class="when" id="when"></div></section>
     ${gen ? `<section><table class="grid mix"><thead><tr><th colspan="2">Generation by fuel<span id="wf"></span></th><th id="unit"></th><th>Share</th></tr></thead><tbody></tbody></table>
-    ${sourceLine('fuels', d, [...(d.also || []), d.estBy, (d.est && !d.estBy) || made.some((m) => m?.source === 'Eurostat') ? 'Eurostat' : ''])}</section>
-    <section><div class="tools"><h2>Generation</h2><select id="step" aria-label="Time step">${now.menu(own)}</select></div>${chart(HG, G.g, 'Generation by fuel, stacked')}${sourceLine('generation', d, [...(d.also || []), d.est && (d.estBy || 'Eurostat')])}</section>` : lackFuels() + lackChart('Generation')}
+    ${sourceLine('fuels', d, [...(d.also || []), d.estBy, d.est && !d.estBy && d.estFrom])}</section>
+    <section><div class="tools"><h2>Generation</h2><select id="step" aria-label="Time step">${now.menu(own)}</select></div>${chart(HG, G.g, 'Generation by fuel, stacked')}${sourceLine('generation', d, [...(d.also || []), d.est && (d.estBy || d.estFrom)])}</section>` : lackFuels() + lackChart('Generation')}
     ${L ? `<section>${gen ? `<div class="tools"><h2>${LOAD()}</h2>${key}</div>` : `<div class="tools"><h2>${LOAD()}</h2><select id="step" aria-label="Time step">${now.menu(own)}</select></div>`}${chart(HL, L.g, LOAD())}${sourceLine('load', d, [FT.length && 'ENTSO-E'])}</section>` : lackChart(LOAD())}`;
   const put = (vals, load, whenG, whenL, energy, mix = vals, whenF = '') => {
     const tot = stacked(vals).at(-1) || 0, u = energy ? scale(Math.max(tot, load || 0), true) : power1, same = !L || whenG === whenL;
@@ -282,13 +281,13 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     box.querySelector('#unit').textContent = u.name;
     box.querySelector('#wf').textContent = whenF && `, ${whenF.split(' · ')[0]}`;
     const most = Math.max(...mix.map(pos)) || 1, all = stacked(mix).at(-1);
-    const row = (f, v, tip, part, est = part) => { // part: a fuel inside the figure above it, worked out from its share
-      const share = all ? (pos(v) / all) * 100 : 0;
-      return `<tr${part ? ' class="part"' : ''}${tip ? ` title="${esc(tip)}"` : ''}><td style="--c:${colorOf(f)}">${icon(f)}${esc(part && f === 'coal' ? 'Coal' : FUELS[f] || f)}</td><td class="len"><i style="width:${((pos(v) / most) * 100).toFixed(1)}%;background:${colorOf(f)}"></i></td><td>${est && v != null ? '~' : ''}${u.num(v)}</td><td class="q">${v == null ? '' : `${share > 0 && share < 0.5 ? '&lt;1' : Math.round(share)}%`}</td></tr>`;
+    const row = (f, v, tip, est) => {
+      const share = all ? (pos(v) / all) * 100 : 0, [name, heat] = nameFuel(id, f, est);
+      return `<tr${tip ? ` title="${esc(tip)}"` : ''}><td style="--c:${colorOf(f)}">${icon(f)}${esc(name)}${heat && ` <span class="q">(${heat})</span>`}</td><td class="len"><i style="width:${((pos(v) / most) * 100).toFixed(1)}%;background:${colorOf(f)}"></i></td><td>${est && v != null ? '~' : ''}${u.num(v)}</td><td class="q">${v == null ? '' : `${share > 0 && share < 0.5 ? '&lt;1' : Math.round(share)}%`}</td></tr>`;
     };
     box.querySelector('.mix tbody').innerHTML = rows.map((k) => {
-      const v = mix[k];
-      return `${d.est?.includes(fuels[k]) ? row(fuels[k], v, `Estimated from ${d.estBy ? `${d.estBy}'s forecast` : 'Eurostat'}`, false, true) : row(fuels[k], v, fuels[k] === 'other' ? OTHER[selected] : '')}${pos(sumG.cols[k]) && made[k] ? made[k].shares.map(([f, part]) => row(f, v == null ? null : v * part, `Estimated from ${made[k].source}, ${made[k].when}`, true)).join('') : ''}`;
+      const f = fuels[k], est = d.est?.includes(f);
+      return row(f, mix[k], est ? `Estimated from ${d.estBy ? `${d.estBy}'s forecast` : d.estFrom}` : f === 'other' ? OTHER[selected] : '', est);
     }).join('');
   };
   // The box beside the finger or mouse: the fuel pointed at with its amount, the total above the colours, and the load on the second chart.
@@ -305,11 +304,12 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   const ahead = (ms) => { const k = FT.length ? near(FT, ms) : -1; return k >= 0 && Math.abs(FT[k] - ms) < F0.end[inF[k]] - FT[k] ? k : -1; }; // the forecast for a moment, if there is one
   const tell = (c, i, j, px, py, touch) => {
     const u = scale(top, long), f = c ? -1 : under(px, py, i), tip = tips[gen ? c : 0];
-    const [label, v] = c ? [LOAD(), LV[j]] : f < 0 ? ['Generation', stack[i].at(-1)] : [esc(FUELS[fuels[f]] || fuels[f]), G0.cols[f][i]];
+    const [label, v] = c ? [LOAD(), LV[j]] : f < 0 ? ['Generation', stack[i].at(-1)] : [esc(spell(fuels[f])), G0.cols[f][i]];
     hide();
     tip.innerHTML = `<p>${c ? when(L0, j, d.load.resolution) : when(G0, i, d.resolution)}</p><div>${f < 0 ? '' : `<i style="background:${colorOf(fuels[f])}"></i>`}<span>${label}</span><b>${d.est?.includes(fuels[f]) ? '~' : ''}${u.num(v)} ${u.name}</b></div>${c ? forecast(ahead(LT[j]), u) : ''}`;
     show(tip, c ? x(LT[j]) : x(T[i]), py, touch);
   };
+  const spell = (f) => { const [name, heat] = nameFuel(id, f, d.est?.includes(f)); return heat ? `${name} (${heat})` : name; };
   const forecast = (k, u) => (k < 0 ? '' : `<div><span>Forecast</span><b>${u.num(FV[k])} ${u.name}</b></div>`);
   const show = (tip, px, py, touch) => {
     tip.hidden = false;
