@@ -5,7 +5,7 @@ import { power, dominant, colorOf, OTHER, nameFuel, monthOf } from '/js/power.js
 import { explain } from '/js/method.js?v=2';
 import { makePeriod, bins, total, native, nameOf, hours } from '/js/period.js?v=11';
 import { icon } from '/js/icons.js?v=3';
-import { capacityOf } from '/js/capacity.js?v=1';
+import { capacityOf } from '/js/capacity.js?v=2';
 
 const panel = document.getElementById('panel');
 let selected = null; // country id
@@ -152,27 +152,43 @@ const LOAD = () => countries[zone]?.use || 'Load'; // Burkina Faso and Senegal p
 const lackFigure = (name, why = LACK) => `<div><span>${name}</span><b class="lack">${why}</b></div>`;
 const lackFuels = (why = LACK) => `<section><table class="grid"><thead><tr><th>Generation by fuel</th></tr></thead><tbody><tr><td class="q">${why}</td></tr></tbody></table></section>`;
 const lackChart = (name, why = LACK) => `<section><div class="tools"><h2>${name}</h2></div><div class="wait">${why}</div></section>`;
-// Installed capacity, the same table as the one by fuel. It is there for every place, whatever the period.
+// Installed capacity: a ring with the total in the middle, so that it does not look like generation. It is there for every place, whatever the period.
 let caps = null;
 const capsRead = fetch('/data/capacity.json').then((r) => r.json()).then((f) => { caps = f; }, () => {});
-const LIKE = { gas_or_oil: 'thermal', coal_or_gas: 'thermal', unsplit: 'thermal', tidal: 'hydro', peat: 'lignite' }; // whose colour and icon it has
-const inGW = (mw) => (mw / 1000).toLocaleString('en-US', { maximumFractionDigits: mw >= 1e5 ? 0 : mw >= 1e4 ? 1 : mw >= 100 ? 2 : 3, minimumFractionDigits: mw >= 1e5 ? 0 : mw >= 1e4 ? 1 : 2 });
+const blend = (a, b) => `color-mix(in srgb, ${colorOf(a)}, ${colorOf(b)})`;
+const capColor = (f) => ({ gas_or_oil: blend('gas', 'oil'), coal_or_gas: blend('coal', 'gas'), tidal: blend('hydro', 'wind'), peat: blend('lignite', 'other'), unsplit: '#bdbdbd' })[f] || colorOf(f);
+const inGW = (mw) => (mw / 1000).toLocaleString('en-US', { maximumFractionDigits: mw >= 1e5 ? 0 : mw >= 1e4 ? 1 : mw >= 10 ? 2 : 3, minimumFractionDigits: mw >= 1e5 ? 0 : mw >= 1e4 ? 1 : 2 });
 function capacity(id) {
   if (!caps) return '';
-  const c = capacityOf(caps, id), head = (rest) => `<section><table class="grid mix cap"><thead><tr><th colspan="2">Installed capacity${rest}</tr></thead><tbody>`;
-  if (!c) return `${head('</th>')}<tr><td class="q">${LACK}</td></tr></tbody></table></section>`;
-  const all = Object.entries(c.mw), most = Math.max(...all.map(([, v]) => v)), s = c.source, only = all.length === 1;
+  const c = capacityOf(caps, id), top = (date) => `<section class="cap"><div class="tools"><h2>Installed capacity</h2>${date}</div>`;
+  if (!c) return `${top('')}<div class="wait">${LACK}</div></section>`;
+  const R = 50, C = 2 * Math.PI * R, all = Object.entries(c.mw), only = all.length === 1, s = c.source, pct = (v) => { const p = (v / c.total) * 100; return `${p < 0.5 ? '&lt;1' : Math.round(p)}%`; };
+  let at = 0;
+  const arcs = all.map(([f, v]) => {
+    const len = (v / c.total) * C, seen = only ? C : Math.max(0.5, len - 1.2), arc = `<circle cx="60" cy="60" r="${R}" data-cap="${f}" style="stroke:${capColor(f)}" stroke-dasharray="${seen.toFixed(2)} ${(C - seen).toFixed(2)}" stroke-dashoffset="${(-at).toFixed(2)}"/>`;
+    at += len;
+    return arc;
+  }).join('');
   const licence = s.licence === 'No licence stated' ? '' : s.terms ? ` (<a href="${esc(s.terms)}" target="_blank" rel="noopener license">${esc(s.licence)}</a>)` : ` (${esc(s.licence)})`;
-  return `${head(`, ${esc(c.date)}</th><th>GW</th><th>Share</th>`)}${all.map(([f, v]) => {
-    const k = LIKE[f] || f, share = (v / c.total) * 100;
-    return `<tr><td style="--c:${colorOf(k)}">${icon(k)}${esc(c.fuels[f])}</td><td class="len"><i style="width:${((v / most) * 100).toFixed(1)}%;background:${colorOf(k)}"></i></td><td>${inGW(v)}</td><td class="q">${share < 0.5 ? '&lt;1' : Math.round(share)}%</td></tr>`;
-  }).join('')}${only ? '' : `<tr class="sum"><td colspan="2">Total</td><td>${inGW(c.total)}</td><td></td></tr>`}</tbody></table>
-    <p class="src">${c.note ? `${esc(c.note)}. ` : ''}Source: <a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)}</a>${licence}</p></section>`;
+  return `${top(`<span class="q">${esc(c.date)}</span>`)}
+    <div class="ringbox"><div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true"><g transform="rotate(-90 60 60)">${arcs}</g></svg><p><b>${inGW(c.total)}</b>GW</p></div>
+    <table>${all.map(([f, v]) => `<tr data-cap="${f}"><td><i style="background:${capColor(f)}"></i>${esc(only ? 'Not split by fuel' : c.fuels[f])}</td><td>${inGW(v)}</td><td class="q">${pct(v)}</td></tr>`).join('')}</table></div>
+    <p class="src">${c.note && c.note !== 'Not split by fuel' ? `${esc(c.note.replace('Not split by fuel. ', ''))}. ` : ''}Source: <a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)}</a>${licence}</p></section>`;
 }
+// Pointing at a fuel, in the ring or in the list, puts its figure in the middle; anywhere else brings back the total.
+function pointAt(f) {
+  const cap = panel.querySelector('.cap'), c = cap?.querySelector('.ring') && capacityOf(caps, zone);
+  if (!c || (cap.dataset.on || '') === f) return;
+  cap.dataset.on = f;
+  cap.querySelectorAll('[data-cap]').forEach((e) => e.classList.toggle('off', !!f && e.dataset.cap !== f));
+  cap.querySelector('.ring b').textContent = inGW(f ? c.mw[f] : c.total);
+}
+panel.addEventListener('pointerover', (e) => pointAt(e.target.closest?.('[data-cap]')?.dataset.cap || ''));
+panel.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') pointAt(''); });
 function lackAll(box, shows, why = LACK) {
   box.classList.remove('busy');
   box.dataset.shows = shows;
-  box.innerHTML = `<section><div class="now" id="now">${lackFigure('Generation', why)}${lackFigure(LOAD(), why)}</div></section>${lackFuels(why)}${capacity(zone)}${lackChart('Generation', why)}${lackChart(LOAD(), why)}`;
+  box.innerHTML = `<section><div class="now" id="now">${lackFigure('Generation', why)}${lackFigure(LOAD(), why)}</div></section>${lackFuels(why)}${lackChart('Generation', why)}${lackChart(LOAD(), why)}${capacity(zone)}`;
 }
 // Q1 to Q4, each under the middle of its bar; the year stands with the first one and with every Q1.
 // Under bars every label names a whole bar: its day, month, quarter or year. Over several years the first bar of each year has its label.
@@ -317,9 +333,9 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     <section><div class="now" id="now"></div><div class="when" id="when"></div></section>
     ${gen ? `<section><table class="grid mix"><thead><tr><th colspan="2">Generation by fuel<span id="wf"></span></th><th id="unit"></th><th>Share</th></tr></thead><tbody></tbody></table>
     ${sourceLine('fuels', d, [...(d.also || []), d.estBy, ...(d.est_sources || [])])}</section>
-    ${capacity(id)}
-    <section><div class="tools"><h2>Generation</h2><select id="step" aria-label="Time step">${now.menu(own, both)}</select></div>${chart(HG, G.g, 'Generation by fuel, stacked')}${sourceLine('generation', d, [...(d.also || []), ...(d.est ? d.est_sources || [d.estBy] : [])])}</section>` : lackFuels() + capacity(id) + lackChart('Generation')}
-    ${L ? `<section>${gen ? `<div class="tools"><h2>${LOAD()}</h2>${key}</div>` : `<div class="tools"><h2>${LOAD()}</h2><select id="step" aria-label="Time step">${now.menu(own, both)}</select></div>`}${chart(HL, L.g, LOAD())}${sourceLine('load', d, [FT.length && 'ENTSO-E'])}</section>` : lackChart(LOAD())}`;
+    <section><div class="tools"><h2>Generation</h2><select id="step" aria-label="Time step">${now.menu(own, both)}</select></div>${chart(HG, G.g, 'Generation by fuel, stacked')}${sourceLine('generation', d, [...(d.also || []), ...(d.est ? d.est_sources || [d.estBy] : [])])}</section>` : lackFuels() + lackChart('Generation')}
+    ${L ? `<section>${gen ? `<div class="tools"><h2>${LOAD()}</h2>${key}</div>` : `<div class="tools"><h2>${LOAD()}</h2><select id="step" aria-label="Time step">${now.menu(own, both)}</select></div>`}${chart(HL, L.g, LOAD())}${sourceLine('load', d, [FT.length && 'ENTSO-E'])}</section>` : lackChart(LOAD())}
+    ${capacity(id)}`;
   const put = (vals, load, whenG, whenL, energy, mix = vals, whenF = '', base = sumM, from = -Infinity, to = Infinity) => { // base: what was published for the time from-to
     const tot = stacked(vals).at(-1) || 0, u = energy ? scale(Math.max(tot, load || 0), true) : power1, same = !L || whenG === whenL;
     const figure = (name, v, when) => `<div><span>${name}</span><b>${u.num(v)}<small>${u.name}</small></b>${same ? '' : `<div class="when">${when}</div>`}</div>`;
@@ -333,7 +349,7 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
       const share = all ? (pos(v) / all) * 100 : 0;
       return `<tr${tip ? ` title="${esc(tip)}"` : ''}${est ? ` data-est="${f}"` : ''}><td style="--c:${colorOf(f)}">${icon(f)}${esc(called(f, est))}</td><td class="len"><i style="width:${((pos(v) / most) * 100).toFixed(1)}%;background:${colorOf(f)}"></i></td><td>${est && v != null ? `<button class="est" aria-expanded="${opened === `${id} ${f}`}" aria-label="~${u.num(v)} ${u.name}, how this is estimated">~${u.num(v)}</button>` : u.num(v)}</td><td class="q">${v == null ? '' : `${share > 0 && share < 0.5 ? '&lt;1' : Math.round(share)}%`}</td></tr>`;
     };
-    box.querySelector('.mix:not(.cap) tbody').innerHTML = rows.map((k) => {
+    box.querySelector('.mix tbody').innerHTML = rows.map((k) => {
       const f = fuels[k], est = d.est?.includes(f);
       return row(f, mix[k], est ? 'How this is estimated' : f === 'other' ? OTHER[selected] : '', est) + (est && opened === `${id} ${f}` && mix[k] != null ? `<tr class="how"><td colspan="4">${explain({ d, f, v: mix[k], base: Object.fromEntries(was.map((k, i) => [k, base[i]])), from, to, u, energy, name: called(f, true), by: behind('generation', d), month: monthOf(d) })}</td></tr>` : '');
     }).join('');
@@ -371,7 +387,7 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   menu.addEventListener('change', () => now.pick(menu.value, both));
   const charts = [...box.querySelectorAll('.chart')], curs = charts.map((c) => c.querySelector('.cursor'));
   const line = (px) => curs.forEach((c) => { c.setAttribute('x1', px); c.setAttribute('x2', px); });
-  box.querySelector('.mix:not(.cap) tbody')?.addEventListener('click', (e) => { // an estimate shows how it was made, and hides it again
+  box.querySelector('.mix tbody')?.addEventListener('click', (e) => { // an estimate shows how it was made, and hides it again
     const f = e.target.closest('[data-est]')?.dataset.est;
     if (!f) return;
     opened = opened === `${id} ${f}` ? '' : `${id} ${f}`;

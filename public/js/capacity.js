@@ -2,7 +2,7 @@
 import { FUELS } from './fuels.js';
 
 const NAMES = { ...FUELS, gas_or_oil: 'Gas or oil', coal_or_gas: 'Coal or gas', thermal: 'Coal, biomass, gas or oil', unsplit: 'Not split by fuel', peat: 'Peat', tidal: 'Tidal', total: 'Total' };
-const LAST = ['other', 'rest', 'unsplit'];
+const LAST = ['unsplit', 'rest', 'other'];
 export function capacityOf(file, id) {
   const p = file.places[id];
   if (!p) return null;

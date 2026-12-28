@@ -98,9 +98,19 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .mix td { padding-top: 6px; padding-bottom: 6px; }
 .mix td:first-child { white-space: nowrap; }
 .mix .len { width: 40%; }
-.grid.cap td[style] { white-space: normal; padding-left: 30px; text-indent: -30px; } /* a name on two lines stays clear of its icon */
-.cap .len { width: 32%; }
-.cap .sum td { font-weight: 500; }
+.cap .tools .q { font-size: 12px; color: var(--dim); }
+.ringbox { display: flex; align-items: flex-start; gap: clamp(14px, 4.5vw, 24px); padding-top: 6px; }
+.ring { position: relative; flex: none; width: 128px; }
+.ring svg { display: block; width: 100%; }
+.ring circle { fill: none; stroke-width: 17; }
+.ring p { position: absolute; inset: 0; margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 12px; color: var(--muted); pointer-events: none; }
+.ring b { font-size: 22px; line-height: 1.15; font-weight: 600; letter-spacing: -0.03em; color: var(--text); font-variant-numeric: tabular-nums; }
+.ringbox table { flex: 1; min-width: 0; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.ringbox td { padding: 4px 0 4px 8px; text-align: right; vertical-align: top; white-space: nowrap; }
+.ringbox td:first-child { position: relative; padding-left: 18px; text-align: left; white-space: normal; }
+.ringbox td i { position: absolute; left: 0; top: 9px; width: 10px; height: 10px; border-radius: 50%; }
+.ringbox .q { color: var(--dim); min-width: 34px; }
+.cap .off { opacity: 0.25; }
 /* an estimate, and how it was made */
 [data-est] { cursor: pointer; }
 .est { padding: 0; text-decoration: underline dotted var(--dim); text-underline-offset: 3px; }
