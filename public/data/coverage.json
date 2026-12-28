@@ -1297,12 +1297,12 @@
    "data": [
     [
      "Generation by fuel",
-     "hourly",
+     "15 min",
      "terna"
     ],
     [
      "Load",
-     "hourly",
+     "15 min",
      "terna"
     ]
    ]

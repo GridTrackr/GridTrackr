@@ -130,7 +130,7 @@ export async function withNewest(out, zone, { since, until }, env) {
 
 /* ---------------- How new ENTSO-E is for the rest of Europe, kept in KV under check:entsoe; nothing on the site or in the API uses it ---------------- */
 const LOOK = { AT: '10YAT-APG------L', BA: '10YBA-JPCC-----D', BG: '10YCA-BULGARIA-R', CH: '10YCH-SWISSGRIDZ', CZ: '10YCZ-CEPS-----N', DK1: '10YDK-1--------W', DK2: '10YDK-2--------M', EE: '10Y1001A1001A39I',
-  ES: '10YES-REE------0', FI: '10YFI-1--------U', FR: '10YFR-RTE------C', GR: '10YGR-HTSO-----Y', HR: '10YHR-HEP------M', HU: '10YHU-MAVIR----U', IE: '10Y1001A1001A59C', LT: '10YLT-1001A0008Q', LU: '10YLU-CEGEDEL-NQ', LV: '10YLV-1001A00074',
+  ES: '10YES-REE------0', FI: '10YFI-1--------U', FR: '10YFR-RTE------C', GR: '10YGR-HTSO-----Y', HR: '10YHR-HEP------M', HU: '10YHU-MAVIR----U', IE: '10Y1001A1001A59C', IT: '10YIT-GRTN-----B', LT: '10YLT-1001A0008Q', LU: '10YLU-CEGEDEL-NQ', LV: '10YLV-1001A00074',
   AL: '10YAL-KESH-----5', ME: '10YCS-CG-TSO---S', MK: '10YMK-MEPSO----8', NL: '10YNL----------L', PL: '10YPL-AREA-----S', PT: '10YPT-REN------W', RO: '10YRO-TEL------P', RS: '10YCS-SERBIATSOV', SI: '10YSI-ELES-----O', SK: '10YSK-SEPS-----K', UA: '10Y1001C--00003F' };
 export async function checkEntsoe(env) {
   if (!env?.['ENTSO-E_API'] || Math.floor(new Date().getUTCMinutes() / 5) !== 3) return; // once an hour: it takes ten minutes

@@ -306,7 +306,7 @@ async function ternaRead(token, first, last) {
     const v = val(r.actual_generation_GWh), f = TERNA[r.primary_source] || 'other';
     if (v === null) continue;
     const o = put(r), x = (o.g[at(r)] ||= {});
-    o.step = step; x[f] = Math.round(((x[f] || 0) + v * 1000 * (HOUR / step)) * 10) / 10; // energy per step to power
+    o.step = step; x[f] = Math.round(((x[f] || 0) + v * 1000) * 10) / 10; // called GWh, but a quarter-hour's figure is already the power over it (GW)
   }
   for (const r of await ask('/load/v2.0/total-load?biddingZone=Italy&', 'total_load')) { const v = val(r.total_load_MW); if (v) put(r).l[at(r)] = Math.round(v * 10) / 10; }
   return months;
