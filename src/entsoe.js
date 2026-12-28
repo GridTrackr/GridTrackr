@@ -129,7 +129,7 @@ export async function withNewest(out, zone, { since, until }, env) {
 }
 
 /* ---------------- The day-ahead forecast of the load (6.1.B), which is on ENTSO-E's free re-use list ---------------- */
-// Kept in KV by zone and UTC month, "fc:EE:2026-12": { step, mw: { ms: MW } }; "fc" says how far back each zone goes. Moldova and Turkey are not on the list, and Great Britain sends nothing.
+// Kept in KV by zone and UTC month, "fc:EE:2026-12": { step, mw: { ms: MW } }; "fc" says how many months back each zone goes and, under "at", when it is to be read again. Moldova and Turkey are not on the list, and Great Britain sends nothing.
 export const FORECAST = { ...AREA, BE, BA: '10YBA-JPCC-----D', BG: '10YCA-BULGARIA-R', CY: '10YCY-1001A0003J', CZ: '10YCZ-CEPS-----N', DE: '10Y1001A1001A83F', DK1: '10YDK-1--------W', DK2: '10YDK-2--------M', EE: '10Y1001A1001A39I',
   FI: '10YFI-1--------U', FR: '10YFR-RTE------C', 'GB-NIR': '10Y1001A1001A016', GE: '10Y1001A1001B012', GR: '10YGR-HTSO-----Y', HR: '10YHR-HEP------M', HU: '10YHU-MAVIR----U', IE: '10YIE-1001A00010', IT: '10YIT-GRTN-----B', LT: '10YLT-1001A0008Q',
   LU: '10YLU-CEGEDEL-NQ', LV: '10YLV-1001A00074', PL: '10YPL-AREA-----S', RO: '10YRO-TEL------P', SI: '10YSI-ELES-----O' };
@@ -148,16 +148,16 @@ async function saveForecast(env, zone, rows, span) {
 // Each zone about once an hour, and one older month at a time until there is a year.
 export async function collectForecast(env) {
   if (!env?.['ENTSO-E_API']) return;
-  const now = Date.now(), names = Object.keys(FORECAST), slot = Math.floor(now / (HOUR / 12)) % 12, state = (await env.GT.get('fc', 'json')) || {};
+  const now = Date.now(), names = Object.keys(FORECAST), state = (await env.GT.get('fc', 'json')) || {}, at = (state.at ||= {});
   const read = async (zone, span) => { const rows = await ask(env, { documentType: 'A65', processType: 'A01', outBiddingZone_Domain: FORECAST[zone] }, span); await saveForecast(env, zone, rows, span); };
-  for (const zone of names.filter((_, i) => i % 12 === slot)) {
-    try { await read(zone, { since: Math.floor(now / DAY) * DAY - DAY, until: Math.floor(now / DAY) * DAY + 3 * DAY }); } catch (e) { console.error('collectForecast', zone, e.message); }
+  for (const zone of names.filter((z) => (at[z] || 0) <= now).sort((a, b) => (at[a] || 0) - (at[b] || 0)).slice(0, 4)) {
+    try { await read(zone, { since: Math.floor(now / DAY) * DAY - DAY, until: Math.floor(now / DAY) * DAY + 3 * DAY }); at[zone] = now + 55 * 60e3; } catch (e) { at[zone] = now + 9 * 60e3; console.error('collectForecast', zone, e.message); }
   }
   // state: how many months back a zone has been read, this month being the first.
   const left = names.filter((z) => (state[z] || 0) <= BACK), zone = left[Math.floor(now / (HOUR / 12)) % left.length]; // in turn, so that one that fails does not hold up the rest
-  if (!zone) return;
   const k = state[zone] || 0;
-  try { await read(zone, { since: monthStart(now, -k), until: monthStart(now, 1 - k) }); state[zone] = k + 1; await env.GT.put('fc', JSON.stringify(state)); } catch (e) { console.error('collectForecast', zone, monthOf(monthStart(now, -k)), e.message); }
+  if (zone) try { await read(zone, { since: monthStart(now, -k), until: monthStart(now, 1 - k) }); state[zone] = k + 1; } catch (e) { console.error('collectForecast', zone, monthOf(monthStart(now, -k)), e.message); }
+  await env.GT.put('fc', JSON.stringify(state));
 }
 // The forecast for a zone, or for several added up at the moments all of them have. Null where one has none.
 const NAME = { [HOUR / 4]: 'PT15M', [HOUR / 2]: 'PT30M', [HOUR]: 'PT1H' };
