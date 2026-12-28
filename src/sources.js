@@ -8,6 +8,7 @@
 import { REGIONS as AU_REGIONS, collect as auCollect, regionRows as auRows } from './aemo.js';
 import { FUELS, HOUR, iso, getJson, getRaw, fetchOk, build, localDay, localMs } from './common.js';
 import { liveOf, perHour, LIVE_FOR } from './live.js';
+import { withNewest } from './entsoe.js';
 import { nordic, statnett, sweden, SETTLED, ee, lv, pl, cz, hu, si, bg, it, uy, cy, pe, stored } from './europe.js';
 import { india, mn, lk, kr } from './asia.js';
 import { cr, bo, gt, bb } from './america.js';
@@ -467,7 +468,7 @@ async function brPart(year, range) {
 }
 async function br({ since, until }, env, sub) {
   // One file per year, in order of time: read its end to see how far it goes, then only the part that is needed.
-  const rows = [], lrows = [], live = until > Date.now(), Y = (ms) => new Date(ms - 3 * HOUR).getUTCFullYear();
+  const rows = [], lrows = [], live = until > Date.now(), asked = since, Y = (ms) => new Date(ms - 3 * HOUR).getUTCFullYear();
   if (live) since -= 4 * 24 * HOUR; // so that the live view has its two days too
   for (let year = Y(since); year <= Y(Math.min(until, Date.now()) - 1); year++) {
     const tail = await brPart(year, '-3000');
@@ -489,7 +490,7 @@ async function br({ since, until }, env, sub) {
     for (const list of [rows, lrows]) list.splice(0, list.length, ...list.filter((r) => !mine.has(r[0])));
     for (const [ms, { load, ...o }] of own) { lrows.push([ms, load]); for (const [f, v] of Object.entries(o)) rows.push([ms, f, v]); }
   }
-  if (live) { const last = Math.max(0, ...lrows.map((r) => r[0])), keep = (r) => r[0] > last - 48 * HOUR; return brOut(rows.filter(keep), lrows.filter(keep), mine.size); }
+  if (live) { const last = Math.max(0, ...lrows.map((r) => r[0])), keep = (r) => r[0] > Math.min(asked - 1, last - 48 * HOUR); return brOut(rows.filter(keep), lrows.filter(keep), mine.size); }
   return brOut(rows, lrows, mine.size);
 }
 const brOut = (rows, lrows, live) => build(rows, {
@@ -562,7 +563,7 @@ async function newZealand(span, env, zones) {
   const own = await liveOf('NZ', span, env), old = await zones(), settled = Math.max(0, ...old.t.map((x) => Date.parse(x)));
   const fresh = own.filter(([ms]) => ms > settled);
   if (!fresh.length) return old;
-  const from = span.until > Date.now() ? fresh.at(-1)[0] - 48 * HOUR : -Infinity, rows = fresh.flatMap(([ms, o]) => Object.entries(o).map(([f, v]) => [ms, f, v]));
+  const from = span.until > Date.now() ? Math.min(span.since - 1, fresh.at(-1)[0] - 48 * HOUR) : -Infinity, rows = fresh.flatMap(([ms, o]) => Object.entries(o).map(([f, v]) => [ms, f, v]));
   for (const [f, v] of Object.entries(old.series)) v.forEach((x, i) => rows.push([Date.parse(old.t[i]), f, x]));
   return build(rows.filter(([ms]) => ms > from), {
     whole: true, resolution: 'PT30M',
@@ -595,7 +596,7 @@ async function bd(period, env) {
 
 // Readings from this site's own monthly files, public/data/<dir>. ahead: hours the source's clock is ahead of UTC.
 async function months(dir, zone, step, ahead, { since, until }, env) {
-  const live = until > Date.now(), rows = [], lrows = [];
+  const live = until > Date.now(), asked = since, rows = [], lrows = [];
   if (live) since -= 5 * 24 * HOUR; // so that the live view has its two days too
   const list = [], end = Math.min(until, Date.now()) + ahead * HOUR;
   for (let d = new Date(since); d <= end; d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))) list.push(iso(d.getTime()).slice(0, 7));
@@ -608,7 +609,7 @@ async function months(dir, zone, step, ahead, { since, until }, env) {
       if (mw !== null && ms >= since && ms < until) (f === 'load' ? lrows.push([ms, mw]) : rows.push([ms, f, mw]));
     });
   }));
-  const last = live ? rows.reduce((m, r) => Math.max(m, r[0]), 0) - 48 * HOUR : -Infinity, keep = (r) => r[0] > last;
+  const last = live ? Math.min(asked - 1, rows.reduce((m, r) => Math.max(m, r[0]), 0) - 48 * HOUR) : -Infinity, keep = (r) => r[0] > last;
   return { rows: rows.filter(keep), lrows: lrows.filter(keep) };
 }
 
@@ -670,13 +671,13 @@ const ALL = {
   'DE-LU': { country: 'DE-LU', name: 'Germany and Luxembourg (bidding zone)', fn: de, arg: 'DE-LU' }, // one price zone; not part of any country total
   FR: { country: 'FR', name: 'France (mainland)', fn: fr },
   'GB-GBN': { country: 'GB', name: 'Great Britain', fn: gb },
-  BE: { country: 'BE', name: 'Belgium', fn: be },
+  BE: { country: 'BE', name: 'Belgium', fn: be, newest: true },
   DK1: { country: 'DK', name: 'Denmark West', fn: dk, arg: 'DK1' },
   DK2: { country: 'DK', name: 'Denmark East', fn: dk, arg: 'DK2' },
   IE: { country: 'IE', name: 'Ireland', fn: ie, arg: 'ROI' },
   'GB-NIR': { country: 'GB', name: 'Northern Ireland', fn: ie, arg: 'NI' },
   FI: { country: 'FI', name: 'Finland', fn: fi },
-  ...Object.fromEntries(['NO1', 'NO2', 'NO3', 'NO4', 'NO5', 'SE1', 'SE2', 'SE3', 'SE4'].map((z) => [z, { country: z.slice(0, 2), name: `${z[0] === 'N' ? 'Norway' : 'Sweden'} ${z}`, fn: nordic, arg: z }])),
+  ...Object.fromEntries(['NO1', 'NO2', 'NO3', 'NO4', 'NO5', 'SE1', 'SE2', 'SE3', 'SE4'].map((z) => [z, { country: z.slice(0, 2), name: `${z[0] === 'N' ? 'Norway' : 'Sweden'} ${z}`, fn: nordic, arg: z, newest: true }])),
   EE: { country: 'EE', name: 'Estonia', fn: ee },
   GR: { country: 'GR', name: 'Greece', fn: gr },
   LT: { country: 'LT', name: 'Lithuania', fn: stored, arg: 'LT' },
@@ -764,10 +765,11 @@ export async function getDaily(zone, env, { from, to }) {
   const day = (t) => t.map((x) => x.slice(0, 10)), { mw, ...rest } = out.load;
   return { zone, country: z.country, name: z.name, ...out, t: day(out.t), load: { ...rest, t: day(out.load.t), mwh: mw } };
 }
-export async function getPower(zone, env, period, span = spanOf(period)) {
+// metered: without ENTSO-E's newest hours, for countries whose operator has newer figures for the whole.
+export async function getPower(zone, env, period, span = spanOf(period), metered = false) {
   const z = ZONES[zone];
   if (!z) throw Object.assign(new Error('No live power data for this zone yet'), { status: 404 });
-  const out = trim(await z.fn(span, env, z.arg), span, period);
+  const own = await z.fn(span, env, z.arg), out = trim(z.newest && !metered ? await withNewest(own, zone, span, env) : own, span, period);
   return { zone, country: z.country, name: z.name, ...out, fuels: Object.fromEntries(Object.keys(out.series).map((f) => [f, FUELS[f]])), fetched: iso(Date.now()) };
 }
 
@@ -813,7 +815,7 @@ export async function getCountry(country, env, period) {
   return addUp(country, zs, env, period, spanOf(period));
 }
 async function addUp(country, zs, env, period, span) {
-  const parts = await Promise.all(zs.map((z) => getPower(z, env, period, span)));
+  const parts = await Promise.all(zs.map((z) => getPower(z, env, period, span, true)));
   const res = coarsest(parts.map((p) => p.resolution));
   const { T, series } = sumZones(parts, res);
   let load = null;

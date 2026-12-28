@@ -70,6 +70,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith('/__proxy?'):
             return self._proxy(urllib.parse.parse_qs(self.path.split('?', 1)[1]).get('u', [''])[0])
+        if self.path.startswith('/__kv/'):  # a copy of the live site's stored data, if there is one beside the repository: local_kv/<key>.json
+            f = os.path.join(os.path.dirname(root), 'local_kv', os.path.basename(self.path.split('?', 1)[0]) + '.json')
+            return self._send(open(f, 'rb').read(), 'application/json') if os.path.isfile(f) else self._send(b'null', 'application/json')
         if self.path.split('?', 1)[0] == '/__mtime':
             css, other = stamps()
             return self._send(json.dumps({'css': css, 'other': other}).encode(), 'application/json')

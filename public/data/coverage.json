@@ -314,6 +314,12 @@
    "url": "https://kostt.com/Transparency/LoadForecast",
    "licence": "All rights reserved",
    "caveat": "Published once a day. Not split by source."
+  },
+  "entsoe": {
+   "name": "ENTSO-E",
+   "url": "https://transparency.entsoe.eu/",
+   "licence": "No licence stated",
+   "caveat": "The newest hours, until the metered figures are out."
   }
  },
  "zones": {
@@ -409,6 +415,11 @@
      "Load",
      "15 min",
      "elia"
+    ],
+    [
+     "Generation by fuel",
+     "15 min",
+     "entsoe"
     ]
    ]
   },
@@ -879,6 +890,16 @@
      "Settled figures, after two weeks",
      "",
      "esett_settled"
+    ],
+    [
+     "Generation by fuel",
+     "hourly",
+     "entsoe"
+    ],
+    [
+     "Load",
+     "hourly",
+     "entsoe"
     ]
    ]
   },
@@ -899,6 +920,16 @@
      "Settled figures, after two weeks",
      "",
      "esett_settled"
+    ],
+    [
+     "Generation by fuel",
+     "hourly",
+     "entsoe"
+    ],
+    [
+     "Load",
+     "hourly",
+     "entsoe"
     ]
    ]
   },
@@ -919,6 +950,16 @@
      "Settled figures, after two weeks",
      "",
      "esett_settled"
+    ],
+    [
+     "Generation by fuel",
+     "hourly",
+     "entsoe"
+    ],
+    [
+     "Load",
+     "hourly",
+     "entsoe"
     ]
    ]
   },
@@ -939,6 +980,16 @@
      "Settled figures, after two weeks",
      "",
      "esett_settled"
+    ],
+    [
+     "Generation by fuel",
+     "hourly",
+     "entsoe"
+    ],
+    [
+     "Load",
+     "hourly",
+     "entsoe"
     ]
    ]
   },
@@ -959,6 +1010,16 @@
      "Settled figures, after two weeks",
      "",
      "esett_settled"
+    ],
+    [
+     "Generation by fuel",
+     "hourly",
+     "entsoe"
+    ],
+    [
+     "Load",
+     "hourly",
+     "entsoe"
     ]
    ]
   },
@@ -974,6 +1035,11 @@
      "Load",
      "15 min",
      "esett"
+    ],
+    [
+     "Generation by fuel",
+     "15 min",
+     "entsoe"
     ]
    ]
   },
@@ -989,6 +1055,11 @@
      "Load",
      "15 min",
      "esett"
+    ],
+    [
+     "Generation by fuel",
+     "15 min",
+     "entsoe"
     ]
    ]
   },
@@ -1004,6 +1075,11 @@
      "Load",
      "15 min",
      "esett"
+    ],
+    [
+     "Generation by fuel",
+     "15 min",
+     "entsoe"
     ]
    ]
   },
@@ -1019,6 +1095,11 @@
      "Load",
      "15 min",
      "esett"
+    ],
+    [
+     "Generation by fuel",
+     "15 min",
+     "entsoe"
     ]
    ]
   },

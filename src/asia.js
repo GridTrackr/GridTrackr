@@ -108,7 +108,7 @@ export async function lk({ since, until }, env) {
   if (!live) for (let i = 0; i < days.length; i += 2) { // older days straight from the source, two at a time
     await Promise.all([i, i + 1].map(async (k) => { if (days[k] && !got[k] && Date.parse(days[k]) < Date.now() - 8 * DAY) got[k] = await lkDay(days[k]); }));
   }
-  const all = got.flatMap((x) => Object.entries(x || {})).map(([ms, o]) => [Number(ms), o]), from = live ? Math.max(0, ...all.map(([ms]) => ms)) - 2 * DAY : since;
+  const all = got.flatMap((x) => Object.entries(x || {})).map(([ms, o]) => [Number(ms), o]), from = live ? Math.min(since, Math.max(0, ...all.map(([ms]) => ms)) - 2 * DAY) : since;
   const keep = all.filter(([ms]) => ms > from - (live ? 0 : 1) && ms < until);
   return build(keep.flatMap(([ms, o]) => Object.entries(o).map(([f, v]) => [ms, f, v])), {
     resolution: 'PT15M', source: { name: 'Public Utilities Commission of Sri Lanka', url: 'https://gendata.pucsl.gov.lk/', licence: NONE, credit: 'Public Utilities Commission of Sri Lanka' },

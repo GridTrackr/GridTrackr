@@ -48,7 +48,7 @@ export async function nordic(span, env, zone) {
   const g = timed(gen).filter((r) => !empty.has(r[0])), l = timed(use).filter((r) => !empty.has(r[0]) && r[2].total !== null);
   const usual = l.reduce((a, r) => a + r[2].total / r[1], 0) / l.length;
   while (l.length && l.at(-1)[2].total / l.at(-1)[1] > usual / 2) l.pop(); // its last readings can still be half filled; use is below zero here
-  const last = live ? g.reduce((m, r) => Math.max(m, r[0]), 0) - 2 * DAY : -Infinity;
+  const last = live ? Math.min(span.since - 1, g.reduce((m, r) => Math.max(m, r[0]), 0) - 2 * DAY) : -Infinity; // two days, or the whole of a longer period that is still running
   const rows = g.filter((r) => r[0] > last).flatMap(([ms, step, r]) => Object.entries(ESETT).filter(([k]) => k !== 'nuclear' || zone === 'SE3').map(([k, f]) => [ms, f, r[k] === null ? null : (r[k] * HOUR) / step]));
   const res = (x) => (x[0]?.[1] === HOUR ? 'PT1H' : 'PT15M');
   return build(rows, {
@@ -75,7 +75,7 @@ const ELHUB_SOURCE = { name: 'Elhub', url: 'https://elhub.no/data/', licence: 'C
 async function elhub(span, zone) {
   const live = span.until > Date.now(), since = span.since - (live ? 2 * DAY : 0), until = Math.min(span.until, Math.ceil(Date.now() / HOUR) * HOUR);
   const [gen, use] = await Promise.all([elhubFuel(since, until, zone), elhubRows('CONSUMPTION_PER_GROUP_MBA_HOUR', 'consumptionGroup', since, until, zone)]);
-  const from = live ? gen.reduce((m, r) => Math.max(m, r[0]), 0) - 2 * DAY : -Infinity, load = new Map();
+  const from = live ? Math.min(span.since - 1, gen.reduce((m, r) => Math.max(m, r[0]), 0) - 2 * DAY) : -Infinity, load = new Map();
   for (const [ms, , v] of use) if (ms > from) load.set(ms, (load.get(ms) || 0) + v);
   return build(gen.filter((r) => r[0] > from), {
     resolution: 'PT1H', source: ELHUB_SOURCE, note: 'Metered production, published the next day.',
@@ -107,7 +107,7 @@ export async function statnett(span, env) {
 // Statnett, Norway's operator, shows Sweden's figures as Svenska kraftnät sends them, by the quarter of an hour.
 export async function sweden(span, env, zones) {
   const live = span.until > Date.now(), own = await liveOf('SE', { ...span, since: span.since - (live ? DAY : 0) }, env), newest = own.at(-1)?.[0];
-  const from = live && newest ? newest - 2 * DAY : span.since, old = own.length && own[0][0] <= from + HOUR ? null : await zones(); // two full days of live figures need nothing else
+  const from = live && newest ? Math.min(span.since, newest - 2 * DAY) : span.since, old = own.length && own[0][0] <= from + HOUR ? null : await zones(); // two full days of live figures need nothing else
   const settled = old ? Math.max(0, ...old.t.map((x) => Date.parse(x))) : from - 1, fresh = own.filter(([ms]) => ms > settled);
   if (!fresh.length) return old;
   const keep = (ms) => ms > from - 1, rows = fresh.filter(([ms]) => keep(ms)).flatMap(([ms, { load, ...o }]) => Object.entries(o).map(([f, v]) => [ms, f, v])), lrows = fresh.filter(([ms]) => keep(ms)).map(([ms, o]) => [ms, o.load]);

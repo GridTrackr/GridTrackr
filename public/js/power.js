@@ -52,7 +52,7 @@ function minutes(id, total, period) {
     if (local && !keyed) {
       globalThis.GT_DEV_PROXY = true;
       const m = await import('/__src/sources.js'); // local preview only: the same code the Worker runs
-      d = await (total ? m.getCountry : m.getPower)(id, {}, period || undefined);
+      d = await (total ? m.getCountry : m.getPower)(id, { GT: { get: async (k) => (await fetch(`/__kv/${encodeURIComponent(k)}`)).json() } }, period || undefined);
     } else {
       const q = new URLSearchParams({ [total ? 'country' : 'zone']: id, ...(period && { from: new Date(period.from).toISOString(), to: new Date(period.to).toISOString() }) });
       const r = await fetch(`${keyed ? 'https://gridtrackr.com' : ''}/api/power?${q}`, { cache: 'no-cache' });
