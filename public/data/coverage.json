@@ -1555,6 +1555,83 @@
     ]
    ]
   },
+  "IT-NORD": {
+   "name": "North Italy",
+   "op": "NORD",
+   "data": [
+    [
+     "Load",
+     "15 min",
+     "terna"
+    ]
+   ]
+  },
+  "IT-CNOR": {
+   "name": "Centre-North Italy",
+   "op": "CNOR",
+   "data": [
+    [
+     "Load",
+     "15 min",
+     "terna"
+    ]
+   ]
+  },
+  "IT-CSUD": {
+   "name": "Centre-South Italy",
+   "op": "CSUD",
+   "data": [
+    [
+     "Load",
+     "15 min",
+     "terna"
+    ]
+   ]
+  },
+  "IT-SUD": {
+   "name": "South Italy",
+   "op": "SUD",
+   "data": [
+    [
+     "Load",
+     "15 min",
+     "terna"
+    ]
+   ]
+  },
+  "IT-CALA": {
+   "name": "Calabria",
+   "op": "CALA",
+   "data": [
+    [
+     "Load",
+     "15 min",
+     "terna"
+    ]
+   ]
+  },
+  "IT-SICI": {
+   "name": "Sicily",
+   "op": "SICI",
+   "data": [
+    [
+     "Load",
+     "15 min",
+     "terna"
+    ]
+   ]
+  },
+  "IT-SARD": {
+   "name": "Sardinia",
+   "op": "SARD",
+   "data": [
+    [
+     "Load",
+     "15 min",
+     "terna"
+    ]
+   ]
+  },
   "AU-WA": {
    "name": "Western Australia",
    "data": [
@@ -3048,8 +3125,18 @@
   "IT": {
    "name": "Italy",
    "zones": [
-    "IT"
-   ]
+    "IT-NORD",
+    "IT-CNOR",
+    "IT-CSUD",
+    "IT-SUD",
+    "IT-CALA",
+    "IT-SICI",
+    "IT-SARD"
+   ],
+   "total": [
+    "terna"
+   ],
+   "whole": true
   },
   "UY": {
    "name": "Uruguay",

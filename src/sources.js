@@ -25,23 +25,26 @@ const SMARD = { 1223: 'lignite', 1224: 'nuclear', 1225: 'wind_offshore', 1226: '
 async function de({ since, until }, env, R) {
   const base = 'https://www.smard.de/app/chart_data';
   const idx = await getJson(`${base}/4071/${R}/index_quarterhour.json`);
-  const ts = idx.timestamps.filter((x) => x >= since - 7 * 24 * HOUR - HOUR && x < until); // one file per week
-  const rows = [], lrows = [];
+  const recent = R === 'DE' && until > Date.now() - 72 * HOUR, early = recent ? since - 48 * HOUR : since; // the days before are what TenneT's part is taken from
+  const ts = idx.timestamps.filter((x) => x >= early - 7 * 24 * HOUR - HOUR && x < until); // one file per week
+  let rows = [], lrows = [];
   const all = { ...SMARD, 410: 'LOAD' };
   if (R === 'AT') for (const id of [1223, 1224, 1225]) delete all[id]; // no lignite, nuclear or wind at sea
   await Promise.all(Object.entries(all).flatMap(([id, fuel]) => ts.map(async (stamp) => {
     let d;
     try { d = await getJson(`${base}/${id}/${R}/${id}_${R}_quarterhour_${stamp}.json`); } catch { return; } // e.g. nuclear, which ended in April 2023
-    for (const [ms, v] of d.series) if (ms >= since && ms < until && v !== null) (fuel === 'LOAD' ? lrows.push([ms, v * 4]) : rows.push([ms, fuel, v * 4])); // MWh per 15 min -> MW
+    for (const [ms, v] of d.series) if (ms >= early && ms < until && v !== null) (fuel === 'LOAD' ? lrows.push([ms, v * 4]) : rows.push([ms, fuel, v * 4])); // MWh per 15 min -> MW
   })));
-  const alone = ['LU', 'AT'].includes(R), guess = alone ? null : await byArea(base, ts, rows, R);
+  const alone = ['LU', 'AT'].includes(R), late = recent ? await tennetLate(base, ts, rows, lrows, { since, until }).catch((e) => { console.error('Germany without TenneT', e.message); return null; }) : null;
+  if (recent) [rows, lrows] = [rows, lrows].map((x) => x.filter((r) => r[0] >= since));
+  const guess = alone ? null : await byArea(base, ts, rows, R), est = [...(guess?.est || []), ...(late ? late.methods.flatMap((m) => m.fuels) : [])];
   // Without its wind or solar the total would be far too low, so the newest readings wait until all three are there.
   const full = alone || until < Date.now() - 72 * HOUR ? Infinity : Math.min(...Object.keys(AREAS).map((f) => rows.reduce((m, r) => (r[1] === f ? Math.max(m, r[0]) : m), 0)));
   return build(rows.filter((r) => r[0] <= full), {
-    resolution: 'PT15M', ...guess,
+    resolution: 'PT15M', ...guess, ...(est.length && { est, est_method: [...(guess?.est_method || []), ...(late?.methods || [])] }),
     source: { name: 'SMARD (Bundesnetzagentur)', url: 'https://www.smard.de', licence: 'CC BY 4.0', credit: 'Bundesnetzagentur | SMARD.de' },
-    note: `${ZONES[R].name}. Net generation fed into the grid, converted from MWh per quarter hour to MW.${guess?.est ? " Where Amprion has not published its measured solar, Amprion's own forecast of that morning stands in for its area." : ''}`,
-    load: { rows: lrows, resolution: 'PT15M', note: 'Total grid load (Netzlast).' },
+    note: `${ZONES[R].name}. Net generation fed into the grid, converted from MWh per quarter hour to MW.${guess?.est ? " Where Amprion has not published its measured solar, Amprion's own forecast of that morning stands in for its area." : ''}${late ? ' TenneT sends its plants and its load to SMARD about once a day: until then its part is an estimate, see est_method.' : ''}`,
+    load: { rows: lrows, resolution: 'PT15M', note: 'Total grid load (Netzlast).', ...(late?.load && { est: true, est_method: late.load }) },
   });
 }
 
@@ -54,7 +57,7 @@ async function byArea(base, ts, rows, R) {
   await Promise.all(Object.entries(AREAS).map(async ([fuel, [id, areas]]) => {
     const have = new Set(rows.filter((r) => r[1] === fuel).map((r) => r[0])), gap = times.filter((ms) => !have.has(ms));
     if (gap.length < 8) return; // the newest quarters often come in one by one
-    const first = Math.min(...gap), last = Math.max(...gap), weeks = ts.filter((t) => t > first - 8 * 24 * HOUR && t <= last), kind = fuel === 'solar' ? 'solar' : 'wind';
+    const first = Math.min(...gap), last = Math.max(...gap), weeks = ts.filter((t) => t > first - 7 * 24 * HOUR - 2 * HOUR && t <= last), kind = fuel === 'solar' ? 'solar' : 'wind';
     // a week without any reading yet has no file
     const read = async (a) => new Map((await Promise.all(weeks.map((t) => getJson(`${base}/${id}/${a}/${id}_${a}_quarterhour_${t}.json`).catch((e) => { if (/404/.test(e.message)) return { series: [] }; throw e; })))).flatMap((d) => d.series).filter((x) => x[1] !== null).map(([ms, v]) => [ms, v * 4]));
     try {
@@ -76,6 +79,39 @@ async function byArea(base, ts, rows, R) {
   const t = [...ahead.keys()].sort((a, b) => a - b);
   return { ...(guess.size && { est: [...guess], estBy: 'Amprion', est_method: [{ fuels: ['solar'], how: "Measured solar of the 50Hertz, TenneT and TransnetBW areas, plus Amprion's own forecast for its area until its measured solar is published",
     sources: [{ name: 'Amprion', url: 'https://www.amprion.net/' }], forecast: { resolution: 'PT15M', t: t.map(iso), mw: t.map((ms) => Math.round(ahead.get(ms) * 10) / 10) } }] }), ...(also.size && { also: [...also] }) };
+}
+// TenneT sends everything but its wind and solar once a day, and until then SMARD has no total for Germany. The three other areas are there within the hour, so they are added up here,
+// and TenneT's part is taken from the day before, scaled as the three others moved since then. Over 28 days that came within 1 GW of the published total on average, and 0.7 GW for the load.
+// Biomass and other hardly change, so there the day before was closer as it was.
+const PLANTS = { lignite: [1223], hydro: [1226], other: [1227, 1228], biomass: [4066], coal: [4069], pumped_storage: [4070], gas: [4071], LOAD: [410] }, STEADY = ['biomass', 'other'];
+async function tennetLate(base, ts, rows, lrows, { since, until }) {
+  const q = 15 * 60e3, day = 24 * HOUR, total = { LOAD: new Map(lrows) };
+  for (const f in PLANTS) if (f !== 'LOAD') total[f] = new Map();
+  for (const [ms, f, v] of rows) if (PLANTS[f]) total[f].set(ms, (total[f].get(ms) || 0) + v);
+  const last = Object.fromEntries(Object.keys(PLANTS).map((f) => [f, [...total[f].keys()].reduce((a, b) => Math.max(a, b), 0)])), first = Math.min(...Object.values(last)) + q;
+  if (!(first > 0) || Date.now() - first < 3 * HOUR) return null; // the total itself is recent enough
+  const weeks = ts.filter((t) => t > first - 8 * day - HOUR), others = ['50Hertz', 'Amprion', 'TransnetBW'];
+  const read = async (id, a) => new Map((await Promise.all(weeks.map((t) => getJson(`${base}/${id}/${a}/${id}_${a}_quarterhour_${t}.json`).catch((e) => { if (/404/.test(e.message)) return { series: [] }; throw e; })))).flatMap((d) => d.series).filter((x) => x[1] !== null).map(([ms, v]) => [ms, v * 4]));
+  const got = Object.fromEntries(await Promise.all(Object.entries(PLANTS).map(async ([f, ids]) => [f, (await Promise.all(ids.flatMap((id) => others.map((a) => read(id, a))))).filter((m) => m.size)])));
+  const end = Math.min(...Object.values(got).flat().map((m) => Math.max(...m.keys()))), methods = [];
+  const sum = (f, ms) => { let s = 0; for (const m of got[f]) { if (!m.has(ms)) return null; s += m.get(ms); } return s; };
+  let load = null;
+  for (const f in PLANTS) {
+    const t = [], mw = [], before = [];
+    for (let ms = Math.max(since, last[f] + q); ms <= end && ms < until; ms += q) {
+      const now = sum(f, ms);
+      const d = [1, 2].map((n) => ms - n * day).find((x) => total[f].has(x) && x <= last[f] && sum(f, x) !== null); // the day before, or the one before that
+      if (now === null || d === undefined) continue;
+      const then = sum(f, d), theirs = Math.max(0, total[f].get(d) - then), moved = STEADY.includes(f) || then < 1 ? 1 : Math.min(3, Math.max(1 / 3, now / then)), part = theirs * moved;
+      if (f === 'LOAD') lrows.push([ms, now + part]); else rows.push([ms, f, now + part]);
+      t.push(iso(ms)); mw.push(Math.round(part * 10) / 10); before.push(Math.round(theirs * 10) / 10);
+    }
+    if (!mw.some((v) => v >= 0.5)) continue; // TenneT has no lignite plants: that is measured in full
+    const how = { sources: [{ name: 'Bundesnetzagentur | SMARD.de', url: 'https://www.smard.de' }], forecast: { resolution: 'PT15M', t, mw, before },
+      how: `Measured in the areas of 50Hertz, Amprion and TransnetBW. TenneT reports about once a day: until then its part is what it was at the same time the day before${STEADY.includes(f) ? '' : ', scaled by how the three other areas moved since then'}` };
+    if (f === 'LOAD') load = how; else methods.push({ fuels: [f], ...how });
+  }
+  return methods.length || load ? { methods, load } : null;
 }
 // Amprion's own solar figures: [ms, forecast, measured or null].
 async function amprionSolar(gap) {

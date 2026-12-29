@@ -17,7 +17,7 @@ UNITS = {'France': ('FR', 'FR'), 'Belgium': ('BE', 'BE'), 'Ireland': ('IE', 'IE'
          'Northern Ireland': ('GB', 'GB-NIR'), 'Uruguay': ('UY', 'UY'), 'Peru': ('PE', 'PE'), 'Croatia': ('HR', 'HR'), 'Cyprus': ('CY', 'CY'), 'Akrotiri Sovereign Base Area': ('CY', 'CY'), 'Dhekelia Sovereign Base Area': ('CY', 'CY'), 'Réunion': ('RE', 'RE'), 'Reunion': ('RE', 'RE'), 'Guadeloupe': ('GP', 'GP'), 'French Guiana': ('GF', 'GF'), 'Martinique': ('MQ', 'MQ')}
 # Belgium's three regions are separate map units
 UNITS |= {k: ('BE', 'BE') for k in ('Flemish Region', 'Walloon Region', 'Brussels Capital Region', 'Flemish', 'Walloon', 'Brussels')}
-UNITS |= {'Estonia': ('EE', 'EE'), 'Lithuania': ('LT', 'LT'), 'Poland': ('PL', 'PL'), 'Czechia': ('CZ', 'CZ'), 'Hungary': ('HU', 'HU'), 'Slovenia': ('SI', 'SI'), 'Italy': ('IT', 'IT'), 'Romania': ('RO', 'RO'),
+UNITS |= {'Estonia': ('EE', 'EE'), 'Lithuania': ('LT', 'LT'), 'Poland': ('PL', 'PL'), 'Czechia': ('CZ', 'CZ'), 'Hungary': ('HU', 'HU'), 'Slovenia': ('SI', 'SI'), 'Romania': ('RO', 'RO'),
           'Bulgaria': ('BG', 'BG'), 'Greece': ('GR', 'GR'), 'India': ('IN', 'IN'), 'Bangladesh': ('BD', 'BD'), 'Georgia': ('GE', 'GE'), 'Aland': ('AX', 'AX'), **{k: (v, v) for k, v in {'Latvia': 'LV', 'Costa Rica': 'CR', 'Bolivia': 'BO', 'Guatemala': 'GT', 'Barbados': 'BB', 'Ecuador': 'EC', 'Panama': 'PA', 'Nicaragua': 'NI', 'Turkey': 'TR', 'Mongolia': 'MN', 'Sri Lanka': 'LK', 'South Korea': 'KR', 'Kosovo': 'XK'}.items()}, 'Ajaria': ('GE', 'GE'), 'Moldova': ('MD', 'MD'), **{k: ('BA', 'BA') for k in ('Bosnia and Herzegovina', 'Republic Srpska', 'Brcko District')}}
 UNITS |= {'Nigeria': ('NG', 'NG'), 'Thailand': ('TH', 'TH'), 'Dominican Republic': ('DO', 'DO'), 'Puerto Rico': ('PR', 'PR'), 'Faroe Islands': ('FO', 'FO')}
 # Africa and Asia, December 2026
@@ -39,6 +39,9 @@ MEXICO = {'BCA': ['Baja California'], 'BCS': ['Baja California Sur'], 'NOR': ['S
           'OCC': ['Nayarit', 'Jalisco', 'Colima', 'Michoacán', 'Guanajuato', 'Querétaro', 'Aguascalientes', 'Zacatecas', 'San Luis Potosí'], 'CEN': ['México', 'Morelos', 'Hidalgo', 'Distrito Federal'],
           'ORI': ['Veracruz', 'Puebla', 'Tlaxcala', 'Guerrero', 'Oaxaca', 'Chiapas', 'Tabasco'], 'PEN': ['Campeche', 'Yucatán', 'Quintana Roo']}
 STATES |= {f'MX {s}': f'MX-{z}' for z, v in MEXICO.items() for s in v}
+# Italy's market zones since 2021, made of whole regions (ARERA 103/2019: Umbria with the Centre-South, Calabria on its own)
+ITALY = {'IT-NORD': ["Valle d'Aosta", 'Piemonte', 'Liguria', 'Lombardia', 'Trentino-Alto Adige', 'Veneto', 'Friuli-Venezia Giulia', 'Emilia-Romagna'], 'IT-CNOR': ['Toscana', 'Marche'],
+         'IT-CSUD': ['Umbria', 'Lazio', 'Abruzzo', 'Campania'], 'IT-SUD': ['Molise', 'Apulia', 'Basilicata'], 'IT-CALA': ['Calabria'], 'IT-SICI': ['Sicily'], 'IT-SARD': ['Sardegna']}
 KEEP = {'US': (-126, 24, -66, 50), 'FR': (-6, 41, 10, 52), 'AU': (112, -45, 155, -9), 'BR': (-75, -34.5, -34, 6), 'NZ': (166, -47.5, 179, -34), 'EC': (-82, -6, -75, 2), 'CR': (-86.5, 8, -82, 12)}  # lon/lat box; parts outside are left out
 
 
@@ -60,6 +63,61 @@ def simplify(p, tol):
             keep.add(at)
             stack += [(a, at), (at, b)]
     return [p[i] for i in sorted(keep)]
+
+
+def merge(parts, tol):
+    """One outline per zone out of many provinces: { zone: [ring, ...] } in, { zone: [[outer, hole, ...], ...] } out. Borders between zones are thinned out once, so both sides fit."""
+    edges = {}  # directed edge: its zone. An edge that comes back the other way lies between two provinces.
+    for z, rings in parts.items():
+        for ring in rings:
+            q = [tuple(round(c, 6) for c in x[:2]) for x in ring]
+            edges |= {(a, b): z for a, b in zip(q, q[1:]) if a != b}
+    out = {}
+    for z in parts:
+        go = {}
+        for (a, b), y in edges.items():
+            if y == z and edges.get((b, a)) != z:
+                go.setdefault(a, []).append(b)
+        rings = []
+        while go:
+            start = at = next(iter(go))
+            ring = [at]
+            while True:
+                to = go[at].pop()
+                if not go[at]:
+                    del go[at]
+                ring.append(to)
+                at = to
+                if at == start or at not in go:
+                    break
+            if ring[-1] != ring[0]:
+                raise SystemExit(f'{z}: an outline does not close at {at}')
+            rings.append(ring)
+        done = []
+        for ring in rings:
+            side = [edges.get((b, a)) for a, b in zip(ring, ring[1:])]  # the zone on the other side of each edge
+            cuts = [i for i in range(len(side)) if side[i] != side[i - 1]] or [0, len(side) // 2]
+            ring = ring[:-1]
+            turn = ring[cuts[0]:] + ring[:cuts[0]]
+            marks, thin = [c - cuts[0] for c in cuts] + [len(turn)], []
+            for a, b in zip(marks, marks[1:]):
+                arc = (turn + turn[:1])[a:b + 1]
+                back = arc[0] > arc[-1]
+                arc = simplify(arc[::-1] if back else arc, tol)
+                thin += (arc[::-1] if back else arc)[:-1]
+            thin = [[round(x, 3), round(y, 3)] for x, y in thin + thin[:1]]
+            if len(thin) >= 4:
+                done.append(thin)
+        area = lambda r: sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(r, r[1:])) / 2
+        big = max(done, key=lambda r: abs(area(r)))
+        outer = [r for r in done if area(r) * area(big) > 0]
+        inside = lambda pt, r: sum((a[1] > pt[1]) != (b[1] > pt[1]) and pt[0] < (b[0] - a[0]) * (pt[1] - a[1]) / (b[1] - a[1]) + a[0] for a, b in zip(r, r[1:])) % 2
+        polys = [[r] for r in outer]
+        for h in done:
+            if area(h) * area(big) < 0:
+                next((p for p in polys if inside(h[0], p[0])), polys[0]).append(h)
+        out[z] = polys
+    return out
 
 
 def main(units, states, dst, only=''):
@@ -95,6 +153,14 @@ def main(units, states, dst, only=''):
             print(p['iso_a2'], p['name'], '->', z)
             if z:
                 add(p['iso_a2'], z, f['geometry'])
+    regions, parts = {r: z for z, v in ITALY.items() for r in v}, {}
+    for f in json.load(open(states, encoding='utf-8'))['features']:
+        if f['properties']['iso_a2'] == 'IT':
+            g = f['geometry']
+            for poly in g['coordinates'] if g['type'] == 'MultiPolygon' else [g['coordinates']]:
+                parts.setdefault(regions[f['properties']['region']], []).extend(poly)
+    for z, polys in merge(parts, 0.004).items():
+        zones[('IT', z)] = polys
     print('units found:', sorted(seen))
     out = [{'type': 'Feature', 'properties': {'country': c, 'zone': z}, 'geometry': {'type': 'MultiPolygon', 'coordinates': m}} for (c, z), m in zones.items()]
     if only:  # the other outlines stay as they are

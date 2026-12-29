@@ -49,11 +49,11 @@ export function build(rows, meta) {
   for (const f of order) series[f] = t.map((ms) => { const v = times.get(ms)[f]; return v === undefined ? null : Math.round(v * 10) / 10; });
   return { unit: 'MW', ...meta, t: t.map(iso), series, load: load ? loadSeries(load.rows, load) : null };
 }
-function loadSeries(rows, { resolution, note }) {
+function loadSeries(rows, { resolution, note, rows: _, ...more }) {
   const m = new Map();
   for (const [ms, v] of rows) if (v !== null && v !== undefined && !Number.isNaN(v)) m.set(ms, v);
   const t = [...m.keys()].sort((a, b) => a - b);
-  return { resolution, note, t: t.map(iso), mw: t.map((ms) => Math.round(m.get(ms) * 10) / 10) };
+  return { resolution, note, ...more, t: t.map(iso), mw: t.map((ms) => Math.round(m.get(ms) * 10) / 10) };
 }
 // A page or service that needs more than a plain GET.
 export const fetchOk = async (url, init) => {

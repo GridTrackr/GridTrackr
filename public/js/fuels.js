@@ -24,7 +24,7 @@ const COAL = { AL: 'Coal', ES: 'Coal', MD: 'Coal', MK: 'Coal', MT: 'Coal', PT: '
 // What "other" is where the source says so.
 const REST = { ES: 'Cogeneration and waste', CH: 'Waste, gas and biomass' };
 // est: from yearly or monthly statistics, which count hard coal and lignite together. In China those name coal and biomass, and this is what is left.
-export const nameFuel = (id, f, est) => (f === 'coal' && COAL[id] ? COAL[id] : f === 'other' && REST[id] ? REST[id] : f === 'renewable' && id === 'XK' ? 'Wind and solar' : f === 'thermal' ? (est && id === 'CN' ? 'Gas, oil and waste heat' : LUMPED[id]) || 'Mixed fuels' : est && f === 'coal' ? 'Coal' : FUELS[f] || f);
+export const nameFuel = (id, f, est) => (f === 'coal' && COAL[id] ? COAL[id] : f === 'other' && REST[id] ? REST[id] : f === 'renewable' && id === 'XK' ? 'Wind and solar' : f === 'thermal' ? (est && id === 'CN' ? 'Gas, oil and waste heat' : LUMPED[id]) || 'Mixed fuels' : est && f === 'coal' && id !== 'DE' ? 'Coal' : FUELS[f] || f);
 
 const CC = { licence: 'CC BY 4.0', terms: 'https://creativecommons.org/licenses/by/4.0/' };
 const EUROSTAT = { name: 'Eurostat', url: 'https://ec.europa.eu/eurostat/databrowser/view/nrg_cb_pem', ...CC }, YEARS = { ...EUROSTAT, url: 'https://ec.europa.eu/eurostat/databrowser/view/nrg_ind_pehcf' };

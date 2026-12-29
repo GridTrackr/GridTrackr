@@ -9,7 +9,7 @@
 //   &daily=1                     one figure per calendar day (average MW) as far back as there is, or &from=2026-01-01&to=2027-01-01 for a part
 //   &measured=1                  figures as published only. Otherwise mixed figures ("thermal", "rest") are shared out over their fuels, as on the map: est names the
 //                                fuels that are estimated this way, est_sources where the shares are from, est_method the GWh
-//                                behind the shares, enough to work every estimate out again, and measured the published figures they replace
+//                                behind the shares (or, for readings a source has not sent in full yet, the estimated part itself under forecast), enough to work every estimate out again, and measured the published figures they replace
 //                                Italy's load has mw_without_own_use beside mw: the load without the power producers use on site
 //   &daily=eia                   the US regions' daily totals in MWh straight from EIA, for scripts/history.py; needs from and to, up to 400 days
 //   GET /api/capacity            installed capacity in MW by fuel, of every country and of the zones that have figures; "missing" names the places without one
@@ -29,15 +29,23 @@ import { capacityOf } from '../public/js/capacity.js';
 import { network } from '../public/js/network.js';
 
 const CACHE_SECONDS = 300;
-const EDITION = 26; // raise it when figures are corrected, so that no answer stored before that is served again
+const EDITION = 27; // raise it when figures are corrected, so that no answer stored before that is served again
 const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), {
   status,
   headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', ...extra },
 });
 const asset = async (env, origin, path) => { const r = await env.ASSETS.fetch(new Request(`${origin}${path}`)); return r.ok ? r.json() : null; };
+// Without the readings that a source's reader had to estimate a part of: a total that lacks that part would be wrong, so the whole reading goes.
+function published(d) {
+  const guessed = (list) => new Set(list.flatMap((m) => (m.forecast ? m.forecast.t.filter((_, i) => m.forecast.mw[i] > 0) : []))), { est, est_method, estBy, ...out } = d;
+  const keep = (t, off) => t.map((_, i) => i).filter((i) => !off.has(t[i]));
+  if (est_method) { const k = keep(d.t, guessed(est_method)); out.t = k.map((i) => d.t[i]); out.series = Object.fromEntries(Object.entries(d.series).map(([f, v]) => [f, k.map((i) => v[i])])); }
+  if (d.load?.est_method) { const { est: _, est_method: m, ...l } = d.load, k = keep(l.t, guessed([m])); out.load = { ...l, t: k.map((i) => l.t[i]), mw: k.map((i) => l.mw[i]) }; }
+  return out;
+}
 // The same step the map takes: mixed figures shared out over their fuels (public/js/fuels.js), and every fuel by the name it has there.
 async function shown(as, id, params, env, origin) {
-  const d = apart(sole(as, id), id);
+  const d = apart(sole(params.get('measured') === '1' ? published(as) : as, id), id);
   const known = d.series && params.get('measured') !== '1' && mixed(d, id) && (await asset(env, origin, '/data/fuels.json'));
   const out = known ? spread(d, id, known, (t) => t) : d;
   const what = out.series && includes(id);

@@ -114,6 +114,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 /* an estimate, and how it was made */
 [data-est] { cursor: pointer; }
 .est { padding: 0; text-decoration: underline dotted var(--dim); text-underline-offset: 3px; }
+.now .est { text-decoration-thickness: 1px; text-underline-offset: 5px; }
 [data-est]:hover .est { text-decoration-color: var(--text); }
 .mix .how td { border-top: 0; padding: 2px 0 12px; white-space: normal; text-align: left; }
 .how dl { margin: 0; padding: 10px 12px; background: var(--hover); border-radius: 6px; font-size: 12px; line-height: 1.5; display: grid; gap: 8px; }

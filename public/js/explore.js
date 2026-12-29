@@ -1,8 +1,8 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, EUROPE, zonesOf, zoneName as label, esc, small } from '/js/coverage.js?v=3';
-import { makeMap, zoomFor } from '/js/map.js?v=39';
-import { power, dominant, colorOf, OTHER, nameFuel, monthOf } from '/js/power.js?v=47';
-import { explain } from '/js/method.js?v=6';
+import { makeMap, zoomFor } from '/js/map.js?v=40';
+import { power, dominant, colorOf, OTHER, nameFuel, monthOf } from '/js/power.js?v=48';
+import { explain, guessed } from '/js/method.js?v=7';
 import { makePeriod, bins, total, native, nameOf, hours } from '/js/period.js?v=11';
 import { icon } from '/js/icons.js?v=3';
 import { capacityOf } from '/js/capacity.js?v=2';
@@ -354,16 +354,19 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   const key = FT.length || LO ? `<p class="key"><i${bars ? ' class="bar"' : ''}></i>${LO ? 'Total' : 'Actual'}${LO ? `<i class="own${bars ? ' dark' : ''}"></i>Without on-site use` : ''}${FT.length ? '<i class="ahead"></i>Forecast' : ''}</p>` : '';
   box.innerHTML = `
     ${d.stale ? `<div class="stale">The source isn't answering right now. Showing the last data received, fetched ${fmtTime(Date.parse(d.fetched))}.</div>` : ''}
-    <section><div class="now" id="now"></div><div class="when" id="when"></div></section>
+    <section><div class="now" id="now"></div><div class="when" id="when"></div><div class="how" id="lhow"></div></section>
     ${gen ? `<section><table class="grid mix"><thead><tr><th colspan="2">Generation by fuel<span id="wf"></span></th><th id="unit"></th><th>Share</th></tr></thead><tbody></tbody></table>
     ${sourceLine('fuels', d, [...(d.also || []), d.estBy, ...(d.est_sources || [])])}</section>
     <section><div class="tools"><h2>Generation</h2><select id="step" aria-label="Time step">${now.menu(own, both)}</select></div>${chart(HG, G.g, 'Generation by fuel, stacked')}${sourceLine('generation', d, [...(d.also || []), ...(d.est ? d.est_sources || [d.estBy] : [])])}</section>` : lackFuels(d.why) + lackChart('Generation', d.why)}
     ${L ? `<section>${gen ? `<div class="tools"><h2>${LOAD()}</h2>${key}</div>` : `<div class="tools"><h2>${LOAD()}</h2><select id="step" aria-label="Time step">${now.menu(own, both)}</select></div>`}${chart(HL, L.g, LOAD())}${sourceLine('load', d, [FT.length && 'ENTSO-E'])}</section>` : lackChart(LOAD())}
     ${capacity(id)}`;
-  const put = (vals, load, whenG, whenL, energy, mix = vals, whenF = '', base = sumM, from = -Infinity, to = Infinity) => { // base: what was published for the time from-to
+  const isEst = (f, from, to) => !!d.est?.includes(f) && guessed(d.est_method, f, from, to), loadEst = (from, to) => !!d.load?.est && guessed([d.load.est_method], 'load', from, to);
+  const put = (vals, load, whenG, whenL, energy, mix = vals, whenF = '', base = sumM, from = -Infinity, to = Infinity, lf = from, lt = to) => { // base: what was published for the time from-to; lf-lt: the load's own time
     const tot = stacked(vals).at(-1) || 0, u = energy ? scale(Math.max(tot, load || 0), true) : power1, same = !L || whenG === whenL;
-    const figure = (name, v, when) => `<div><span>${name}</span><b>${u.num(v)}<small>${u.name}</small></b>${same ? '' : `<div class="when">${when}</div>`}</div>`;
-    box.querySelector('#now').innerHTML = (gen ? figure('Generation', tot, whenG) : lackFigure('Generation', d.why)) + (L ? figure(LOAD(), load, whenL) : lackFigure(LOAD()));
+    const estL = loadEst(lf, lt), openL = estL && opened === `${id} LOAD`;
+    const figure = (name, v, when, est) => `<div><span>${name}</span><b>${est ? `<button class="est" data-load aria-expanded="${openL}" aria-label="~${u.num(v)} ${u.name}, how this is estimated">~${u.num(v)}</button>` : u.num(v)}<small>${u.name}</small></b>${same ? '' : `<div class="when">${when}</div>`}</div>`;
+    box.querySelector('#now').innerHTML = (gen ? figure('Generation', tot, whenG) : lackFigure('Generation', d.why)) + (L ? figure(LOAD(), load, whenL, estL) : lackFigure(LOAD()));
+    box.querySelector('#lhow').innerHTML = openL ? explain({ d: { t: d.load.t, est_method: [{ fuels: ['load'], ...d.load.est_method }] }, f: 'load', v: load, base: {}, from: lf, to: lt, u, energy, name: LOAD(), by: behind('load', d), month: monthOf(d) }) : '';
     box.querySelector('#when').textContent = same ? whenG : '';
     if (!gen) return;
     box.querySelector('#unit').textContent = u.name;
@@ -374,7 +377,7 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
       return `<tr${tip ? ` title="${esc(tip)}"` : ''}${est ? ` data-est="${f}"` : ''}><td style="--c:${colorOf(f)}">${icon(f)}${esc(called(f, est))}</td><td class="len"><i style="width:${((pos(v) / most) * 100).toFixed(1)}%;background:${colorOf(f)}"></i></td><td>${est && v != null ? `<button class="est" aria-expanded="${opened === `${id} ${f}`}" aria-label="~${u.num(v)} ${u.name}, how this is estimated">~${u.num(v)}</button>` : u.num(v)}</td><td class="q">${v == null ? '' : `${share > 0 && share < 0.5 ? '&lt;1' : Math.round(share)}%`}</td></tr>`;
     };
     box.querySelector('.mix tbody').innerHTML = rows.map((k) => {
-      const f = fuels[k], est = d.est?.includes(f);
+      const f = fuels[k], est = mix[k] != null && isEst(f, from, to);
       return row(f, mix[k], est ? 'How this is estimated' : f === 'other' ? OTHER[selected] : '', est) + (est && opened === `${id} ${f}` && mix[k] != null ? `<tr class="how"><td colspan="4">${explain({ d, f, v: mix[k], base: Object.fromEntries(was.map((k, i) => [k, base[i]])), from, to, u, energy, name: called(f, true), by: behind('generation', d), month: monthOf(d) })}</td></tr>` : '');
     }).join('');
   };
@@ -392,9 +395,9 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   const ahead = (ms) => { const k = FT.length ? near(FT, ms) : -1; return k >= 0 && Math.abs(FT[k] - ms) < F0.end[inF[k]] - FT[k] ? k : -1; }; // the forecast for a moment, if there is one
   const tell = (c, i, j, px, py, touch) => {
     const u = scale(top, long), f = c ? -1 : under(px, py, i), tip = tips[gen ? c : 0];
-    const [label, v] = c ? [LOAD(), LV[j]] : f < 0 ? ['Generation', stack[i].at(-1)] : [esc(called(fuels[f], d.est?.includes(fuels[f]))), G0.cols[f][i]];
+    const [label, v] = c ? [LOAD(), LV[j]] : f < 0 ? ['Generation', stack[i].at(-1)] : [esc(called(fuels[f], isEst(fuels[f], G0.t[i], G0.end[i]))), G0.cols[f][i]];
     hide();
-    tip.innerHTML = `<p>${c ? when(L0, j, d.load.resolution) : when(G0, i, d.resolution)}</p><div>${f < 0 ? '' : `<i style="background:${colorOf(fuels[f])}"></i>`}<span>${label}</span><b>${d.est?.includes(fuels[f]) ? '~' : ''}${u.num(v)} ${u.name}</b></div>${c && LO?.[j] != null ? `<div><span>Without on-site use</span><b>${u.num(LO[j])} ${u.name}</b></div>` : ''}${c ? forecast(ahead(LT[j]), u) : ''}`;
+    tip.innerHTML = `<p>${c ? when(L0, j, d.load.resolution) : when(G0, i, d.resolution)}</p><div>${f < 0 ? '' : `<i style="background:${colorOf(fuels[f])}"></i>`}<span>${label}</span><b>${(c ? loadEst(L0.t[j], L0.end[j]) : f >= 0 && isEst(fuels[f], G0.t[i], G0.end[i])) ? '~' : ''}${u.num(v)} ${u.name}</b></div>${c && LO?.[j] != null ? `<div><span>Without on-site use</span><b>${u.num(LO[j])} ${u.name}</b></div>` : ''}${c ? forecast(ahead(LT[j]), u) : ''}`;
     show(tip, c ? x(LT[j]) : x(T[i]), py, touch);
   };
   const forecast = (k, u) => (k < 0 ? '' : `<div><span>Forecast</span><b>${u.num(FV[k])} ${u.name}</b></div>`);
@@ -404,7 +407,7 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     tip.style.left = `${Math.max(0, at0 + 12 + w <= wide ? at0 + 12 : at0 - 12 - w)}px`;
     tip.style.top = `${touch ? 0 : Math.max(0, Math.min(tip.parentNode.clientHeight - h, py * by - h / 2))}px`; // on a touch screen out of the finger's way
   };
-  const at = (i, j, live) => { const age = (b, k) => (live && b.end[k] ? ` · ${ago(b.end[k])}` : ''), f = known(i), col = (x) => G0.cols.map((c) => c[x]); put(col(i), LV[j], when(G0, i, d.resolution) + age(G0, i), L && when(L0, j, d.load.resolution) + age(L0, j), long, col(f), f === i ? '' : live ? ago(G0.end[f]) : when(G0, f, d.resolution), M0.map((c) => c[f]), G0.t[f], G0.end[f]); };
+  const at = (i, j, live) => { const age = (b, k) => (live && b.end[k] ? ` · ${ago(b.end[k])}` : ''), f = known(i), col = (x) => G0.cols.map((c) => c[x]); put(col(i), LV[j], when(G0, i, d.resolution) + age(G0, i), L && when(L0, j, d.load.resolution) + age(L0, j), long, col(f), f === i ? '' : live ? ago(G0.end[f]) : when(G0, f, d.resolution), M0.map((c) => c[f]), G0.t[f], G0.end[f], L0.t[j], L0.end[j]); };
   if (sumL) { const got = total(keep.map((i) => d.load.t[i]), [], d.load.resolution); sumL.hours = got.hours; sumL.n = got.n; }
   const name = (s, t, res) => `Total ${mine.name ? `for ${mine.name}` : `since ${new Date(t[0]).getFullYear()}`}${cover(s, mine.from ?? t[0], mine.to ?? t.at(-1) + (typeof native(res) === 'string' ? hours(t.at(-1), native(res)) : 0) * 3600e3, res)}`;
   const menu = box.querySelector('#step');
@@ -418,6 +421,7 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     rest();
     box.querySelector(`[data-est="${f}"] .est`)?.focus({ preventScroll: true });
   });
+  box.querySelector('#now').addEventListener('click', (e) => { if (!e.target.closest('[data-load]')) return; opened = opened === `${id} LOAD` ? '' : `${id} LOAD`; rest(); box.querySelector('[data-load]')?.focus({ preventScroll: true }); });
   const rest = () => { line(-10); hide(); if (mine.kind === 'live') at(n - 1, LV.length - 1, true); else put(sumG.cols, sumL?.cols[0], name(sumG, d.t, d.resolution), sumL && name(sumL, d.load.t, d.load.resolution), true); };
   rest();
   const head = box.querySelector('#now').parentNode;
@@ -501,7 +505,7 @@ grip.addEventListener('keydown', (e) => {
 /* ---------- start ---------- */
 function fromHash() {
   const h = location.hash.slice(1).toUpperCase();
-  if (cov.zones[h]) select(Object.keys(countries).find((c) => zonesOf(c).includes(h)), h);
+  if (cov.zones[h] && !countries[h]?.whole) select(Object.keys(countries).find((c) => zonesOf(c).includes(h)), h);
   else select(h);
 }
 window.addEventListener('hashchange', fromHash);

@@ -1470,9 +1470,15 @@ def sk(a, b):
 
 
 def it_zones(a, b):
-    out = {}
+    """Load only. The site's own store fills up towards the past, so every run also reads up to 200 days before the first one there is, back to 2021, when these zones began."""
+    out, start = {}, dt.date(2021, 1, 1)
     for z in ('NORD', 'CNOR', 'CSUD', 'SUD', 'CALA', 'SICI', 'SARD'):
-        out |= own(f'zone=IT-{z}', f'IT-{z}', 'Europe/Rome', 1, 8, 0)(a, b)
+        name = f'IT-{z}'
+        read = own(f'zone={name}', name, 'Europe/Rome', 1, 8, 0)
+        out |= read(a, b)
+        first = min((dt.date.fromisoformat(str(d)) for d in load(name)), default=a) if (OUT / f'{name}.json').exists() else a
+        if first > start:
+            out[name] = {**read(max(start, first - 200 * DAY), first - DAY)[name], **out[name]}
     return out
 
 
@@ -1488,7 +1494,7 @@ SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), 
            # only today is shown, so from the day we began to store them
            'MX': (mexico, dt.date(2026, 12, 29)), 'PR': (own('zone=PR', 'PR', 'America/Puerto_Rico', 6, 8, 0), dt.date(2026, 12, 29)),
            'PH': (own('zone=PH', 'PH', 'Asia/Manila', 12, 8, 0), dt.date(2026, 12, 30)),
-           'RS': (rs, dt.date(2020, 12, 16)), 'ME': (me, dt.date(2025, 12, 1)), 'SK': (sk, dt.date(2018, 1, 1)), 'IT-ZONES': (it_zones, dt.date(2020, 1, 1)),  # load only
+           'RS': (rs, dt.date(2020, 12, 16)), 'ME': (me, dt.date(2025, 12, 1)), 'SK': (sk, dt.date(2018, 1, 1)), 'IT-ZONES': (it_zones, dt.date(2021, 1, 1)),  # load only
            'PT': (pt, dt.date(2018, 1, 1)), 'ES': (es, dt.date(2018, 1, 1)),
            'TR': (own('zone=TR', 'TR', 'Europe/Istanbul', 4, 8, 0), dt.date(2026, 12, 28)),
            'AX': (own('zone=AX', 'AX', 'Europe/Helsinki', 4, 8, 0), dt.date(2026, 12, 28)), 'EC': (own('zone=EC', 'EC', 'America/Guayaquil', 2, 8, 0), dt.date(2026, 12, 28)),
