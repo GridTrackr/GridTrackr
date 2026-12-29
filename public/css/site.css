@@ -142,6 +142,13 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .switch[aria-checked="true"] i::after { transform: translateX(16px); }
 .zsel { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line-2); border-radius: 6px; padding: 8px 10px; font: inherit; }
 
+/* the transmission grid's key and what the pointer is on */
+.gridkey { position: absolute; right: 12px; bottom: 16px; z-index: 2; display: grid; gap: 3px; padding: 8px 10px; background: var(--bg); border: 1px solid var(--line-2); border-radius: 8px; font-size: 12px; color: var(--muted); }
+.gridkey[hidden], .gridtip[hidden] { display: none; }
+.gridkey span { display: flex; align-items: center; gap: 8px; }
+.gridkey i { width: 18px; }
+.gridkey small { font-size: 11px; color: var(--dim); }
+
 /* live charts */
 .live { display: flex; flex-direction: column; gap: 28px; min-height: 420px; transition: opacity .15s; }
 .live.busy { opacity: .45; }
@@ -206,6 +213,8 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
 
 @media (max-width: 860px) {
   .bar { padding: 0 16px; }
+  .gridkey { top: 8px; left: 8px; right: auto; bottom: auto; padding: 5px 8px; gap: 0; font-size: 11px; }
+  .open .gridkey { display: none; }
   .bar nav { gap: 20px; }
   .hero { height: auto; min-height: 0; max-height: none; }
   .pitch { height: auto; padding: 48px 16px 0; }
@@ -237,6 +246,13 @@ main { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
   .split { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .block dl { grid-template-columns: 104px 1fr; }
   .code { padding: 16px; font-size: 12px; }
+}
+
+/* three switches beside the logo */
+@media (max-width: 480px) {
+  .explore .logo { font-size: 0; gap: 0; }
+  .switch { gap: 7px; }
+  .switch + .switch { margin-left: 14px; }
 }
 
 /* an upright phone: the map leaves room beside it to scroll the page, so a finger can move it every way */

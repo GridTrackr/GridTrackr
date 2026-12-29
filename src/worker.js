@@ -14,6 +14,8 @@
 //   &daily=eia                   the US regions' daily totals in MWh straight from EIA, for scripts/history.py; needs from and to, up to 400 days
 //   GET /api/capacity            installed capacity in MW by fuel, of every country and of the zones that have figures; "missing" names the places without one
 //   GET /api/capacity?country=DE one place; ?zone=US-TEX for a zone
+//   GET /api/grid                the countries whose transmission grid we have (220 kV and up, OpenStreetMap). A dataset of its own, under the ODbL: its answers must keep that licence and credit
+//   GET /api/grid?country=NO     that grid as GeoJSON: AC lines, DC links and substations, as on the map; &min_kv=380 for the highest voltages only
 // Every 5 minutes (cron trigger) the Worker also collects AEMO's newest Australian files and Taipower's current figures into KV (binding GT),
 // every 10 minutes those of Romania, Lithuania, Croatia, Bosnia, Mexico and Puerto Rico, and every half hour those of the French islands, Italy's (from Terna, once its key is set)
 // and Britain's local solar and wind. Live figures for Sweden, Norway, Brazil and New Zealand every 10 minutes (live.js), and the newest hours of the
@@ -24,6 +26,7 @@ import { OFF } from '../public/js/off.js';
 import { includes } from './includes.js';
 import { nameFuel, mixed, sole, apart, spread, joinDays, dayOf } from '../public/js/fuels.js';
 import { capacityOf } from '../public/js/capacity.js';
+import { network } from '../public/js/network.js';
 
 const CACHE_SECONDS = 300;
 const EDITION = 26; // raise it when figures are corrected, so that no answer stored before that is served again
@@ -72,6 +75,14 @@ async function capacities(params, env, origin) {
   if (!id) return { updated: file.updated, unit: 'MW', capacity: Object.keys(names).filter((k) => file.places[k]).map((k) => one(k, names[k])), missing: Object.keys(names).filter((k) => !file.places[k]) };
   if (!names[id]) return { status: 404, error: 'No such zone or country' };
   return file.places[id] ? one(id, names[id]) : { status: 404, error: `Data missing: no installed capacity for ${names[id]} yet` };
+}
+async function grid(params, env, origin) {
+  const g = await asset(env, origin, '/data/grid.json'), id = params.get('country')?.toUpperCase(), from = Number(params.get('min_kv') || 0);
+  const { name, source, as_of } = g, about = { name, licence: source.licence, licence_url: source.licence_url, credit: source.credit, source, as_of, note: 'Lines simplified to within 40 m. A null among a line\'s substations is where lines meet or branch.' };
+  if (!id) return { ...about, countries: g.countries };
+  if (!g.countries.includes(id)) return { status: 404, error: 'No grid data for this country', countries: g.countries };
+  if (!(from >= 0)) return { status: 400, error: 'min_kv must be a number' };
+  return { ...about, country: id, ...network(g, { country: id, from }) };
 }
 const zoneList = () => Object.entries(ZONES).map(([zone, z]) => ({ zone, country: z.country, name: z.name }));
 
@@ -127,6 +138,10 @@ export default {
     if (url.pathname === '/api/capacity') {
       const { status = 200, ...data } = await capacities(url.searchParams, env, url.origin);
       return json(data, status, { 'cache-control': 'public, max-age=3600' });
+    }
+    if (url.pathname === '/api/grid') {
+      const { status = 200, ...data } = await grid(url.searchParams, env, url.origin);
+      return json(data, status, { 'cache-control': 'public, max-age=86400' });
     }
     if (url.pathname === '/api/power') {
       const zone = url.searchParams.get('zone')?.toUpperCase();

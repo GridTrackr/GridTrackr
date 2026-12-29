@@ -20,6 +20,7 @@ A world map of live power generation by fuel and load, straight from grid operat
 - **Croatia** HOPS shows only the current figures, so the timer keeps them (`eu:YYYY-MM-DD`); history starts on 28 December 2026. Hydro and thermal plants are one figure, split by Eurostat's monthly shares on the map.
 - **Cyprus** TSOC's page holds up to 15 days. It gives the small plants as one figure: their level after midnight counts as other, the rest as solar, which agrees with Eurostat. The north of the island is not in it.
 - **Peru** COES has the names of solar and bagasse the wrong way round. The reader takes the one that is off at night as solar, so it stays right if COES corrects them.
+- **Grid** the switch "Grid" draws Europe's transmission lines, DC links and substations of 220 kV and up from OpenStreetMap: `public/data/grid.json`, built by hand with `scripts/grid.py` from the extract on Zenodo, and served at `/api/grid`. This dataset is under the ODbL: whoever gets it may pass it on, and the credit and licence must stay with it. Keep it apart from all other data (no shared names or keys). Ukraine and Finland are left out.
 - **Map** MapLibre GL JS (in `public/vendor`, BSD-3) with OpenFreeMap's Positron basemap. The coloured areas are `public/data/areas.json`, built with `scripts/build-areas.py` from Natural Earth, and after it `scripts/build-us-regions.py` for EIA's 13 regions (whole counties, so their borders are approximate).
 
 ## Local preview

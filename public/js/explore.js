@@ -1,6 +1,6 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, EUROPE, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
-import { makeMap, zoomFor } from '/js/map.js?v=36';
+import { makeMap, zoomFor } from '/js/map.js?v=37';
 import { power, dominant, colorOf, OTHER, nameFuel, monthOf } from '/js/power.js?v=44';
 import { explain } from '/js/method.js?v=4';
 import { makePeriod, bins, total, native, nameOf, hours } from '/js/period.js?v=11';
@@ -16,6 +16,10 @@ const zones = document.getElementById('split');
 let europe = false; // the other switch: only European countries are on the map
 try { europe = localStorage.getItem('europe') === 'on'; } catch {}
 const euro = document.getElementById('europe');
+let grid = false; // and the last one: the transmission grid over the map
+try { grid = localStorage.getItem('grid') === 'on'; } catch {}
+const wires = document.getElementById('wires');
+const net = () => { wires.setAttribute('aria-checked', grid); view?.grid(grid).catch((e) => { console.error(e); grid = false; wires.setAttribute('aria-checked', false); }); };
 const on = (id) => !europe || EUROPE.includes(id);
 let view = null; // the map, once it has loaded
 const stage = document.getElementById('map');
@@ -80,6 +84,11 @@ euro.addEventListener('click', () => {
   if (selected && !on(selected)) { select(null); return; }
   mark(); colour();
   if (europe && !selected) view?.map.flyTo({ ...home(), duration: 900 });
+});
+wires.addEventListener('click', () => {
+  grid = !grid;
+  try { localStorage.setItem('grid', grid ? 'on' : 'off'); } catch {}
+  net();
 });
 let gliding = 0; // counts the moves of the phone's handle, so that a new one stops the last
 const useful = (v) => v >= 14 && v <= 50; // percent of the screen: the map and the box can both be seen
@@ -508,7 +517,7 @@ makeMap(wrap, {
     else if (t.country !== selected) select(t.country, t.zone);
     else if (t.zone) openZone(t.zone);
   },
-}).then((v) => { view = v; v.map.on('movestart', (m) => { if (m.originalEvent) moved = true; }); mark(); colour(); if (selected) frame(0); })
+}).then((v) => { view = v; v.map.on('movestart', (m) => { if (m.originalEvent) moved = true; }); mark(); net(); colour(); if (selected) frame(0); })
   .catch((e) => { console.error(e); wrap.classList.add('nomap'); });
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && selected) select(null); });
 setInterval(() => { // new readings every five minutes

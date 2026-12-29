@@ -69,6 +69,7 @@ export async function makeMap(wrap, { names, target, pick, detail = true, info =
   style.layers.splice(style.layers.findIndex((l) => l.id === 'water'), 0,
     { id: 'dots', type: 'circle', source: 'dots', maxzoom: close, paint: { 'circle-color': '#aab3b8', 'circle-opacity': fade(1, 0), 'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 0, 0.22, 8, 0.22 * 256] } },
     { id: 'edge', type: 'line', source: 'areas', maxzoom: close, paint: { 'line-color': '#ffffff', 'line-width': 4, 'line-opacity': fade(1, 0) } },
+    { id: 'sheet', type: 'fill', source: 'areas', layout: { visibility: 'none' }, paint: { 'fill-color': '#ffffff' } }, // keeps the dots from showing through countries that are faded for the grid
     { id: 'areas', type: 'fill', source: 'areas',
     paint: { 'fill-color': ['to-color', ['feature-state', 'color'], '#cfd5d8'], 'fill-opacity': when('hover', 0.78, when('dim', 0.3, 1)) } }, // coloured by paint()
     { id: 'isles', type: 'circle', source: 'isles', maxzoom: 6, paint: { 'circle-radius': 4.5, 'circle-stroke-width': 1, 'circle-stroke-color': '#ffffff', 'circle-color': ['to-color', ['feature-state', 'color'], '#cfd5d8'], 'circle-opacity': when('hover', 0.78, when('dim', 0.3, 1)) } });
@@ -82,6 +83,7 @@ export async function makeMap(wrap, { names, target, pick, detail = true, info =
   map.addControl(new maplibregl.AttributionControl({ compact: true }), info); // who made the map, behind a small button
   wrap.querySelector('.maplibregl-ctrl-attrib').classList.add('maplibregl-compact'); // closed from the start: MapLibre only opens it while adding this class itself
   map.touchZoomRotate.disableRotation();
+  let lines = null, faded = false; // the transmission grid, once asked for
   let hovered = [], shown = '', kept = null; // kept: the only countries on the map, or null for all
   const setState = (ids, state) => ids.forEach((id) => { map.setFeatureState({ source: 'areas', id }, state); if (ISLES[id]) map.setFeatureState({ source: 'isles', id }, state); });
   const shapes = (t) => areas.filter((a) => (t.zone ? a.properties.zone === t.zone : a.properties.country === t.country)).map((a) => a.properties.zone);
@@ -103,7 +105,7 @@ export async function makeMap(wrap, { names, target, pick, detail = true, info =
       if (String(ids) === String(kept)) return;
       kept = ids;
       shown = '-'; // the names below go with it
-      for (const l of ['edge', 'areas', 'isles']) map.setFilter(l, ids && ['in', ['get', 'country'], ['literal', ids]]);
+      for (const l of ['edge', 'sheet', 'areas', 'isles']) map.setFilter(l, ids && ['in', ['get', 'country'], ['literal', ids]]);
       const paint = inked(ids);
       for (const [layer] of named) for (const k of Object.keys(paint)) map.setPaintProperty(layer, k, paint[k]);
     },
@@ -126,6 +128,18 @@ export async function makeMap(wrap, { names, target, pick, detail = true, info =
       map.getSource('zonenames').setData({ type: 'FeatureCollection', features: names ? [...placed(ids, kept), ...zones] : zones });
       for (const [layer, filter] of named) map.setFilter(layer, ['all', filter, others(ids)]);
       map.getSource('splits').setData({ type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: lines } });
+    },
+    // The transmission grid over the map: the countries fade behind it, and the map can be brought closer.
+    async grid(on) {
+      if (on === faded) return;
+      faded = on;
+      const [h, d, a] = on ? [0.45, 0.12, 0.32] : [0.78, 0.3, 1];
+      map.setPaintProperty('areas', 'fill-opacity', when('hover', h, when('dim', d, a)));
+      map.setLayoutProperty('sheet', 'visibility', on ? 'visible' : 'none');
+      map.setMaxZoom(on ? 10 : 7);
+      if (on) lines ||= import('/js/gridlayer.js?v=1').then((m) => m.gridLayer(map, wrap));
+      const show = await lines?.catch((e) => { lines = null; faded = false; throw e; });
+      show?.(faded);
     },
     // Let one country or zone stand out from the rest; null clears it.
     mark(t) {
