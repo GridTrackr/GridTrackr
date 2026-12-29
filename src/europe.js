@@ -301,10 +301,13 @@ export async function bg({ since, until }) {
 // into one KV entry per month, `it:YYYY-MM` = { g: { ms: { fuel: MW } }, l: { ms: MW }, step }. Each run also fetches one older month,
 // until Terna has nothing older. An entry's metadata says whether its month was read from the start (full) and how many readings it has (n).
 const TERNA = { Thermal: 'thermal', Hydro: 'hydro', Wind: 'wind', Photovoltaic: 'solar', Geothermal: 'geothermal', 'Self-consumption': 'other' };
+// Its load also comes by market zone; generation does not. Kept in the same months, as z: { ms: [MW in the order below] }.
+export const IT_ZONES = { North: 'NORD', 'Centre-North': 'CNOR', 'Centre-South': 'CSUD', South: 'SUD', Calabria: 'CALA', Sicily: 'SICI', Sardinia: 'SARD' };
 const monthOf = (y, m) => `it:${y}-${p2(m)}`, pause = () => new Promise((r) => setTimeout(r, 1100));
 const stepOf = (times) => { const t = [...new Set(times)].sort((a, b) => a - b); return t.length < 2 ? HOUR : t.slice(1).reduce((least, x, i) => Math.min(least, x - t[i]), HOUR); };
 // Everything from one Italian day to another, both as [y, m, d], sorted into months.
-async function ternaRead(token, first, last) {
+// zones: whether to ask for the market zones too. If Terna will not have that, the country is asked for on its own, and zoned says so.
+async function ternaRead(token, first, last, zones = true) {
   const day = ([y, m, d]) => `${p2(d)}/${p2(m)}/${y}`, val = (x) => num(typeof x === 'string' ? x.trim().replace(',', '.') : x);
   const ask = async (path, name) => {
     await pause();
@@ -321,8 +324,25 @@ async function ternaRead(token, first, last) {
     const o = put(r), x = (o.g[at(r)] ||= {});
     o.step = step; x[f] = Math.round(((x[f] || 0) + v * 1000) * 10) / 10; // called GWh, but a quarter-hour's figure is already the power over it (GW)
   }
-  for (const r of await ask('/load/v2.0/total-load?biddingZone=Italy&', 'total_load')) { const v = val(r.total_load_MW); if (v) put(r).l[at(r)] = Math.round(v * 10) / 10; }
-  return months;
+  const use = (names) => ask(`/load/v2.0/total-load?${names.map((z) => `biddingZone=${encodeURIComponent(z)}`).join('&')}&`, 'total_load'), parts = {}; // { ms: { month, Italy: MW, NORD: MW, ... } }
+  let rows = zones ? await use(['Italy', ...Object.keys(IT_ZONES)]).catch((e) => { console.error('Terna zones', e.message); return []; }) : [];
+  const zoned = rows.some((r) => IT_ZONES[r.bidding_zone]);
+  if (!rows.some((r) => r.bidding_zone === 'Italy')) rows = await use(['Italy']);
+  for (const r of rows) {
+    const v = val(r.total_load_MW), name = IT_ZONES[r.bidding_zone] || (zoned && r.bidding_zone !== 'Italy' ? null : 'Italy');
+    if (!v || !name) continue;
+    if (name === 'Italy') put(r).l[at(r)] = Math.round(v * 10) / 10;
+    (parts[at(r)] ||= { month: `it:${r.date.slice(0, 7)}` })[name] = Math.round(v * 10) / 10;
+  }
+  // The seven zones are kept only for moments at which they add up to the country.
+  const codes = Object.values(IT_ZONES);
+  let odd = 0;
+  for (const [ms, { month, Italy, ...z }] of Object.entries(zoned ? parts : {})) {
+    if (codes.every((c) => z[c] > 0) && Italy && Math.abs(codes.reduce((a, c) => a + z[c], 0) - Italy) <= 0.01 * Italy) ((months[month] ||= { g: {}, l: {}, step }).z ||= {})[ms] = codes.map((c) => z[c]);
+    else odd++;
+  }
+  if (odd) console.error('Terna: zones that do not add up to Italy, or are incomplete, at', odd, 'moments'); // before 2021 the zones were others
+  return { months, zoned };
 }
 export async function collectIT(env) {
   if (!env.TERNA_KEY || !env.TERNA_SECRET) return;
@@ -332,20 +352,22 @@ export async function collectIT(env) {
     body: new URLSearchParams({ grant_type: 'client_credentials', client_id: env.TERNA_KEY.trim(), client_secret: env.TERNA_SECRET.trim() }).toString() });
   if (!r.ok) throw new Error(`Terna gave no token: ${r.status} ${r.headers.get('x-mashery-error-code') || ''} ${(await r.text()).replace(/<[^>]+>|\s+/g, ' ').slice(0, 200)}`);
   const token = (await r.json()).access_token;
-  const save = async (key, got, full) => {
-    const { value: old, metadata } = await env.GT.getWithMetadata(key, 'json'), now = { g: { ...old?.g, ...got.g }, l: { ...old?.l, ...got.l }, step: got.step }, text = JSON.stringify(now);
-    if (full && !metadata?.full || text !== JSON.stringify(old)) await env.GT.put(key, text, { metadata: { full: full || !!metadata?.full, n: Object.keys(now.g).length } });
+  const save = async (key, got, full, zoned) => {
+    const { value: old, metadata } = await env.GT.getWithMetadata(key, 'json'), now = { g: { ...old?.g, ...got.g }, l: { ...old?.l, ...got.l }, z: { ...old?.z, ...got.z }, step: got.step }, text = JSON.stringify(now);
+    if (full && !(metadata?.full && (metadata.zones || !zoned)) || text !== JSON.stringify(old)) await env.GT.put(key, text, { metadata: { full: full || !!metadata?.full, zones: (full && zoned) || !!metadata?.zones, n: Object.keys(now.g).length } }); // zones: read since the zones were added
   };
   const today = localDay(Date.now(), 'Europe/Rome'), [y, m] = today;
   // The newest days, or the month from its start when it is new. Two days back, as the last hours of a day come out after midnight.
-  const month = monthOf(y, m), whole = !have[month]?.full, back = localDay(Date.now() - 2 * DAY, 'Europe/Rome');
-  for (const [key, got] of Object.entries(await ternaRead(token, whole && back[1] === m ? [y, m, 1] : back, today))) await save(key, got, key === month && whole);
+  const month = monthOf(y, m), whole = !(have[month]?.full && have[month].zones), back = localDay(Date.now() - 2 * DAY, 'Europe/Rome');
+  const { months, zoned } = await ternaRead(token, whole && back[1] === m ? [y, m, 1] : back, today);
+  for (const [key, got] of Object.entries(months)) await save(key, got, key === month && whole, zoned);
   // One older month.
   for (let k = 1; k <= 240; k++) {
     const d = new Date(Date.UTC(y, m - 1 - k, 1)), Y = d.getUTCFullYear(), M = d.getUTCMonth() + 1, key = monthOf(Y, M);
-    if (have[key]?.full) { if (have[key].n) continue; return; }
-    const got = await ternaRead(token, [Y, M, 1], [Y, M, new Date(Date.UTC(Y, M, 0)).getUTCDate()]);
-    await save(key, got[key] || { g: {}, l: {}, step: HOUR }, true);
+    if (have[key]?.full && !have[key].n) return;
+    if (have[key]?.full && (have[key].zones || !zoned)) continue;
+    const older = await ternaRead(token, [Y, M, 1], [Y, M, new Date(Date.UTC(Y, M, 0)).getUTCDate()], zoned);
+    await save(key, older.months[key] || { g: {}, l: {}, step: HOUR }, true, older.zoned);
     return;
   }
 }
@@ -364,6 +386,57 @@ export async function it({ since, until }, env) {
     note: 'Net generation. Other is power used on site by its producers.',
     load: { rows: lrows, resolution: name(stepOf(lrows.map((r) => r[0]))), note: 'Total load.' },
   });
+}
+
+// The load of one market zone.
+export async function itZone({ since, until }, env, code) {
+  if (!env?.GT) throw Object.assign(new Error('European data store not set up yet'), { status: 503 });
+  const keys = [...new Set(daysOf(since, until, 'Europe/Rome').map(([y, m]) => monthOf(y, m)))], k = Object.values(IT_ZONES).indexOf(code);
+  const lrows = (await Promise.all(keys.map((x) => env.GT.get(x, 'json')))).flatMap((month) => Object.entries(month?.z || {}).map(([ms, v]) => [Number(ms), v[k]])).filter(([ms]) => ms >= since && ms < until);
+  return loadOnly(lrows, stepOf(lrows.map((r) => r[0])) === Q ? 'PT15M' : 'PT1H', { name: 'Terna', url: 'https://developer.terna.it/', licence: NONE, credit: 'Terna' }, 'Terna does not split generation by zone.', 'Total load of the zone.');
+}
+function loadOnly(rows, resolution, source, note, about) {
+  const out = build([], { resolution, source, note, load: { rows, resolution, note: about } });
+  return { ...out, t: out.load.t };
+}
+
+/* ---------------- Serbia: EMS, load by the hour; Montenegro: CGES, load every five minutes ---------------- */
+// Generation by fuel comes from Eurostat by month (scripts/slow/europe.py).
+export async function rs({ since, until }) {
+  const tz = 'Europe/Belgrade', rows = [];
+  await Promise.all(daysOf(since, Math.min(until, Date.now()), tz).map(async ([y, m, d]) => {
+    const got = await getJson(`https://transparency.ems.rs/balanceareaprofile/aload/get_results.php?day=${y}-${p2(m)}-${p2(d)}`);
+    const list = got[0]?.time ? got.map((r) => [Number(r.time.slice(11, 13)), Number(r.value)]) : Object.entries(got[0] || {}).map(([k, v]) => [Number(k.slice(1)) - 1, Number(v)]);
+    const start = localMs(tz, y, m, d), hours = Math.round((localMs(tz, y, m, d + 1) - start) / HOUR);
+    for (const [h, v] of list) {
+      if (!(v > 0) || (hours === 23 && h === 2)) continue; // the hour that is skipped in March
+      if (hours === 25 && h === 2) { rows.push([start + 2 * HOUR, v / 2], [start + 3 * HOUR, v / 2]); continue; } // both hours of October's change are in one figure
+      rows.push([start + (h + (hours === 25 && h > 2 ? 1 : hours === 23 && h > 2 ? -1 : 0)) * HOUR, v]);
+    }
+  }));
+  return loadOnly(rows.filter(([ms]) => ms >= since && ms < until), 'PT1H', { name: 'EMS (Serbia)', url: 'https://transparency.ems.rs/balanceareaprofile/aload/aload.php', licence: NONE, credit: 'Elektromreža Srbije' }, 'Load only: EMS does not publish generation.', 'Realised load of the Serbian system.');
+}
+export async function me({ since, until }) {
+  const tz = 'Europe/Podgorica', rows = [];
+  await Promise.all(daysOf(since, Math.min(until, Date.now()), tz).map(async ([y, m, d]) => {
+    const { ostvarena } = await getJson(`https://cges.me/en/wp-json/cges/v1/scada-chart-data?date=${y}-${p2(m)}-${p2(d)}`);
+    const start = localMs(tz, y, m, d), hours = Math.round((localMs(tz, y, m, d + 1) - start) / HOUR);
+    ostvarena.forEach((r, h) => {
+      if (hours !== 24 && h === 2) return; // the hour of the clock change is not clear in its file
+      const at = start + (h + (h > 2 ? hours - 24 : 0)) * HOUR;
+      r.slice(0, 12).forEach((v, i) => { if (Number(v) > 0) rows.push([at + i * 300e3, Number(v)]); }); // the thirteenth figure is the hour's average
+    });
+  }));
+  return loadOnly(rows.filter(([ms]) => ms >= since && ms < until), 'PT5M', { name: 'CGES (Montenegro)', url: 'https://cges.me/en/sistem-uzivo/web-konzum/', licence: NONE, credit: 'Crnogorski elektroprenosni sistem' }, 'Load only: CGES does not publish generation.', 'Realised load of the Montenegrin system.');
+}
+
+/* ---------------- Portugal: E-REDES, the load of the whole country, a quarter of an hour, about two days later ---------------- */
+export async function pt({ since, until }) {
+  const live = until > Date.now() - HOUR, from = live ? since - 4 * DAY : since; // the live view shows the newest two days there are
+  const q = new URLSearchParams({ select: 'datahora,total', where: `datahora>='${iso(from)}' and datahora<'${iso(until)}' and total>0`, order_by: 'datahora' }); // the hour skipped in March is there as nothing
+  const got = (await getJson(`https://e-redes.opendatasoft.com/api/explore/v2.1/catalog/datasets/consumo-total-nacional/exports/json?${q}`)).map((r) => [Date.parse(r.datahora), (r.total * 4) / 1000]); // kWh in a quarter of an hour
+  const last = Math.max(...got.map((r) => r[0])), rows = live ? got.filter(([ms]) => ms > last - 48 * HOUR) : got;
+  return loadOnly(rows, 'PT15M', { name: 'E-REDES', url: 'https://e-redes.opendatasoft.com/explore/dataset/consumo-total-nacional/', licence: 'CC BY 4.0', credit: 'E-REDES – Distribuição de Eletricidade, E-REDES Open Data Portal' }, 'Load only, about two days later.', 'Consumption of mainland Portugal.');
 }
 
 /* ---------------- Collected by our own timer: operators that only show the current figures ---------------- */
@@ -408,16 +481,6 @@ const COLLECT = {
     if (!v('PROD')) return {};
     return { [Math.round(ms / 600e3) * 600e3]: { nuclear: v('NUCL'), coal: v('CARB'), gas: v('GAZE'), hydro: v('APE'), wind: v('EOLIAN'), solar: v('FOTO'), biomass: v('BMASA'), storage: v('ISPOZ'), load: v('CONS') } };
   },
-  async MD() { // answers only to a visitor who has opened the page
-    const page = 'https://moldelectrica.md/en/activity/system_state';
-    const r = await fetchOk(page), cookie = (r.headers.getSetCookie?.() || []).map((c) => c.split(';')[0]).join('; ');
-    const ids = (await r.text()).match(/nn=new Array\(([^)]*)\)/)[1].replace(/"/g, '').split(',');
-    const vals = (await (await fetchOk('https://moldelectrica.md/utils/load5.php', { headers: { cookie, referer: page } })).text()).split(',');
-    if (vals.length !== ids.length) throw new Error('moldelectrica.md sent no figures');
-    const v = (id) => Math.max(0, Number(vals[ids.indexOf(id)]) || 0);
-    if (!v('a1030')) return {};
-    return { [Math.floor(Date.now() / 600e3) * 600e3]: { thermal: v('a700'), hydro: v('a701'), biomass: v('a702'), solar: v('a703'), wind: v('a704'), storage: v('a1001'), load: v('a1040') } };
-  },
   async LT() { // the current mix, and today's load every 15 minutes
     const { intro, fuel } = (await getJson('https://www.litgrid.eu/wp-content/plugins/litgrid-system-data/api.php?action=dashboard&lang=en')).data, out = {}, tz = 'Europe/Vilnius';
     for (const [t, , load] of intro.chart_rows) {
@@ -435,18 +498,6 @@ const COLLECT = {
     const wind = v('Proizvodnja VE'), solar = v('Proizvodnja SE'), storage = v('Proizvodnja BS'), load = v('Opterećenje EES-a');
     if (!all || !load) return {};
     return { [Math.round(localMs('Europe/Zagreb', y, m, d, h, mi) / 600e3) * 600e3]: { rest: Math.max(0, all - wind - solar - storage), wind, solar, storage, load } };
-  },
-  async XK() { // yesterday's hours, in a spreadsheet replaced every night; each hour is named by its end
-    if (new Date().getUTCMinutes() >= 10) return {};
-    const rows = await sheet(await getRaw('https://kostt.com/Content/ViewFiles/Transparency/LoadForecast/Realizimi%20ditor.xlsx')), out = {};
-    for (const r of rows) {
-      const [day, total, load] = r.filter((x) => x !== undefined && x !== '').map(Number); // the day as a spreadsheet counts it: 25569 is 1 January 1970
-      if (!(day > 40000 && total > 0 && load > 0)) continue;
-      const d = new Date(Math.round((day - 25569) * 1440) * 60e3);
-      out[localMs('Europe/Belgrade', d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), d.getUTCHours()) - HOUR] = { total, load };
-    }
-    if (Object.keys(out).length < 23) throw new Error('kostt.com sent no full day');
-    return out;
   },
   async BA() { // yesterday's and today's hours
     return Object.fromEntries(await ARCHIVE.BA(Date.now() - DAY, Date.now()));
@@ -502,7 +553,6 @@ const STORED = {
   TR: ['PT15M', 'TEİAŞ', 'https://ytbsbilgi.teias.gov.tr/ytbsbilgi/frm_istatistikler.jsf', 'Other is waste heat.', 'Load of the Turkish system.', undefined, '27 December 2026'],
   GE: ['PT15M', 'Georgian State Electrosystem', 'https://gse.com.ge/en/for-customer-60/data-from-the-power-system-61/power-balance-64', 'Average of three minutes, every quarter of an hour. Thermal plants, which burn gas, are shown as gas.', 'Consumption.'],
   RO: ['PT10M', 'Transelectrica', 'https://www.transelectrica.ro/en/web/tel/home', 'Coal is mostly lignite.', 'Consumption.'],
-  MD: ['PT10M', 'Moldelectrica', 'https://moldelectrica.md/en/activity/system_state', 'Thermal is all heat and power plants together.', 'Consumption.'],
   LT: ['PT15M', 'Litgrid', 'https://www.litgrid.eu/sistemos-duomenys', 'Plants on and below the transmission grid.', 'National consumption.', 'CC BY 4.0'],
   ...Object.fromEntries(Object.entries({ RE: 'reunion', GP: 'guadeloupe', GF: 'guyane', MQ: 'martinique', COR: 'corse' }).map(([id, h]) => [id, [id === 'COR' ? 'PT15M' : 'PT5M', 'EDF', `https://opendata-${h}.edf.fr`,
     `Estimated by EDF from its meters, hourly.${id === 'RE' ? ' Biomass is wood pellets, bagasse and liquid biofuel.' : ''}${id === 'COR' ? ' Imports by cable are not generation.' : ''}`,
@@ -512,7 +562,6 @@ const STORED = {
   ...Object.fromEntries(Object.keys(MX).map((id) => [`MX-${id}`, ['PT1H', 'CENACE (Mexico)', 'https://www.cenace.gob.mx/GraficaDemanda.aspx', 'Net generation, which CENACE does not split by source here.', 'Demand.', undefined, '28 December 2026']])),
   JP: ['PT1H', 'OCCTO', 'https://occtonet3.occto.or.jp/public/dfw/RP11/OCCTO/SD/LOGIN_login', 'Generation comes out a month later, in the daily figures.', 'Demand in the ten areas together.', 'Free use with the source named', '28 December 2026'],
   PH: ['PT5M', 'IEMOP', 'https://www.iemop.ph/', 'Load only.', 'Demand in Luzon, Visayas and Mindanao together.', undefined, '28 December 2026'],
-  XK: ['PT1H', 'KOSTT', 'https://kostt.com/Transparency/LoadForecast', 'KOSTT does not split production by source.', 'Load.', undefined, '28 December 2026'],
   BA: ['PT1H', 'NOSBiH', 'https://www.nosbih.ba/en/ees/graf-potrosnje/', 'NOSBiH does not split production by source.', 'Consumption.'],
 };
 // Days from before our own collection began, from the operator's archive: [ms, { fuel: MW, load: MW }] each.

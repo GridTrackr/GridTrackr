@@ -5,6 +5,7 @@
 //   &from=2026-12-01T00:00Z&to=2026-12-08T00:00Z   that period instead of the last 48 hours; whole hours, up to 8 days
 //   GET /api/power?country=KE    places that publish days, months or quarters only (they have a "step" in /api/zones): all there is, or &from=…&to=… for a part;
 //                                where only the split by fuel is quarterly, it is in "by_quarter" beside the monthly totals
+//   &monthly=1                   generation by fuel and load per month, in MWh, for places with live load only ("monthly": true in /api/zones: Serbia, Montenegro, Portugal)
 //   &daily=1                     one figure per calendar day (average MW) as far back as there is, or &from=2026-01-01&to=2027-01-01 for a part
 //   &measured=1                  figures as published only. Otherwise mixed figures ("thermal", "rest") are shared out over their fuels, as on the map: est names the
 //                                fuels that are estimated this way, est_sources where the shares are from, est_method the GWh
@@ -14,7 +15,7 @@
 //   GET /api/capacity            installed capacity in MW by fuel, of every country and of the zones that have figures; "missing" names the places without one
 //   GET /api/capacity?country=DE one place; ?zone=US-TEX for a zone
 // Every 5 minutes (cron trigger) the Worker also collects AEMO's newest Australian files and Taipower's current figures into KV (binding GT),
-// every 10 minutes those of Romania, Moldova, Lithuania, Croatia, Bosnia, Mexico and Puerto Rico, and every half hour those of the French islands, Italy's (from Terna, once its key is set)
+// every 10 minutes those of Romania, Lithuania, Croatia, Bosnia, Mexico and Puerto Rico, and every half hour those of the French islands, Italy's (from Terna, once its key is set)
 // and Britain's local solar and wind. Live figures for Sweden, Norway, Brazil and New Zealand every 10 minutes (live.js), and the newest hours of the
 // Norwegian and Swedish zones and Belgium from ENTSO-E every 5 (entsoe.js). Every answer says under includes what its figures take in and leave out (includes.js). European places also get load_forecast, the day-ahead forecast of their load.
 import { getPower, getCountry, getDaily, collectAU, collectWA, collectTW, collectEU, collectIT, collectGB, collectLK, collectDK, collectLive, ZONES, zonesOf } from './sources.js';
@@ -25,7 +26,7 @@ import { nameFuel, mixed, sole, apart, spread, joinDays, dayOf } from '../public
 import { capacityOf } from '../public/js/capacity.js';
 
 const CACHE_SECONDS = 300;
-const EDITION = 25; // raise it when figures are corrected, so that no answer stored before that is served again
+const EDITION = 26; // raise it when figures are corrected, so that no answer stored before that is served again
 const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), {
   status,
   headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', ...extra },
@@ -55,13 +56,13 @@ async function dailyOf(zone, country, params, env, origin) {
   const day = (k, none) => (params.has(k) ? Math.floor(dayOf(params.get(k))) : none), from = day('from', -Infinity), to = day('to', Infinity);
   if (!(to > from)) return { status: 400, error: 'from and to must be days such as 2026-12-01' };
   const d = joinDays(files, from, to), name = (k) => new Date(k * 864e5).toISOString().slice(0, 10), round = (v) => v.map((x) => (x == null ? null : Math.round(x * 10) / 10)), members = country && c.whole ? c.zones : zs;
-  return { zone: zone || null, country: zone ? zone.split('-')[0].replace(/\d+$/, '') : country, name: zone ? cov.zones[zone].name : c.name, ...(country && zs.length > 1 && { aggregated: true, zones: zs }), unit: 'MW', resolution: 'P1D', source: sourceOf(cov, members, false) || sourceOf(cov, members, true),
+  return { zone: zone || null, country: zone ? zone.split('-')[0].replace(/\d+$/, '') : country, name: zone ? cov.zones[zone].name : c.name, ...(country && zs.length > 1 && { aggregated: true, zones: zs }), unit: 'MW', resolution: 'P1D', source: (Object.keys(d.series).length && sourceOf(cov, members, false)) || sourceOf(cov, members, true),
     note: 'Average MW over each calendar day, in local time.', t: d.t.map(name), series: Object.fromEntries(Object.entries(d.series).map(([f, v]) => [f, round(v)])), load: d.load.t.length ? { resolution: 'P1D', unit: 'MW', source: sourceOf(cov, members, true), t: d.load.t.map(name), mw: round(d.load.mw) } : null };
 }
-async function slowPlaces(env, origin) {
+async function places(env, origin) {
   const cov = await asset(env, origin, '/data/coverage.json');
   const daily = Object.entries(cov.countries).filter(([id]) => !OFF.includes(id)).flatMap(([id, c]) => (c.step ? [] : c.zones || []).filter((z) => !ZONES[z] && cov.zones[z].data.length).map((z) => ({ zone: z, country: id, name: cov.zones[z].name, step: 'day' })));
-  return [...Object.entries(cov.countries).filter(([id, c]) => c.step && !OFF.includes(id)).map(([id, c]) => ({ zone: id, country: id, name: c.name, step: c.step })), ...daily];
+  return [...zoneList().filter((z) => !z.zone.startsWith('IT-') || cov.zones[z.zone]).map((z) => (cov.countries[z.zone]?.monthly ? { ...z, monthly: true } : z)), ...Object.entries(cov.countries).filter(([id, c]) => c.step && !OFF.includes(id)).map(([id, c]) => ({ zone: id, country: id, name: c.name, step: c.step })), ...daily];
 }
 async function capacities(params, env, origin) {
   const [file, cov] = await Promise.all(['/data/capacity.json', '/data/coverage.json'].map((p) => asset(env, origin, p)));
@@ -77,7 +78,7 @@ const zoneList = () => Object.entries(ZONES).map(([zone, z]) => ({ zone, country
 // Places whose sources publish only daily, monthly or quarterly figures: files made by scripts/slow.py. Days are average MW, longer steps are MWh.
 async function slowPlace(id, params, env, origin) {
   const read = (path) => asset(env, origin, path);
-  const cov = await read('/data/coverage.json'), place = cov?.countries[id];
+  const cov = await read('/data/coverage.json'), known = cov?.countries[id], place = known?.monthly ? { ...known, step: 'month' } : known; // monthly: beside live load
   if (!place?.step || OFF.includes(id)) return null;
   const f = await read(`/data/${place.step === 'day' ? 'history' : 'monthly'}/${id}.json`);
   if (!f) return null;
@@ -90,7 +91,7 @@ async function slowPlace(id, params, env, origin) {
   const start = (t) => Date.parse(t.includes('Q') ? `${t.slice(0, 4)}-${p2((t.at(-1) - 1) * 3 + 1)}-01` : t), from = Date.parse(params.get('from') || '1900-01-01'), to = Date.parse(params.get('to') || '2100-01-01');
   if (!(to > from)) return { error: 'from and to must be times such as 2026-12-01T00:00Z' };
   const all = Array.from({ length: n }, (_, i) => i).filter((i) => start(at(i)) >= from && start(at(i)) < to), cols = Object.values(f.series), unit = place.step === 'day' ? 'MW' : 'MWh';
-  const g = all.filter((i) => cols.some((v) => v[i] != null)), l = all.filter((i) => f.load?.[i] != null), src = (what) => [...new Set(cov.zones[id].data.filter((r) => (r[0] === 'Load') === (what === 'load')).map((r) => r[2]))].map((k) => cov.sources[k])[0];
+  const g = all.filter((i) => cols.some((v) => v[i] != null)), l = all.filter((i) => f.load?.[i] != null), src = (what) => [...new Set(cov.zones[id].data.filter((r) => (!place.monthly || r[1] === 'monthly') && (r[0] === 'Load') === (what === 'load')).map((r) => r[2]))].map((k) => cov.sources[k])[0];
   const Q = f.quarters, k0 = Q && Number(Q.first.slice(0, 4)) * 4 + Number(Q.first.at(-1)) - 1, named = (i) => `${Math.floor((k0 + i) / 4)}-Q${((k0 + i) % 4) + 1}`;
   // Quarters without a split have the sum of their months, as "total".
   const m0 = Number(y) * 12 + Number(m) - 1, months = (i) => f.series.total?.slice((k0 + i) * 3 - m0, (k0 + i) * 3 - m0 + 3) || [], has = (i) => Object.values(Q.series).some((v) => v[i] != null);
@@ -100,7 +101,7 @@ async function slowPlace(id, params, env, origin) {
   const source = (s) => s && { name: s.name, url: s.url, licence: s.licence || 'No licence stated by the source', credit: s.credit || s.name };
   return { country: id, name: place.name, resolution: { day: 'P1D', month: 'P1M', quarter: 'P3M' }[place.step], unit, source: source(src('generation') || src('load')), note: [...new Set([src('generation'), src('load')].map((s) => s?.caveat).filter(Boolean))].join(' '),
     t: (g.length ? g : l).map(at), series: Object.fromEntries(Object.entries(f.series).map(([k, v]) => [k, g.map((i) => v[i])])),
-    ...(kept.length && { by_quarter: { resolution: 'P3M', unit, t: kept.map(named), series: Object.fromEntries(parts), fuels: Object.fromEntries(parts.map(([k]) => [k, k === 'total' ? 'Not split by fuel' : nameFuel(id, k)])) } }), load: l.length ? { unit, source: source(src('load')), t: l.map(at), [unit.toLowerCase()]: l.map((i) => f.load[i]) } : null };
+    ...(kept.length && { by_quarter: { resolution: 'P3M', unit, t: kept.map(named), series: Object.fromEntries(parts), fuels: Object.fromEntries(parts.map(([k]) => [k, k === 'total' ? 'Not split by fuel' : nameFuel(id, k)])) } }), load: l.length ? { unit, source: source(src('load') || src('generation')), t: l.map(at), [unit.toLowerCase()]: l.map((i) => f.load[i]) } : null };
 }
 
 const EARLIEST = Date.UTC(2015, 0, 1), HOUR = 3600e3;
@@ -122,7 +123,7 @@ export default {
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (url.pathname === '/api/zones') return json({ zones: [...zoneList(), ...(await slowPlaces(env, url.origin))] }, 200, { 'cache-control': 'public, max-age=3600' });
+    if (url.pathname === '/api/zones') return json({ zones: await places(env, url.origin) }, 200, { 'cache-control': 'public, max-age=3600' });
     if (url.pathname === '/api/capacity') {
       const { status = 200, ...data } = await capacities(url.searchParams, env, url.origin);
       return json(data, status, { 'cache-control': 'public, max-age=3600' });
@@ -130,7 +131,7 @@ export default {
     if (url.pathname === '/api/power') {
       const zone = url.searchParams.get('zone')?.toUpperCase();
       const country = !zone && url.searchParams.get('country')?.toUpperCase();
-      if (!ZONES[zone || country]) { // a place without live figures
+      if (!ZONES[zone || country] || url.searchParams.get('monthly') === '1') { // a place without live figures, or its months
         const data = await slowPlace(zone || country, url.searchParams, env, url.origin);
         if (data) return json(await shown(data, zone || country, url.searchParams, env, url.origin), data.error ? 400 : 200, { 'cache-control': 'public, max-age=3600' });
       }

@@ -9,7 +9,7 @@ const NAMES = /^label_country_/;
 // The basemap writes Australia's name in the middle of the continent, beside the part we cover, so it gets its place here.
 const PLACED = { AU: [145.5, -25] };
 // From afar these are a pixel or two, hard to see or hit, so they also get a dot.
-const ISLES = { RE: [55.54, -21.13], GP: [-61.45, 16.15], MQ: [-61.02, 14.65], FO: [-6.9, 62.07], MU: [57.55, -20.25], SG: [103.82, 1.35], HK: [114.15, 22.35], MO: [113.55, 22.16] };
+const ISLES = { RE: [55.54, -21.13], GP: [-61.45, 16.15], MQ: [-61.02, 14.65], FO: [-6.9, 62.07], MU: [57.55, -20.25], SG: [103.82, 1.35], HK: [114.15, 22.35], MO: [113.55, 22.16], MT: [14.4, 35.9] };
 const placed = (split = [], ids = null) => Object.entries(PLACED).filter(([id]) => !split.includes(id) && (!ids || ids.includes(id))).map(([id, coordinates]) => ({ type: 'Feature', properties: { name: cov.countries[id].name }, geometry: { type: 'Point', coordinates } }));
 const others = (split = []) => ['!', ['in', ['get', 'iso_a2'], ['literal', [...Object.keys(PLACED), ...split]]]];
 
@@ -42,7 +42,7 @@ export async function makeMap(wrap, { names, target, pick, detail = true, info =
   // It opens dotted; the detailed map comes in when zooming closer than that.
   const whole = detail ? options.zoom + 0.3 : 20, close = whole + 0.7;
   const fade = (far, near) => ['interpolate', ['linear'], ['zoom'], whole, far, close, near];
-  const [style, geo, dots] = await Promise.all([get('https://tiles.openfreemap.org/styles/positron'), get('/data/areas.json?v=19'), get('/data/dots.json')]);
+  const [style, geo, dots] = await Promise.all([get('https://tiles.openfreemap.org/styles/positron'), get('/data/areas.json?v=20'), get('/data/dots.json')]);
   geo.features = geo.features.filter((f) => countries[f.properties.country]); // without those switched off in off.js
   const areas = geo.features;
   // Keep only what helps: land, water, borders and names. Calmer to look at, and far less to draw.

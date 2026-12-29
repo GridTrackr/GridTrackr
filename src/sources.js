@@ -9,7 +9,7 @@ import { REGIONS as AU_REGIONS, collect as auCollect, regionRows as auRows } fro
 import { FUELS, HOUR, iso, getJson, getRaw, fetchOk, build, localDay, localMs } from './common.js';
 import { liveOf, perHour, LIVE_FOR } from './live.js';
 import { withNewest, loadForecast } from './entsoe.js';
-import { nordic, statnett, sweden, SETTLED, ee, lv, pl, cz, hu, si, bg, it, uy, cy, pe, stored, fo } from './europe.js';
+import { nordic, statnett, sweden, SETTLED, ee, lv, pl, cz, hu, si, bg, it, itZone, IT_ZONES, rs, me, pt, uy, cy, pe, stored, fo } from './europe.js';
 import { india, mn, lk, kr, th } from './asia.js';
 import { cr, bo, gt, bb, ca, dominican, MX } from './america.js';
 import { ng } from './africa.js';
@@ -693,10 +693,13 @@ const ALL = {
   CZ: { country: 'CZ', name: 'Czech Republic', fn: cz },
   HU: { country: 'HU', name: 'Hungary', fn: hu },
   SI: { country: 'SI', name: 'Slovenia', fn: si },
-  IT: { country: 'IT', name: 'Italy', fn: it },
+  IT: { country: 'IT', name: 'Italy', fn: it, within: true }, // the whole country; its seven market zones have load only
+  ...Object.fromEntries(Object.entries(IT_ZONES).map(([name, id]) => [`IT-${id}`, { country: 'IT', name: `${name} Italy`.replace(/^(Calabria|Sicily|Sardinia) Italy$/, '$1'), fn: itZone, arg: id }])),
+  RS: { country: 'RS', name: 'Serbia', fn: rs },
+  ME: { country: 'ME', name: 'Montenegro', fn: me },
+  PT: { country: 'PT', name: 'Portugal', fn: pt },
   RO: { country: 'RO', name: 'Romania', fn: stored, arg: 'RO' },
   BG: { country: 'BG', name: 'Bulgaria', fn: bg },
-  MD: { country: 'MD', name: 'Moldova', fn: stored, arg: 'MD' },
   BA: { country: 'BA', name: 'Bosnia and Herzegovina', fn: stored, arg: 'BA' },
   ...Object.fromEntries(Object.entries(AU_REGIONS).map(([id, name]) => [`AU-${id}`, { country: 'AU', name, fn: au, arg: id }])),
   'AU-WA': { country: 'AU', name: 'Western Australia', fn: wa },
@@ -734,7 +737,6 @@ const ALL = {
   PR: { country: 'PR', name: 'Puerto Rico', fn: stored, arg: 'PR' },
   FO: { country: 'FO', name: 'Faroe Islands', fn: fo },
   ...Object.fromEntries(Object.entries(MX).map(([id, [, name]]) => [`MX-${id}`, { country: 'MX', name, fn: stored, arg: `MX-${id}` }])),
-  XK: { country: 'XK', name: 'Kosovo', fn: stored, arg: 'XK' },
   HR: { country: 'HR', name: 'Croatia', fn: stored, arg: 'HR' },
   ...Object.fromEntries(Object.entries({ ON: 'Ontario', QC: 'Quebec', AB: 'Alberta', NB: 'New Brunswick', NS: 'Nova Scotia', NL: 'Newfoundland and Labrador', PE: 'Prince Edward Island', YT: 'Yukon' }).map(([id, name]) => [`CA-${id}`, { country: 'CA', name, fn: ca, arg: id }])),
   ...Object.fromEntries(Object.entries({ RE: 'Réunion', GP: 'Guadeloupe', GF: 'French Guiana', MQ: 'Martinique', COR: 'Corsica' }).map(([id, name]) => [id, { country: id, name, fn: stored, arg: id }])),
@@ -744,7 +746,7 @@ const ALL = {
 };
 export const ZONES = Object.fromEntries(Object.entries(ALL).filter(([, z]) => !OFF.includes(z.country)));
 // Countries whose operator publishes its own total; used instead of adding the zones up.
-const COUNTRY_TOTAL = { US: { fn: us, arg: 'US48' }, BR: { fn: br, arg: 'SIN' },
+const COUNTRY_TOTAL = { US: { fn: us, arg: 'US48' }, BR: { fn: br, arg: 'SIN' }, IT: { fn: it },
   SE: { fn: sweden, recent: LIVE_FOR, zones: true }, NZ: { fn: newZealand, recent: LIVE_FOR, zones: true },
   NO: { fn: statnett, recent: SETTLED } }; // only for this long back; before that the zones are added up
 const APART = ['CA']; // the provinces publish different things, so adding them up would give a wrong total

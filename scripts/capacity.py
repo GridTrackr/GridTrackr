@@ -40,7 +40,7 @@ def month(y, m):
 
 
 # ---------- Europe: Eurostat, once a year ----------
-EU = 'BA BE BG CY CZ DK EE FI GE GR HR HU IE IT LT LU LV NO PL RO SE SI TR'.split()
+EU = 'AL AT BA BE BG CY CZ DK EE ES FI GE GR HR HU IE IT LT LU LV MD ME MK MT NL NO PL PT RO RS SE SI SK TR'.split()
 SIEC = {'C0000': 'coal', 'P1000': 'peat', 'G3000': 'gas', 'O4000': 'oil', 'R5000_W6000': 'biomass', 'LF_G3000': 'gas_or_oil',
         'SF_LF': 'thermal', 'SF_LF_G3000': 'thermal', 'SF_G3000': 'thermal', 'RA200': 'geothermal', 'RA500': 'tidal', 'N9000': 'nuclear', 'X9900': 'other'}
 
@@ -68,6 +68,8 @@ def eurostat():
         pumped = v('RA130', g, y)
         mw['pumped_storage'], mw['hydro'] = pumped, v('RA100', g, y) - pumped
         on, off, wind = v('RA310', g, y), v('RA320', g, y), v('RA300', g, y)
+        if c == 'MD':  # it has no sea, but its wind is entered as offshore
+            on, off = on + off, 0
         if wind and abs(on + off - wind) < 2:
             mw['wind_onshore'], mw['wind_offshore'] = on, off
         else:

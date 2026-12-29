@@ -1,6 +1,6 @@
 // Generation and load for a zone or country, over any period. Shared by the map page and the front page map.
 import { get, countries, zonesOf } from '/js/coverage.js';
-import { FUELS, nameFuel, mixed, sole, apart, spread, joinDays } from '/js/fuels.js?v=4';
+import { FUELS, nameFuel, mixed, sole, apart, spread, joinDays } from '/js/fuels.js?v=5';
 export { FUELS, nameFuel };
 
 const HOUR = 3600e3, DAY = 24 * HOUR;
@@ -46,7 +46,7 @@ function minutes(id, total, period) {
   let refreshing = false;
   return keep(key, recent ? 280e3 : Infinity, async () => {
     let d;
-    const keyed = local && (period || id !== 'US-NY') && ['FI', 'US', 'BR', 'TW', 'LT', 'RO', 'BA', 'MD', 'IT', 'RE', 'GP', 'GF', 'MQ', 'COR', 'HR', 'GE', 'AX', 'EC', 'PA', 'NI', 'TR', 'LK', 'XK', 'MX', 'PR'].includes(id.split('-')[0]); // their keys or stored data are only on the live site
+    const keyed = local && (period || id !== 'US-NY') && ['FI', 'US', 'BR', 'TW', 'LT', 'RO', 'BA', 'IT', 'RE', 'GP', 'GF', 'MQ', 'COR', 'HR', 'GE', 'AX', 'EC', 'PA', 'NI', 'TR', 'LK', 'MX', 'PR'].includes(id.split('-')[0]); // their keys or stored data are only on the live site
     if (local && !keyed) {
       globalThis.GT_DEV_PROXY = true;
       const m = await import('/__src/sources.js'); // local preview only: the same code the Worker runs
@@ -117,8 +117,18 @@ function byQuarter(q, first, a, z, months, begin, own) {
   return { t: kept.map(begin), series: Object.fromEntries(rows.filter(([, v]) => v.some((x) => x != null))), resolution: 'P3M', finer: own };
 }
 
+// Places with live load, whose generation comes by month from another source (countries[id].monthly names it). Months, years and all years are
+// those months; everything else, and a month or year that is not out yet, is the load, with d.lead for the colour on the map: the largest source of the newest month.
+async function both(id, span, from) {
+  const long = ['month', 'year', 'all'].includes(span.kind);
+  if (long) try { return { ...(await slow(id, span, 'month')), from }; } catch (e) { if (span.kind === 'all') throw e; }
+  const [d, m] = await Promise.all([long ? days(id, false, span) : minutes(id, false, span.kind === 'live' ? null : { from: span.from, to: span.to }), slow(id, { kind: 'live' }, 'month').catch(() => null)]);
+  return { ...d, why: 'Monthly figures only', lead: m && dominant(await split(m, id), true) };
+}
+
 // span: { kind: 'live' | 'day' | 'week' | 'month' | 'year' | 'all', from, to }
 export function power(id, total, span) {
+  if (countries[id]?.monthly) return both(id, span, countries[id].monthly).then((d) => split(d, id));
   if (countries[id]?.step) return slow(id, span, countries[id].step).then((d) => split(d, id));
   if (span.kind === 'live') return minutes(id, total, null).then((d) => split(d, id));
   if (span.kind === 'day' || span.kind === 'week') return minutes(id, total, { from: span.from, to: span.to }).then((d) => split(d, id));
@@ -141,6 +151,7 @@ export const OTHER = { NZ: 'Live: factories that make heat and power together', 
   HU: 'Waste, other renewables and other plants', PL: 'What PSE calls other and other renewable', IT: 'Power used on site by its producers' };
 // The largest source, by the same rule as the list on the map page: every row for itself, the newest reading when live, otherwise the whole period.
 export function dominant(d, live) {
+  if (d.lead) return d.lead;
   const rows = Object.entries(d.series), split = rows.filter(([f]) => f !== 'total'), size = (v) => v.reduce((a, x) => a + Math.max(0, x || 0), 0);
   let i = live ? d.t.length - 1 : -1;
   while (i > 0 && !split.some(([, v]) => v[i] != null)) i--; // the newest hours may be a total only

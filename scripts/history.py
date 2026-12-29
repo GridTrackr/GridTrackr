@@ -1367,6 +1367,58 @@ def off():
 
 
 # reader, first day. Fingrid allows one request every two seconds and 10,000 a day per key; the live site uses the same key, hence the pause of 7 seconds.
+def rs(a, b):
+    """EMS answers one day at a time. In October both hours of the clock change are in one figure; the hour skipped in March is left out."""
+    out = {}
+    for i in range((b - a).days + 1):
+        d = a + i * DAY
+        got = get(f'https://transparency.ems.rs/balanceareaprofile/aload/get_results.php?day={d}')
+        time.sleep(0.4)
+        if not got or not got[0] or 'time' in got[0]:
+            continue
+        v = {int(k[1:]): float(x) for k, x in got[0].items() if x is not None}
+        n = hours(d, 'Europe/Belgrade')
+        if n == 23:
+            v.pop(3, None)
+        v = {k: x for k, x in v.items() if x > 0}
+        if len(v) >= 22:
+            out[d] = {'load': sum(v.values()) / (n if len(v) >= min(n, 24) else len(v))}
+    return {'RS': out}
+
+
+def me(a, b):
+    """CGES answers one day at a time: 24 hours of twelve readings and their average."""
+    out = {}
+    for i in range((b - a).days + 1):
+        d = a + i * DAY
+        got = get(f'https://cges.me/en/wp-json/cges/v1/scada-chart-data?date={d}').get('ostvarena') or []
+        time.sleep(0.4)
+        v = [float(x) for r in got for x in r[:12] if x is not None and float(x) > 0]
+        if len(v) >= 260:
+            out[d] = {'load': sum(v) / len(v)}
+    return {'ME': out}
+
+
+def pt(a, b):
+    """E-REDES, kWh per quarter of an hour. The hour skipped in March is there as nothing, and one hour is missing in October."""
+    m, z = Mean(), zoneinfo.ZoneInfo('Europe/Lisbon')
+    for x, y in months(a, b):
+        rows = get('https://e-redes.opendatasoft.com/api/explore/v2.1/catalog/datasets/consumo-total-nacional/exports/json', select='datahora,total',
+                   where=f"datahora>='{x - DAY}' and datahora<'{y + 2 * DAY}' and total>0")
+        for r in rows:
+            d = dt.datetime.fromisoformat(r['datahora']).astimezone(z).date()
+            if x <= d <= y:
+                m.add(d, 'load', r['total'] * 4 / 1000)
+    return {'PT': m.days(4, 'Europe/Lisbon')}
+
+
+def it_zones(a, b):
+    out = {}
+    for z in ('NORD', 'CNOR', 'CSUD', 'SUD', 'CALA', 'SICI', 'SARD'):
+        out |= own(f'zone=IT-{z}', f'IT-{z}', 'Europe/Rome', 1, 8, 0)(a, b)
+    return out
+
+
 SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), dt.date(2018, 1, 1)), 'FR': (fr, dt.date(2018, 1, 1)), 'BE': (be, dt.date(2020, 1, 1)),
            'GB': (gb, dt.date(2018, 1, 1)), 'DK': (dk, dt.date(2018, 1, 1)), 'IE': (ie, dt.date(2023, 1, 1)),
            'FI': (own('zone=FI', 'FI', 'Europe/Helsinki', 20, 5, 7), dt.date(2018, 1, 1)), 'US': (own('country=US', 'US', 'America/New_York', 1, 8, 0), dt.date(2019, 1, 1)),
@@ -1379,7 +1431,7 @@ SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), 
            # only today is shown, so from the day we began to store them
            'MX': (mexico, dt.date(2026, 12, 29)), 'PR': (own('zone=PR', 'PR', 'America/Puerto_Rico', 6, 8, 0), dt.date(2026, 12, 29)),
            'PH': (own('zone=PH', 'PH', 'Asia/Manila', 12, 8, 0), dt.date(2026, 12, 30)),
-           'XK': (own('zone=XK', 'XK', 'Europe/Belgrade', 1, 8, 0), dt.date(2026, 12, 28)),
+           'RS': (rs, dt.date(2018, 1, 1)), 'ME': (me, dt.date(2025, 12, 1)), 'PT': (pt, dt.date(2023, 1, 1)), 'IT-ZONES': (it_zones, dt.date(2020, 1, 1)),  # load only
            'TR': (own('zone=TR', 'TR', 'Europe/Istanbul', 4, 8, 0), dt.date(2026, 12, 28)),
            'AX': (own('zone=AX', 'AX', 'Europe/Helsinki', 4, 8, 0), dt.date(2026, 12, 28)), 'EC': (own('zone=EC', 'EC', 'America/Guayaquil', 2, 8, 0), dt.date(2026, 12, 28)),
            'PA': (own('zone=PA', 'PA', 'America/Panama', 6, 8, 0), dt.date(2026, 12, 28)), 'NI': (own('zone=NI', 'NI', 'America/Managua', 1, 8, 0), dt.date(2026, 12, 28)),
@@ -1392,10 +1444,10 @@ SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), 
            'IT': (own('zone=IT', 'IT', 'Europe/Rome', 1, 8, 0), dt.date(2020, 1, 1)),
            'EE': (ee, dt.date(2018, 1, 1)), 'PL': (pl, dt.date(2024, 6, 14)), 'CZ': (cz, dt.date(2018, 1, 1)), 'HU': (hu, dt.date(2018, 1, 1)), 'SI': (si, dt.date(2018, 1, 1)), 'BG': (bg, dt.date(2023, 1, 1)), 'LT': (lt, dt.date(2023, 1, 1)),
            # these show only the current figures, so their history starts when we began to store them
-           'RO': (ro, dt.date(2018, 1, 1)), 'MD': (own('zone=MD', 'MD', 'Europe/Chisinau', 6, 8, 0), dt.date(2026, 12, 27)), 'HR': (own('zone=HR', 'HR', 'Europe/Zagreb', 6, 8, 0), dt.date(2026, 12, 28)),
+           'RO': (ro, dt.date(2018, 1, 1)), 'HR': (own('zone=HR', 'HR', 'Europe/Zagreb', 6, 8, 0), dt.date(2026, 12, 28)),
            'BA': (ba, dt.date(2020, 1, 1))}
-FILES = {'CA': 'CA-ON', 'MX': 'MX-CEN', 'DE': 'DE', 'LU': 'LU', 'FI': 'FI', 'US': 'US', 'US-REGIONS': 'US-TEX', 'BR': 'BR', 'AU': 'AU-NSW1', 'TW': 'TW', 'FR': 'FR', 'BE': 'BE', 'GB': 'GB-GBN', 'DK': 'DK1', 'IE': 'IE', 'NO': 'NO1', 'SE': 'SE1',
-         **{c: c for c in ('EE', 'PL', 'CZ', 'HU', 'SI', 'BG', 'LT', 'RO', 'MD', 'BA', 'IT', 'AU-WA', 'UY', 'CY', 'PE', 'IN', 'GE', 'LV', 'CR', 'BO', 'GT', 'BB', 'MN', 'LK', 'KR', 'TH', 'DO', 'NG', 'FO', 'PR', 'PH', 'XK', 'TR', 'AX', 'EC', 'PA', 'NI', 'HR', 'RE', 'GP', 'GF', 'MQ', 'COR')}}
+FILES = {'IT-ZONES': 'IT-NORD', 'CA': 'CA-ON', 'MX': 'MX-CEN', 'DE': 'DE', 'LU': 'LU', 'FI': 'FI', 'US': 'US', 'US-REGIONS': 'US-TEX', 'BR': 'BR', 'AU': 'AU-NSW1', 'TW': 'TW', 'FR': 'FR', 'BE': 'BE', 'GB': 'GB-GBN', 'DK': 'DK1', 'IE': 'IE', 'NO': 'NO1', 'SE': 'SE1',
+         **{c: c for c in ('EE', 'PL', 'CZ', 'HU', 'SI', 'BG', 'LT', 'RO', 'BA', 'IT', 'AU-WA', 'UY', 'CY', 'PE', 'IN', 'GE', 'LV', 'CR', 'BO', 'GT', 'BB', 'MN', 'LK', 'KR', 'TH', 'DO', 'NG', 'FO', 'PR', 'PH', 'RS', 'ME', 'PT', 'TR', 'AX', 'EC', 'PA', 'NI', 'HR', 'RE', 'GP', 'GF', 'MQ', 'COR')}}
 
 # Read in full every day: our own store of Italy still fills with older months. Saved once two years are in.
 WHOLE = {'IT'}
@@ -1417,7 +1469,7 @@ def load(zone):
 
 
 def save(zone, days):
-    days = {d: v for d, v in days.items() if (zone in ('KR', 'PH') or zone.startswith('CA-') or any(k != 'load' for k in v)) and str(d) not in WRONG.get(zone, ()) and (zone != 'FI' or 'nuclear' in v)
+    days = {d: v for d, v in days.items() if (zone in ('KR', 'PH', 'RS', 'ME', 'PT') or zone.startswith(('CA-', 'IT-')) or any(k != 'load' for k in v)) and str(d) not in WRONG.get(zone, ()) and (zone != 'FI' or 'nuclear' in v)
             and not (zone[:2] in ('SE', 'NO') and v.get('load', 999) < 50)}  # Finland never runs without nuclear: then its measurements are missing
     if not days:
         return
@@ -1440,7 +1492,7 @@ def main(args):
         if not full and (TODAY - first).days > 40 and not (OUT / f'{FILES[c]}.json').exists():
             continue  # needs its full history first; a few weeks alone would give misleading yearly averages
         try:
-            for zone, days in fn(first if full else max(first, TODAY - (12 if c == 'LK' else 40) * DAY), TODAY - DAY).items():
+            for zone, days in fn(first if full else max(first, TODAY - (12 if c in ('LK', 'RS', 'ME') else 40) * DAY), TODAY - DAY).items():
                 if c in WHOLE and len(days) < 730:
                     continue
                 save(zone, {**({} if full else load(zone)), **days})

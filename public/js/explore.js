@@ -1,7 +1,7 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, EUROPE, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
-import { makeMap, zoomFor } from '/js/map.js?v=35';
-import { power, dominant, colorOf, OTHER, nameFuel, monthOf } from '/js/power.js?v=43';
+import { makeMap, zoomFor } from '/js/map.js?v=36';
+import { power, dominant, colorOf, OTHER, nameFuel, monthOf } from '/js/power.js?v=44';
 import { explain } from '/js/method.js?v=4';
 import { makePeriod, bins, total, native, nameOf, hours } from '/js/period.js?v=11';
 import { icon } from '/js/icons.js?v=3';
@@ -32,7 +32,8 @@ let cited = { fuels: [], generation: [], load: [] };
 const EXTRA = { TenneT: { name: 'TenneT', url: 'https://netztransparenz.tennet.eu/' }, Amprion: { name: 'Amprion', url: 'https://www.amprion.net/' },
   'ENTSO-E': { name: 'ENTSO-E', url: 'https://transparency.entsoe.eu/', licence: 'CC BY 4.0', terms: 'https://creativecommons.org/licenses/by/4.0/' } };
 const behind = (section, d) => {
-  const all = cited[section].filter((k) => d.source || !countries[selected]?.total?.includes(k)).map((k) => cov.sources[k]).filter((x, i, a) => a.findIndex((y) => y.name === x.name) === i); // each operator once; one that gives a country's live total is not in the daily files
+  if (d.from) return [cov.sources[d.from]]; // months from a source of their own
+  const all = cited[section].filter((k) => d.source || countries[selected]?.whole || !countries[selected]?.total?.includes(k)).map((k) => cov.sources[k]).filter((x, i, a) => a.findIndex((y) => y.name === x.name) === i); // each operator once; one that gives a country's live total is not in the daily files
   const said = all.filter((x) => d.source?.name.includes(x.name.split(' ')[0])); // where a country has several, the ones behind this very period
   const mine = !said.length ? all : section === 'load' && ['Elhub', 'Statnett'].every((n) => said.some((x) => x.name === n)) ? said.filter((x) => x.name === 'Statnett') : section === 'load' ? said.filter((x) => x.name !== 'Transpower') : said; // Norway's live load is all Statnett's, and Transpower shows no load
   return mine;
@@ -347,13 +348,13 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     <section><div class="now" id="now"></div><div class="when" id="when"></div></section>
     ${gen ? `<section><table class="grid mix"><thead><tr><th colspan="2">Generation by fuel<span id="wf"></span></th><th id="unit"></th><th>Share</th></tr></thead><tbody></tbody></table>
     ${sourceLine('fuels', d, [...(d.also || []), d.estBy, ...(d.est_sources || [])])}</section>
-    <section><div class="tools"><h2>Generation</h2><select id="step" aria-label="Time step">${now.menu(own, both)}</select></div>${chart(HG, G.g, 'Generation by fuel, stacked')}${sourceLine('generation', d, [...(d.also || []), ...(d.est ? d.est_sources || [d.estBy] : [])])}</section>` : lackFuels() + lackChart('Generation')}
+    <section><div class="tools"><h2>Generation</h2><select id="step" aria-label="Time step">${now.menu(own, both)}</select></div>${chart(HG, G.g, 'Generation by fuel, stacked')}${sourceLine('generation', d, [...(d.also || []), ...(d.est ? d.est_sources || [d.estBy] : [])])}</section>` : lackFuels(d.why) + lackChart('Generation', d.why)}
     ${L ? `<section>${gen ? `<div class="tools"><h2>${LOAD()}</h2>${key}</div>` : `<div class="tools"><h2>${LOAD()}</h2><select id="step" aria-label="Time step">${now.menu(own, both)}</select></div>`}${chart(HL, L.g, LOAD())}${sourceLine('load', d, [FT.length && 'ENTSO-E'])}</section>` : lackChart(LOAD())}
     ${capacity(id)}`;
   const put = (vals, load, whenG, whenL, energy, mix = vals, whenF = '', base = sumM, from = -Infinity, to = Infinity) => { // base: what was published for the time from-to
     const tot = stacked(vals).at(-1) || 0, u = energy ? scale(Math.max(tot, load || 0), true) : power1, same = !L || whenG === whenL;
     const figure = (name, v, when) => `<div><span>${name}</span><b>${u.num(v)}<small>${u.name}</small></b>${same ? '' : `<div class="when">${when}</div>`}</div>`;
-    box.querySelector('#now').innerHTML = (gen ? figure('Generation', tot, whenG) : lackFigure('Generation')) + (L ? figure(LOAD(), load, whenL) : lackFigure(LOAD()));
+    box.querySelector('#now').innerHTML = (gen ? figure('Generation', tot, whenG) : lackFigure('Generation', d.why)) + (L ? figure(LOAD(), load, whenL) : lackFigure(LOAD()));
     box.querySelector('#when').textContent = same ? whenG : '';
     if (!gen) return;
     box.querySelector('#unit').textContent = u.name;
