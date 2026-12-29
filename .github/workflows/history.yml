@@ -32,7 +32,8 @@ jobs:
         run: |
           git add public/data/history public/data/gb public/data/nz public/data/fuels.json
           git diff --cached --quiet && exit 0
-          git -c user.name="GridTrackr history" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Daily history"
+          git config user.name "GridTrackr history"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com" # the pull below needs them too
+          git commit -m "Daily history"
           for i in 1 2 3; do git pull -q --rebase -X theirs && git push && exit 0; sleep 5; done; exit 1 # someone else may have published meanwhile
       - name: Report a source that failed
         if: steps.read.outcome == 'failure' || steps.nz.outcome == 'failure' || steps.fuels.outcome == 'failure'

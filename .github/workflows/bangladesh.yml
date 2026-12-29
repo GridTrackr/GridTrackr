@@ -30,7 +30,8 @@ jobs:
         run: |
           git add public/data/bd public/data/history/BD.json public/data/gr public/data/history/GR.json
           git diff --cached --quiet && exit 0
-          git -c user.name="GridTrackr history" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Bangladesh and Greece: the latest figures"
+          git config user.name "GridTrackr history"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com" # the pull below needs them too
+          git commit -m "Bangladesh and Greece: the latest figures"
           for i in 1 2 3; do git pull -q --rebase -X theirs && git push && exit 0; sleep 5; done; exit 1 # someone else may have published meanwhile
       - name: Report a source that failed
         if: steps.bd.outcome == 'failure' || steps.gr.outcome == 'failure'
