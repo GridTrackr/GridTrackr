@@ -128,7 +128,7 @@ def energinet():
 
 
 # ---------- Poland: the Ministry of Energy's monthly figures, which the state's Energy Market Agency puts out ----------
-def poland():
+def poland():  # one figure for all wind, at sea too
     import openpyxl
     page = raw('https://www.are.waw.pl/badania-statystyczne/wynikowe-informacje-statystyczne').decode('utf-8', 'replace')
     files = {(yy, mm): f for f, mm, yy in re.findall(r'(/uploads/ISOEE_(0[1-9]|1[0-2])(\d\d)_[A-Za-z0-9_]+\.xlsx)', page)}
@@ -140,7 +140,7 @@ def poland():
     names = {int(r[2]): str(r[1]).strip() for r in rows if len(r) > 4 and re.fullmatch(r'\d\d', str(r[2]))}
     for n, w in {3: 'kamienny', 5: 'brunatny', 6: 'gaz', 9: 'szczytowo', 21: 'kamienny', 22: 'gaz', 25: 'RAZEM', 26: 'cieplne', 28: 'wodne', 29: 'wiatrowe', 30: 'biogaz', 31: 'biomas', 32: 'fotowoltaika', 33: 'hybrydowa', 34: 'inne'}.items():
         assert w in names[n], (n, names[n])
-    mw = {'coal': at[3] + at[21], 'lignite': at[5], 'gas': at[6] + at[22], 'pumped_storage': at[9], 'hydro': at[28], 'wind_onshore': at[29], 'biomass': at[30] + at[31], 'solar': at[32]}
+    mw = {'coal': at[3] + at[21], 'lignite': at[5], 'gas': at[6] + at[22], 'pumped_storage': at[9], 'hydro': at[28], 'wind': at[29], 'biomass': at[30] + at[31], 'solar': at[32]}
     mw['other'] = at[26] - mw['coal'] - mw['lignite'] - mw['gas'] + at[33] + at[34]
     return {'PL': {'date': month('20' + yy, mm), 'mw': mw, 'check': at[25]}}
 

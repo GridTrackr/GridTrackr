@@ -167,6 +167,9 @@ export async function pl({ since, until }) {
   }
   // The list by fuel has the wind onshore only; the other report has all wind, so the rest of it is at sea: nothing before July 2026.
   for (const r of demand.value) { const o = sums.get(at(r)), all = num(r.wi); if (at(r) >= Date.UTC(2026, 6, 1) && o && all !== null && o.wind_onshore != null && o.wind_offshore == null) o.wind_offshore = Math.max(0, all - o.wind_onshore); }
+  // That report can come a little later, so the newest quarters wait for it, two hours at most: without it the wind at sea would be missing.
+  const newest = Math.max(...sums.keys());
+  for (let ms = newest; ms > newest - 2 * HOUR && ms >= Date.UTC(2026, 6, 1) && sums.has(ms) && sums.get(ms).wind_offshore == null; ms -= Q) sums.delete(ms);
   const rows = [...sums].flatMap(([ms, o]) => Object.entries(o).map(([f, v]) => [ms, f, v]));
   for (const r of demand.value) if (r.demand !== null && at(r) >= since && at(r) < until) lrows.push([at(r), r.demand]);
   return build(rows, {

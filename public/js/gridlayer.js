@@ -1,5 +1,5 @@
 // The switch "Grid": lines and substations of the transmission grid over the map, loaded the first time it is turned on.
-import { get, esc } from '/js/coverage.js?v=2';
+import { get, esc } from '/js/coverage.js?v=3';
 import { network } from '/js/network.js?v=1';
 
 const DC = '#d6006c', wide = (z3, z7, z10) => ['interpolate', ['linear'], ['zoom'], 3, z3, 7, z7, 10, z10];

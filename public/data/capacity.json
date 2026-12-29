@@ -211,7 +211,7 @@
 "PK":{"date":"June 2025","source":"hand-PK","mw":{"thermal":23134,"hydro":11500,"nuclear":3620,"wind":1838,"solar":780,"biomass":249},
 "names":{"thermal":"Gas, coal and oil"},
 "note":"Rooftop solar not included"},
-"PL":{"date":"October 2026","source":"are","mw":{"solar":27855.7,"coal":21814.3,"wind_onshore":11008.9,"lignite":7620.2,"gas":6236.7,"pumped_storage":1413.0,"biomass":1351.3,"hydro":996.1,"other":866.4}},
+"PL":{"date":"October 2026","source":"are","mw":{"solar":27855.7,"coal":21814.3,"wind":11008.9,"lignite":7620.2,"gas":6236.7,"pumped_storage":1413.0,"biomass":1351.3,"hydro":996.1,"other":866.4}},
 "PR":{"date":"November 2026","source":"eia","mw":{"oil":3671.8,"gas":1399.1,"coal":454.4,"solar":161.4,"wind_onshore":101.6,"hydro":98.1,"storage":38.2,"other":9.0,"biomass":4.8},
 "names":{"coal":"Coal"}},
 "PT":{"date":"2025","source":"eurostat","mw":{"hydro":8358.4,"solar":6758.8,"wind_onshore":5574.3,"gas":4333.9,"thermal":647.0,"oil":568.4,"gas_or_oil":205.7,"biomass":169.4,"geothermal":29.1,"wind_offshore":25.0},

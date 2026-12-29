@@ -1,5 +1,5 @@
 // Generation and load for a zone or country, over any period. Shared by the map page and the front page map.
-import { get, countries, zonesOf } from '/js/coverage.js?v=2';
+import { get, countries, zonesOf } from '/js/coverage.js?v=3';
 import { FUELS, nameFuel, mixed, sole, apart, spread, joinDays } from '/js/fuels.js?v=7';
 export { FUELS, nameFuel };
 

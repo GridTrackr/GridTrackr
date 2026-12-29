@@ -2,7 +2,7 @@
 // From afar the land is dotted; zooming in turns that into a detailed map.
 import * as maplibregl from '/vendor/maplibre-gl-6.23.1/maplibre-gl.mjs';
 
-import { get, cov, countries, zoneName } from '/js/coverage.js?v=2';
+import { get, cov, countries, zoneName } from '/js/coverage.js?v=3';
 
 const LAND = /^(background|water|landcover_glacier|landcover_ice_shelf|boundary_2|boundary_disputed)$/;
 const NAMES = /^label_country_/;
@@ -137,7 +137,7 @@ export async function makeMap(wrap, { names, target, pick, detail = true, info =
       map.setPaintProperty('areas', 'fill-opacity', when('hover', h, when('dim', d, a)));
       map.setLayoutProperty('sheet', 'visibility', on ? 'visible' : 'none');
       map.setMaxZoom(on ? 10 : 7);
-      if (on) lines ||= import('/js/gridlayer.js?v=2').then((m) => m.gridLayer(map, wrap));
+      if (on) lines ||= import('/js/gridlayer.js?v=3').then((m) => m.gridLayer(map, wrap));
       const show = await lines?.catch((e) => { lines = null; faded = false; throw e; });
       show?.(faded);
     },
