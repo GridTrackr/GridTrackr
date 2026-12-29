@@ -160,7 +160,7 @@ const capColor = (f) => ({ gas_or_oil: blend('gas', 'oil'), coal_or_gas: blend('
 const inGW = (mw) => (mw / 1000).toLocaleString('en-US', { maximumFractionDigits: mw >= 1e5 ? 0 : mw >= 1e4 ? 1 : mw >= 10 ? 2 : 3, minimumFractionDigits: mw >= 1e5 ? 0 : mw >= 1e4 ? 1 : 2 });
 function capacity(id) {
   if (!caps) return '';
-  const c = capacityOf(caps, id), top = (date) => `<section class="cap"><div class="tools"><h2>Installed capacity</h2>${date}</div>`;
+  const c = capacityOf(caps, id), top = (date) => `<section class="cap"><div class="tools"><h2>Installed capacity by source</h2>${date}</div>`;
   if (!c) return `${top('')}<div class="wait">${LACK}</div></section>`;
   const R = 50, C = 2 * Math.PI * R, all = Object.entries(c.mw), only = all.length === 1, s = c.source, pct = (v) => { const p = (v / c.total) * 100; return `${p < 0.5 ? '&lt;1' : Math.round(p)}%`; };
   let at = 0;
@@ -170,7 +170,7 @@ function capacity(id) {
     return arc;
   }).join('');
   const licence = s.licence === 'No licence stated' ? '' : s.terms ? ` (<a href="${esc(s.terms)}" target="_blank" rel="noopener license">${esc(s.licence)}</a>)` : ` (${esc(s.licence)})`;
-  return `${top(`<span class="q">${esc(c.date)}</span>`)}
+  return `${top(`<span class="q">As of ${esc(c.date)}</span>`)}
     <div class="ringbox"><div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true"><g transform="rotate(-90 60 60)">${arcs}</g></svg><p><b>${inGW(c.total)}</b>GW</p></div>
     <table>${all.map(([f, v]) => `<tr data-cap="${f}"><td><i style="background:${capColor(f)}"></i>${esc(only ? 'Not split by fuel' : c.fuels[f])}</td><td>${inGW(v)}</td><td class="q">${pct(v)}</td></tr>`).join('')}</table></div>
     <p class="src">${c.note && c.note !== 'Not split by fuel' ? `${esc(c.note.replace('Not split by fuel. ', ''))}. ` : ''}Source: <a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)}</a>${licence}</p></section>`;
