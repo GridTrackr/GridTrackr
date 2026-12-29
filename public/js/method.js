@@ -15,11 +15,11 @@ const rows = (list, sources) => { const by = [...new Map(sources.map((s) => [s.n
 export function explain({ d, f, v, base, from, to, u, energy, name, by, month }) {
   const found = d.est_method?.filter((x) => x.fuels.includes(f)) || [], some = found.filter((x) => base[x.of]), m = some[0] || found[0], fuel = name.toLowerCase(), num = (x) => fine(x / u.by), n = (x) => `${num(x)} ${u.name}`;
   if (!m) return rows([], d.est_sources || []);
-  if (m.forecast) { // Germany's solar
-    const F = m.forecast, at = F.t.map(Date.parse), got = F.mw.filter((_, i) => at[i] >= from && at[i] < to), steps = d.t.filter((t) => t >= from && t < to).length, part = got.reduce((a, x) => a + x, 0) * (energy ? 0.25 : 1 / (steps || 1));
-    return rows([['Measured', `${n(v - part)} in the areas of 50Hertz, TenneT and TransnetBW`],
-      ['Forecast', `${n(part)} in Amprion's area: its own forecast, until its measured solar is out a day or two later`],
-      ['Estimate', `${num(v - part)} + ${num(part)} = <b>${n(v)}</b>`]], [...by, ...m.sources]);
+  if (m.forecast) { // Germany's and Estonia's solar
+    const F = m.forecast, at = F.t.map(Date.parse), got = F.mw.filter((_, i) => at[i] >= from && at[i] < to), steps = d.t.filter((t) => t >= from && t < to).length, part = got.reduce((a, x) => a + x, 0) * (energy ? (F.resolution === 'PT1H' ? 1 : 0.25) : 1 / (steps || 1));
+    return rows([['Measured', F.text ? n(Math.abs(v - part) < v * 1e-3 ? 0 : v - part) : `${n(v - part)} in the areas of 50Hertz, TenneT and TransnetBW`],
+      [F.label || 'Forecast', `${n(part)} ${F.text || "in Amprion's area: its own forecast, until its measured solar is out a day or two later"}`],
+      ['Estimate', `${num(Math.abs(v - part) < v * 1e-3 ? 0 : v - part)} + ${num(part)} = <b>${n(v)}</b>`]], [...by, ...m.sources]);
   }
   const whole = some.length > 1 ? some.reduce((a, x) => a + base[x.of], 0) : base[m.of], own = m.of !== f && base[f] != null ? base[f] : 0, share = whole ? (v - own) / whole : 0;
   const keys = [...new Set(d.t.filter((t) => t >= from && t < to).map((t) => month(t).slice(0, m.per === 'year' ? 4 : 7)))].filter((k) => m.shares[k]).sort(), used = keys.map((k) => m.shares[k]);

@@ -1,8 +1,8 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
 import { makeMap, zoomFor } from '/js/map.js?v=34';
-import { power, dominant, colorOf, OTHER, nameFuel, monthOf } from '/js/power.js?v=42';
-import { explain } from '/js/method.js?v=3';
+import { power, dominant, colorOf, OTHER, nameFuel, monthOf } from '/js/power.js?v=43';
+import { explain } from '/js/method.js?v=4';
 import { makePeriod, bins, total, native, nameOf, hours } from '/js/period.js?v=11';
 import { icon } from '/js/icons.js?v=3';
 import { capacityOf } from '/js/capacity.js?v=2';
@@ -246,7 +246,7 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   const called = (f, est) => (f === 'total' && fuels.length > 1 ? 'Not split by fuel' : nameFuel(id, f, est)); // months or quarters without a split beside those that have one
   if (!n) { lackAll(box, `${id} ${mine.kind}`); return; }
   const keep = d.load ? d.load.mw.map((v, i) => i).filter((i) => d.load.mw[i] != null) : [];
-  const L0 = trim(bins(keep.map((i) => d.load.t[i]), [keep.map((i) => d.load.mw[i])], d.load?.resolution || d.resolution, mine.step)), LV = L0.cols[0];
+  const L0 = trim(bins(keep.map((i) => d.load.t[i]), [d.load?.mw, d.load?.mw_without_own_use].filter(Boolean).map((v) => keep.map((i) => v[i])), d.load?.resolution || d.resolution, mine.step)), LV = L0.cols[0], LO = L0.cols[1]; // LO: Italy's without what producers use on site
   const hasLoad = LV.length > 0;
   // The forecast of the load, made the day before: over the same time, and the next twelve hours when live.
   const FC = d.load_forecast, F0 = FC && typeof mine.step === 'number' && hasLoad ? bins(FC.t, [FC.mw], FC.resolution, mine.step) : null;
@@ -261,7 +261,7 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   const stacked = (vals) => { let acc = 0; return vals.map((v) => (acc += pos(v))); };
   const stack = T.map((_, i) => stacked(G0.cols.map((c) => c[i])));
   const maxG = Math.max(...stack.map((r) => r[r.length - 1])) * 1.05 || 1;
-  const maxL = hasLoad ? Math.max(...LV, ...FV) : 0, minL = hasLoad ? Math.min(...LV, ...FV) : 0;
+  const maxL = hasLoad ? Math.max(...LV, ...FV) : 0, minL = hasLoad ? Math.min(...LV, ...FV, ...(LO || []).filter((v) => v != null)) : 0;
   // One unit for all figures shown together, picked by the largest of them: power at a moment (MW), energy over a period (MWh).
   const scale = (most, energy) => {
     const [name, by] = energy ? ['TWh', 1e6] : ['GW', 1e3], big = most / by; // the same everywhere, so that places and years compare
@@ -306,6 +306,8 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     L = frame(HL, bars ? 0 : Math.max(0, Math.floor(minL / st) * st), Math.ceil(maxL / st + 1e-9) * st);
     if (bars) LV.forEach((v, i) => { const [left, w] = slot(L0, i); L.g += `<rect x="${left.toFixed(1)}" width="${w.toFixed(1)}" y="${L.y(v).toFixed(1)}" height="${(L.y(0) - L.y(v)).toFixed(1)}" class="loadbar"/>`; });
     else for (const run of runs(LT)) L.g += `<polyline points="${pts(LT, L.y, (i) => LV[i]).slice(...run).join(' ')}" class="loadline"/>`;
+    if (LO && bars) LO.forEach((v, i) => { if (v == null) return; const [left, w] = slot(L0, i); L.g += `<line x1="${left.toFixed(1)}" x2="${(left + w).toFixed(1)}" y1="${L.y(v).toFixed(1)}" y2="${L.y(v).toFixed(1)}" class="ownline"/>`; });
+    else if (LO) { const has = LO.map((v, i) => i).filter((i) => LO[i] != null), ts = has.map((i) => LT[i]); for (const run of runs(ts)) L.g += `<polyline points="${pts(ts, L.y, (i) => LO[has[i]]).slice(...run).join(' ')}" class="ownline"/>`; }
     for (const run of runs(FT)) L.g += `<polyline points="${pts(FT, L.y, (i) => FV[i]).slice(...run).join(' ')}" class="aheadline"/>`;
   }
   const near = (ts, ms) => ts.reduce((b, t, j) => (Math.abs(t - ms) < Math.abs(ts[b] - ms) ? j : b), 0);
@@ -327,7 +329,7 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   const whole = stacked(sumG.cols).at(-1), rows = order.filter((k) => (fuels[k] === 'total' ? first : sumG.cols)[k] != null && !(fuels[k] === 'other' && pos(sumG.cols[k]) < whole * 0.005));
   const gen = fuels.length > 0; // some places have load only
   const using = document.activeElement?.id === 'step'; // keep the keyboard on the menu when the charts are drawn again
-  const key = FT.length ? '<p class="key"><i></i>Actual<i class="ahead"></i>Forecast</p>' : '';
+  const key = FT.length || LO ? `<p class="key"><i${bars ? ' class="bar"' : ''}></i>${LO ? 'Total' : 'Actual'}${LO ? `<i class="own${bars ? ' dark' : ''}"></i>Without on-site use` : ''}${FT.length ? '<i class="ahead"></i>Forecast' : ''}</p>` : '';
   box.innerHTML = `
     ${d.stale ? `<div class="stale">The source isn't answering right now. Showing the last data received, fetched ${fmtTime(Date.parse(d.fetched))}.</div>` : ''}
     <section><div class="now" id="now"></div><div class="when" id="when"></div></section>
@@ -370,7 +372,7 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
     const u = scale(top, long), f = c ? -1 : under(px, py, i), tip = tips[gen ? c : 0];
     const [label, v] = c ? [LOAD(), LV[j]] : f < 0 ? ['Generation', stack[i].at(-1)] : [esc(called(fuels[f], d.est?.includes(fuels[f]))), G0.cols[f][i]];
     hide();
-    tip.innerHTML = `<p>${c ? when(L0, j, d.load.resolution) : when(G0, i, d.resolution)}</p><div>${f < 0 ? '' : `<i style="background:${colorOf(fuels[f])}"></i>`}<span>${label}</span><b>${d.est?.includes(fuels[f]) ? '~' : ''}${u.num(v)} ${u.name}</b></div>${c ? forecast(ahead(LT[j]), u) : ''}`;
+    tip.innerHTML = `<p>${c ? when(L0, j, d.load.resolution) : when(G0, i, d.resolution)}</p><div>${f < 0 ? '' : `<i style="background:${colorOf(fuels[f])}"></i>`}<span>${label}</span><b>${d.est?.includes(fuels[f]) ? '~' : ''}${u.num(v)} ${u.name}</b></div>${c && LO?.[j] != null ? `<div><span>Without on-site use</span><b>${u.num(LO[j])} ${u.name}</b></div>` : ''}${c ? forecast(ahead(LT[j]), u) : ''}`;
     show(tip, c ? x(LT[j]) : x(T[i]), py, touch);
   };
   const forecast = (k, u) => (k < 0 ? '' : `<div><span>Forecast</span><b>${u.num(FV[k])} ${u.name}</b></div>`);

@@ -9,21 +9,23 @@
 //   &measured=1                  figures as published only. Otherwise mixed figures ("thermal", "rest") are shared out over their fuels, as on the map: est names the
 //                                fuels that are estimated this way, est_sources where the shares are from, est_method the GWh
 //                                behind the shares, enough to work every estimate out again, and measured the published figures they replace
+//                                Italy's load has mw_without_own_use beside mw: the load without the power producers use on site
 //   &daily=eia                   the US regions' daily totals in MWh straight from EIA, for scripts/history.py; needs from and to, up to 400 days
 //   GET /api/capacity            installed capacity in MW by fuel, of every country and of the zones that have figures; "missing" names the places without one
 //   GET /api/capacity?country=DE one place; ?zone=US-TEX for a zone
 // Every 5 minutes (cron trigger) the Worker also collects AEMO's newest Australian files and Taipower's current figures into KV (binding GT),
 // every 10 minutes those of Romania, Moldova, Lithuania, Croatia, Bosnia, Mexico and Puerto Rico, and every half hour those of the French islands, Italy's (from Terna, once its key is set)
 // and Britain's local solar and wind. Live figures for Sweden, Norway, Brazil and New Zealand every 10 minutes (live.js), and the newest hours of the
-// Norwegian and Swedish zones and Belgium from ENTSO-E every 5 (entsoe.js). European places also get load_forecast, the day-ahead forecast of their load.
+// Norwegian and Swedish zones and Belgium from ENTSO-E every 5 (entsoe.js). Every answer says under includes what its figures take in and leave out (includes.js). European places also get load_forecast, the day-ahead forecast of their load.
 import { getPower, getCountry, getDaily, collectAU, collectWA, collectTW, collectEU, collectIT, collectGB, collectLK, collectDK, collectLive, ZONES, zonesOf } from './sources.js';
 import { collectEntsoe, collectForecast, checkEntsoe } from './entsoe.js';
 import { OFF } from '../public/js/off.js';
-import { nameFuel, mixed, sole, spread, joinDays, dayOf } from '../public/js/fuels.js';
+import { includes } from './includes.js';
+import { nameFuel, mixed, sole, apart, spread, joinDays, dayOf } from '../public/js/fuels.js';
 import { capacityOf } from '../public/js/capacity.js';
 
 const CACHE_SECONDS = 300;
-const EDITION = 24; // raise it when figures are corrected, so that no answer stored before that is served again
+const EDITION = 25; // raise it when figures are corrected, so that no answer stored before that is served again
 const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), {
   status,
   headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', ...extra },
@@ -31,10 +33,11 @@ const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(bod
 const asset = async (env, origin, path) => { const r = await env.ASSETS.fetch(new Request(`${origin}${path}`)); return r.ok ? r.json() : null; };
 // The same step the map takes: mixed figures shared out over their fuels (public/js/fuels.js), and every fuel by the name it has there.
 async function shown(as, id, params, env, origin) {
-  const d = sole(as, id);
+  const d = apart(sole(as, id), id);
   const known = d.series && params.get('measured') !== '1' && mixed(d, id) && (await asset(env, origin, '/data/fuels.json'));
   const out = known ? spread(d, id, known, (t) => t) : d;
-  return out.series ? { ...out, fuels: Object.fromEntries(Object.keys(out.series).map((f, _, all) => [f, f === 'total' && all.length > 1 ? 'Not split by fuel' : nameFuel(id, f, out.est?.includes(f))])) } : out;
+  const what = out.series && includes(id);
+  return out.series ? { ...out, ...(what && { includes: what }), fuels: Object.fromEntries(Object.keys(out.series).map((f, _, all) => [f, f === 'total' && all.length > 1 ? 'Not split by fuel' : nameFuel(id, f, out.est?.includes(f))])) } : out;
 }
 // Everyone behind a zone's or country's figures, as one source.
 function sourceOf(cov, zs, load) {

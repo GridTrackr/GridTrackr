@@ -588,15 +588,17 @@ def ee(a, b):
         f = lambda d: dt.datetime.combine(d, dt.time(), z).astimezone(UTC).strftime('%Y-%m-%dT%H:%M:%S.000Z')
         by = collections.defaultdict(list)  # hourly at first, every 15 minutes later: made hourly here
         for r in get('https://dashboard.elering.ee/api/system/with-plan', start=f(x), end=f(y + DAY))['data']['real']:
-            if None not in (r['production'], r['production_renewable'], r['consumption']):
-                by[r['timestamp'] // 3600].append((r['production_renewable'], max(0, r['production'] - r['production_renewable']), r['consumption']))
+            all_, wind, solar = r['production'], r['production_renewable'], r.get('solar_energy_production')  # what Elering calls renewable is wind alone
+            if None not in (all_, wind, r['consumption']) and (solar is not None or x < dt.date(2020, 1, 1)):  # solar since 2020; it comes a day late
+                by[r['timestamp'] // 3600].append((wind, solar, max(0, all_ - wind - (solar or 0)), r['consumption']))
         return x, y, by
     for x, y, by in pool(one, [(a + i * DAY,) for i in range(0, (b - a).days + 1, 60)], 3):
         for h, v in by.items():
             d = dt.datetime.fromtimestamp(h * 3600, z).date()
             if x <= d <= y:
-                for k, vals in zip(('renewable', 'rest', 'load'), zip(*v)):
-                    m.add(d, k, sum(vals) / len(vals))
+                for k, vals in zip(('wind', 'solar', 'rest', 'load'), zip(*v)):
+                    if None not in vals:
+                        m.add(d, k, sum(vals) / len(vals))
     return {'EE': {d: v for d, v in m.days(1, 'Europe/Tallinn').items() if 'rest' in v}}
 
 

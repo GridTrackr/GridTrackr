@@ -123,19 +123,30 @@ export async function sweden(span, env, zones) {
 }
 
 /* ---------------- Estonia: Elering, 15 min ---------------- */
+// What Elering calls renewable is wind alone (the same as its wind at ENTSO-E and Eurostat). Solar comes once a day: until then it is taken to be as the day before.
 export async function ee({ since, until }) {
-  const q = new URLSearchParams({ start: iso(since).replace('Z', '.000Z'), end: iso(until).replace('Z', '.000Z') });
+  const early = until > Date.now() - 2 * DAY ? since - 2 * DAY : since;
+  const q = new URLSearchParams({ start: iso(early).replace('Z', '.000Z'), end: iso(until).replace('Z', '.000Z') });
   const d = (await getJson(`https://dashboard.elering.ee/api/system/with-plan?${q}`)).data.real;
-  const rows = [], lrows = [];
+  const rows = [], lrows = [], sun = new Map(d.map((r) => [r.timestamp * 1000, num(r.solar_energy_production)])), guess = [];
   for (const r of d) {
-    const ms = r.timestamp * 1000, all = num(r.production), green = num(r.production_renewable);
+    const ms = r.timestamp * 1000, all = num(r.production), wind = num(r.production_renewable);
+    if (ms < since) continue;
     lrows.push([ms, num(r.consumption)]);
-    if (all !== null && green !== null) rows.push([ms, 'renewable', green], [ms, 'rest', Math.max(0, all - green)]);
+    if (all === null || wind === null) continue;
+    let solar = sun.get(ms) ?? null;
+    if (solar === null) {
+      solar = sun.get(ms - DAY) ?? sun.get(ms - 2 * DAY) ?? null;
+      if (solar !== null) guess.push([ms, solar = Math.min(solar, Math.max(0, all - wind))]);
+    }
+    rows.push([ms, 'wind', wind], [ms, 'solar', solar], [ms, 'rest', Math.max(0, all - wind - (solar ?? 0))]);
   }
   const res = d.length > 1 && d[1].timestamp - d[0].timestamp === 3600 ? 'PT1H' : 'PT15M';
   return build(rows, {
     resolution: res, source: { name: 'Elering Live', url: 'https://dashboard.elering.ee', licence: NONE, credit: 'Elering' },
-    note: 'Elering splits production into renewable and other sources only; the rest is mostly oil shale.',
+    note: 'Wind and solar are measured, the rest is one figure, mostly oil shale and biomass. Solar is published once a day.',
+    ...(guess.some(([, v]) => v > 0) && { est: ['solar'], est_method: [{ fuels: ['solar'], how: 'Measured solar; where it is not out yet, the solar measured at the same time the day before', sources: [{ name: 'Elering', url: 'https://dashboard.elering.ee' }],
+      forecast: { resolution: res, t: guess.map(([ms]) => iso(ms)), mw: guess.map(([, v]) => v), label: 'Day before', text: 'taken from the same time the day before, until its measured solar is out' } }] }),
     load: { rows: lrows, resolution: res, note: 'Consumption.' },
   });
 }

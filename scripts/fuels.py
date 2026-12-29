@@ -25,9 +25,9 @@ BY_HAND = pathlib.Path(__file__).resolve().parent / 'shares.json'
 COUNTRIES = ['BA', 'BG', 'CY', 'CZ', 'DK', 'EE', 'FI', 'HR', 'IE', 'IT', 'LT', 'LV', 'SE', 'SI']
 # "waste" is what Eurostat calls other non-renewable combustible fuels.
 FUELS = {'C0000': 'coal', 'G3000': 'gas', 'O4000XBIO': 'oil', 'CF_R': 'biomass', 'CF_NR_OTH': 'waste', 'RA100': 'hydro', 'RA300': 'wind', 'RA400': 'solar'}
-# The yearly fuels are finer. In Estonia the gas from coke ovens and gas works is made from oil shale; its renewables are counted apart.
+# The yearly fuels are finer. In Estonia the gas from coke ovens and gas works is made from oil shale.
 YEARLY = {'NO': {'G3000': 'gas', 'O4000XBIO': 'oil', 'R5110-5150_W6000RI': 'biomass', 'R5300': 'biomass', 'W6210': 'waste', 'W6220': 'waste', 'C0350-0370': 'other'},
-          'EE': {'S2000': 'oil_shale', 'C0350-0370': 'oil_shale', 'G3000': 'gas', 'O4000XBIO': 'oil', 'W6220': 'waste'}}
+          'EE': {'S2000': 'oil_shale', 'C0350-0370': 'oil_shale', 'G3000': 'gas', 'O4000XBIO': 'oil', 'W6220': 'waste', 'R5110-5150_W6000RI': 'biomass', 'R5300': 'biomass', 'W6210': 'biomass'}}
 # China's statistics bureau gives one monthly figure for everything that is burnt. The China Electricity Council's yearly reports have the shares of coal and of
 # non-fossil sources in all generation (non-fossil in 2023 and 2024: worked back from the growth the next report gives), the National Energy Administration has biomass in TWh. What is left is gas, oil and waste heat. In GWh; add a year each February.
 #         all generation, TWh; coal %; non-fossil % (biomass included); biomass, TWh
@@ -63,6 +63,21 @@ def brazil(month):
     return {k: round(v, 1) for k, v in sums.items() if v > 0}
 
 
+def estonia(months, years):
+    """Estonia's months have everything fossil in one figure ("waste" here): it is shared out by the proportions of the year. Before 2020 only the years have the fuels."""
+    out, notes, fossil = {}, {}, ('oil_shale', 'gas', 'oil', 'waste')
+    for m, v in months.items():
+        y = m[:4] if m[:4] in years else max(years)
+        if 'waste' in v:
+            whole = sum(years[y].get(f, 0) for f in fossil)
+            out[m] = {**v, **{f: round(v['waste'] * years[y].get(f, 0) / whole, 2) for f in fossil}}
+            notes[m] = {f: f"part of {v['waste']} GWh from fossil fuels and waste, by the proportions of {y}" for f in fossil}
+        else:
+            out[m] = {**v, **{f: round(x / 12, 1) for f, x in years[y].items()}}
+            notes[m] = {f: f'a twelfth of {y}' for f in years[y]}
+    return out, notes
+
+
 def china():
     """The figures per year for the split, and in words where each comes from: shown when an estimate is clicked."""
     years = {y: {'coal': round(all_ * coal * 10, 1), 'biomass': bio * 1000, 'rest': round(all_ * (100 - clean - coal) * 10, 1)} for y, (all_, coal, clean, bio) in CHINA.items()}
@@ -88,6 +103,7 @@ def main(args):
         yearly[c] = {y: {k: round(x, 1) for k, x in v.items() if x > 0} for y, v in sorted(years.items()) if sum(v.values()) > 0}
         if len(yearly[c]) < 3:
             raise SystemExit('Eurostat sent too little: file left as it was')
+    out['EE'], ee = estonia(out['EE'], yearly.pop('EE'))
     yearly['CN'], cn = china()
     br = had.get('countries', {}).get('BR', {})
     want, d = [], dt.date.today().replace(day=1)
@@ -103,7 +119,7 @@ def main(args):
                 print('BR', m, 'failed:', repr(e), file=sys.stderr)
     out['BR'] = dict(sorted(br.items()))
     hand = json.loads(BY_HAND.read_text(encoding='utf-8'))
-    OUT.write_text(json.dumps({'source': 'Eurostat; Brazil: ONS; China: CEC and NEA', 'url': 'https://ec.europa.eu/eurostat/databrowser/view/nrg_cb_pem', 'unit': 'GWh', 'countries': {**out, **hand['countries']}, 'yearly': {**yearly, **hand['yearly']}, 'notes': {'CN': cn, **hand['notes']}}, separators=(',', ':'), ensure_ascii=False) + '\n', encoding='utf-8')
+    OUT.write_text(json.dumps({'source': 'Eurostat; Brazil: ONS; China: CEC and NEA', 'url': 'https://ec.europa.eu/eurostat/databrowser/view/nrg_cb_pem', 'unit': 'GWh', 'countries': {**out, **hand['countries']}, 'yearly': {**yearly, **hand['yearly']}, 'notes': {'CN': cn, 'EE': ee, **hand['notes']}}, separators=(',', ':'), ensure_ascii=False) + '\n', encoding='utf-8')
     for c, v in [*out.items(), *yearly.items()]:
         print(c, len(v), 'to', max(v, default='-'))
 

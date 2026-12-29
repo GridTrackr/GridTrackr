@@ -13,13 +13,19 @@ export function sole(d, id) {
   const f = SOLE[id], lump = f === 'hydro' ? 'total' : 'thermal', { [lump]: v, ...rest } = d.series || {};
   return f && v && !rest[f] ? { ...d, series: { ...rest, [f]: v } } : d;
 }
+// Italy's load has the power that producers use on site in it, which Terna also gives on its own ("other" in generation): the load without it, for the same times.
+export function apart(d, id) {
+  if (id !== 'IT' || !d.load?.mw || !d.series?.other || d.load.mw_without_own_use) return d;
+  const own = new Map(d.t.map((t, i) => [t, d.series.other[i]]));
+  return { ...d, load: { ...d.load, mw_without_own_use: d.load.mw.map((v, i) => { const x = own.get(d.load.t[i]); return v == null || x == null ? null : Math.round((v - x) * 10) / 10; }) } };
+}
 // est: from yearly or monthly statistics, which count hard coal and lignite together. In China those name coal and biomass, and this is what is left.
 export const nameFuel = (id, f, est) => (f === 'thermal' ? (est && id === 'CN' ? 'Gas, oil and waste heat' : LUMPED[id]) || 'Mixed fuels' : est && f === 'coal' ? 'Coal' : FUELS[f] || f);
 
 const CC = { licence: 'CC BY 4.0', terms: 'https://creativecommons.org/licenses/by/4.0/' };
 const EUROSTAT = { name: 'Eurostat', url: 'https://ec.europa.eu/eurostat/databrowser/view/nrg_cb_pem', ...CC }, YEARS = { ...EUROSTAT, url: 'https://ec.europa.eu/eurostat/databrowser/view/nrg_ind_pehcf' };
 // Where the shares come from; everywhere else Eurostat, by month or by year. Those from KZ on are in scripts/shares.json, by hand.
-const SHARES = { BR: [{ name: 'ONS', url: 'https://dados.ons.org.br/dataset/geracao-usina-2', ...CC }],
+const SHARES = { EE: [EUROSTAT, YEARS], BR: [{ name: 'ONS', url: 'https://dados.ons.org.br/dataset/geracao-usina-2', ...CC }],
   CN: [{ name: 'China Electricity Council (yearly shares)', url: 'https://www.cctd.com.cn/show-19-253824-1.html' }, { name: 'National Energy Administration', url: 'https://www.nea.gov.cn/20260212/742b8c6a078347b0b39de676c05c5d58/c.html' }],
   KZ: [{ name: 'Samruk-Energy', url: 'https://samruk-energy.kz/ru/press-center/analytical-review' }, { name: 'Ministry of Energy, Kazakhstan', url: 'https://www.gov.kz/memleket/entities/energo/press/news/details/1240435?lang=ru' }],
   NA: [{ name: 'Electricity Control Board, Namibia', url: 'https://www.ecb.org.na/namibia-energy-profile-2/' }], TJ: [{ name: 'Ministry of Energy and Water Resources, Tajikistan', url: 'https://www.mewr.tj/?page_id=2885' }],
@@ -44,14 +50,14 @@ const LUMP = { ...Object.fromEntries(['BG', 'DK', 'FI', 'IT', 'LT', 'SE', 'SI'].
   ZA: { total: same('coal', 'nuclear', 'oil', 'wind', 'solar', 'hydro', 'pumped_storage', 'other') },
   MY: { total: { ...same('coal', 'gas', 'oil', 'hydro', 'solar', 'biomass'), yearly: true } }, OM: { total: { ...same('gas', 'oil', 'solar', 'wind'), yearly: true } },
   NA: { total: { ...same('hydro', 'solar', 'wind', 'coal', 'oil'), strict: true }, other: { solar: 'their_solar', wind: 'their_wind', strict: true } }, // its rivers change too much to take one month's shares for another
-  EE: { renewable: { wind: 'wind', biomass: 'biomass', solar: 'solar', hydro: 'hydro' }, rest: { oil_shale: 'oil_shale', gas: 'gas', oil: 'oil', waste: 'waste', yearly: true } } };
+  EE: { rest: same('oil_shale', 'biomass', 'waste', 'gas', 'oil', 'hydro') } }; // the statistics' months have all fossil fuels together: shared out by the year's (scripts/fuels.py)
 // yearly: the shares are per year. strict: only the months that have shares of their own are split.
 // known: public/data/fuels.json. month: what names the month of one of d.t, such as 2026-12.
 // The answer has est, the fuels that come from this; est_sources, where the shares are from; measured, the figures as published of every fuel this changed;
 // and est_method, all it takes to work the estimates out again: for each published figure the fuels in it, and per month (or year) the statistics' GWh whose proportions are used.
 export const mixed = (d, id) => Object.keys(LUMP[id] || {}).some((f) => d.series[f]);
 export function spread(d, id, known, month) {
-  const series = { ...d.series }, est = new Set(), measured = {}, methods = [];
+  const series = { ...d.series }, est = new Set(), measured = {}, methods = [], before = d.est || []; // before: what the reader itself had to estimate
   for (const [lump, { yearly, strict, ...names }] of Object.entries(LUMP[id] || {}).filter(([f]) => d.series[f])) {
     const all = known[yearly ? 'yearly' : 'countries'][id];
     if (!all) continue;
@@ -83,7 +89,7 @@ export function spread(d, id, known, month) {
   }
   if (!est.size) return d;
   for (const f of est) series[f] = series[f].map((x) => (x == null ? null : Math.round(x * 10) / 10));
-  return { ...d, series: Object.fromEntries(Object.keys(FUELS).filter((f) => series[f]).map((f) => [f, series[f]])), est: [...est], est_sources: [...new Set(methods.flatMap((m) => m.sources))], est_method: methods, measured };
+  return { ...d, series: Object.fromEntries(Object.keys(FUELS).filter((f) => series[f]).map((f) => [f, series[f]])), est: [...before, ...est], est_sources: [...new Set(methods.flatMap((m) => m.sources))], est_method: [...(d.est_method || []), ...methods], measured };
 }
 
 // Days out of public/data/history: files as they are there, days counted from 1970, from and to such days or infinite.
