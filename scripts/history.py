@@ -1419,7 +1419,7 @@ def it_zones(a, b):
     return out
 
 
-SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), dt.date(2018, 1, 1)), 'FR': (fr, dt.date(2018, 1, 1)), 'BE': (be, dt.date(2020, 1, 1)),
+SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), dt.date(2018, 1, 1)), 'AT': (lambda a, b: de(a, b, 'AT'), dt.date(2018, 1, 1)), 'FR': (fr, dt.date(2018, 1, 1)), 'BE': (be, dt.date(2020, 1, 1)),
            'GB': (gb, dt.date(2018, 1, 1)), 'DK': (dk, dt.date(2018, 1, 1)), 'IE': (ie, dt.date(2023, 1, 1)),
            'FI': (own('zone=FI', 'FI', 'Europe/Helsinki', 20, 5, 7), dt.date(2018, 1, 1)), 'US': (own('country=US', 'US', 'America/New_York', 1, 8, 0), dt.date(2019, 1, 1)),
            'US-REGIONS': (us_regions, dt.date(2019, 1, 1)), 'BR': (br, dt.date(2018, 1, 1)), 'AU': (au, dt.date(2018, 1, 1)),
@@ -1431,7 +1431,7 @@ SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), 
            # only today is shown, so from the day we began to store them
            'MX': (mexico, dt.date(2026, 12, 29)), 'PR': (own('zone=PR', 'PR', 'America/Puerto_Rico', 6, 8, 0), dt.date(2026, 12, 29)),
            'PH': (own('zone=PH', 'PH', 'Asia/Manila', 12, 8, 0), dt.date(2026, 12, 30)),
-           'RS': (rs, dt.date(2018, 1, 1)), 'ME': (me, dt.date(2025, 12, 1)), 'PT': (pt, dt.date(2023, 1, 1)), 'IT-ZONES': (it_zones, dt.date(2020, 1, 1)),  # load only
+           'RS': (rs, dt.date(2020, 12, 16)), 'ME': (me, dt.date(2025, 12, 1)), 'PT': (pt, dt.date(2023, 1, 1)), 'IT-ZONES': (it_zones, dt.date(2020, 1, 1)),  # load only
            'TR': (own('zone=TR', 'TR', 'Europe/Istanbul', 4, 8, 0), dt.date(2026, 12, 28)),
            'AX': (own('zone=AX', 'AX', 'Europe/Helsinki', 4, 8, 0), dt.date(2026, 12, 28)), 'EC': (own('zone=EC', 'EC', 'America/Guayaquil', 2, 8, 0), dt.date(2026, 12, 28)),
            'PA': (own('zone=PA', 'PA', 'America/Panama', 6, 8, 0), dt.date(2026, 12, 28)), 'NI': (own('zone=NI', 'NI', 'America/Managua', 1, 8, 0), dt.date(2026, 12, 28)),
@@ -1446,7 +1446,7 @@ SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), 
            # these show only the current figures, so their history starts when we began to store them
            'RO': (ro, dt.date(2018, 1, 1)), 'HR': (own('zone=HR', 'HR', 'Europe/Zagreb', 6, 8, 0), dt.date(2026, 12, 28)),
            'BA': (ba, dt.date(2020, 1, 1))}
-FILES = {'IT-ZONES': 'IT-NORD', 'CA': 'CA-ON', 'MX': 'MX-CEN', 'DE': 'DE', 'LU': 'LU', 'FI': 'FI', 'US': 'US', 'US-REGIONS': 'US-TEX', 'BR': 'BR', 'AU': 'AU-NSW1', 'TW': 'TW', 'FR': 'FR', 'BE': 'BE', 'GB': 'GB-GBN', 'DK': 'DK1', 'IE': 'IE', 'NO': 'NO1', 'SE': 'SE1',
+FILES = {'IT-ZONES': 'IT-NORD', 'CA': 'CA-ON', 'MX': 'MX-CEN', 'DE': 'DE', 'LU': 'LU', 'AT': 'AT', 'FI': 'FI', 'US': 'US', 'US-REGIONS': 'US-TEX', 'BR': 'BR', 'AU': 'AU-NSW1', 'TW': 'TW', 'FR': 'FR', 'BE': 'BE', 'GB': 'GB-GBN', 'DK': 'DK1', 'IE': 'IE', 'NO': 'NO1', 'SE': 'SE1',
          **{c: c for c in ('EE', 'PL', 'CZ', 'HU', 'SI', 'BG', 'LT', 'RO', 'BA', 'IT', 'AU-WA', 'UY', 'CY', 'PE', 'IN', 'GE', 'LV', 'CR', 'BO', 'GT', 'BB', 'MN', 'LK', 'KR', 'TH', 'DO', 'NG', 'FO', 'PR', 'PH', 'RS', 'ME', 'PT', 'TR', 'AX', 'EC', 'PA', 'NI', 'HR', 'RE', 'GP', 'GF', 'MQ', 'COR')}}
 
 # Read in full every day: our own store of Italy still fills with older months. Saved once two years are in.

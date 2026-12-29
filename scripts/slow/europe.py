@@ -1,6 +1,6 @@
-"""Readers for European places by month: AL AT ES MD ME MK MT PT RS SK (Eurostat), NL (Statistics Netherlands), XK (Kosovo Agency of Statistics).
+"""Readers for European places by month: AL ES MD ME MK MT PT RS SK (Eurostat), NL (Statistics Netherlands), XK (Kosovo Agency of Statistics).
 
-python -X utf8 europe.py [AT NL ...]   prints a summary
+python -X utf8 europe.py [ES NL ...]   prints a summary
 
 Eurostat lets its figures be reused, also commercially, for EU members and candidate countries, not for Kosovo.
 Generation is net. Load is what is left of generation and net imports after pumping, so grid losses are in it.
@@ -9,7 +9,7 @@ import json, sys, time, urllib.error, urllib.request
 
 UA = 'GridTrackr/0.1 (+https://gridtrackr.com)'
 FIRST = '2018-01'
-EU = 'AL AT ES MD ME MK MT PT RS SK'.split()
+EU = 'AL ES MD ME MK MT PT RS SK'.split()
 
 
 def fetch(url, data=None, tries=3):

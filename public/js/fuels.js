@@ -20,7 +20,7 @@ export function apart(d, id) {
   return { ...d, load: { ...d.load, mw_without_own_use: d.load.mw.map((v, i) => { const x = own.get(d.load.t[i]); return v == null || x == null ? null : Math.round((v - x) * 10) / 10; }) } };
 }
 // Eurostat counts gas made from coal, at steelworks and coke ovens, with coal. Austria and Slovakia have no coal-fired power stations left.
-const COAL = { AL: 'Coal', ES: 'Coal', MD: 'Coal', MK: 'Coal', MT: 'Coal', PT: 'Coal', AT: 'Coal and coal gas', SK: 'Coal and coal gas' };
+const COAL = { AL: 'Coal', ES: 'Coal', MD: 'Coal', MK: 'Coal', MT: 'Coal', PT: 'Coal', SK: 'Coal and coal gas' };
 // est: from yearly or monthly statistics, which count hard coal and lignite together. In China those name coal and biomass, and this is what is left.
 export const nameFuel = (id, f, est) => (f === 'coal' && COAL[id] ? COAL[id] : f === 'renewable' && id === 'XK' ? 'Wind and solar' : f === 'thermal' ? (est && id === 'CN' ? 'Gas, oil and waste heat' : LUMPED[id]) || 'Mixed fuels' : est && f === 'coal' ? 'Coal' : FUELS[f] || f);
 

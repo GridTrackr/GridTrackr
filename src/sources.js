@@ -19,7 +19,7 @@ export { collectEU, collectIT } from './europe.js';
 export { collectLK } from './asia.js';
 export { collectLive } from './live.js';
 
-/* ---------------- Germany: SMARD (Bundesnetzagentur), 15 min ---------------- */
+/* ---------------- Germany, Luxembourg and Austria: SMARD (Bundesnetzagentur), 15 min ---------------- */
 const SMARD = { 1223: 'lignite', 1224: 'nuclear', 1225: 'wind_offshore', 1226: 'hydro', 1227: 'other', 1228: 'other',
   4066: 'biomass', 4067: 'wind_onshore', 4068: 'solar', 4069: 'coal', 4070: 'pumped_storage', 4071: 'gas' };
 async function de({ since, until }, env, R) {
@@ -28,14 +28,15 @@ async function de({ since, until }, env, R) {
   const ts = idx.timestamps.filter((x) => x >= since - 7 * 24 * HOUR - HOUR && x < until); // one file per week
   const rows = [], lrows = [];
   const all = { ...SMARD, 410: 'LOAD' };
+  if (R === 'AT') for (const id of [1223, 1224, 1225]) delete all[id]; // no lignite, nuclear or wind at sea
   await Promise.all(Object.entries(all).flatMap(([id, fuel]) => ts.map(async (stamp) => {
     let d;
     try { d = await getJson(`${base}/${id}/${R}/${id}_${R}_quarterhour_${stamp}.json`); } catch { return; } // e.g. nuclear, which ended in April 2023
     for (const [ms, v] of d.series) if (ms >= since && ms < until && v !== null) (fuel === 'LOAD' ? lrows.push([ms, v * 4]) : rows.push([ms, fuel, v * 4])); // MWh per 15 min -> MW
   })));
-  const guess = R === 'LU' ? null : await byArea(base, ts, rows, R);
+  const alone = ['LU', 'AT'].includes(R), guess = alone ? null : await byArea(base, ts, rows, R);
   // Without its wind or solar the total would be far too low, so the newest readings wait until all three are there.
-  const full = R === 'LU' || until < Date.now() - 72 * HOUR ? Infinity : Math.min(...Object.keys(AREAS).map((f) => rows.reduce((m, r) => (r[1] === f ? Math.max(m, r[0]) : m), 0)));
+  const full = alone || until < Date.now() - 72 * HOUR ? Infinity : Math.min(...Object.keys(AREAS).map((f) => rows.reduce((m, r) => (r[1] === f ? Math.max(m, r[0]) : m), 0)));
   return build(rows.filter((r) => r[0] <= full), {
     resolution: 'PT15M', ...guess,
     source: { name: 'SMARD (Bundesnetzagentur)', url: 'https://www.smard.de', licence: 'CC BY 4.0', credit: 'Bundesnetzagentur | SMARD.de' },
@@ -676,6 +677,7 @@ const US_BAS = {"AEC": "PowerSouth Energy Cooperative", "AECI": "Associated Elec
 const ALL = {
   DE: { country: 'DE', name: 'Germany', fn: de, arg: 'DE' },
   LU: { country: 'LU', name: 'Luxembourg', fn: de, arg: 'LU' },
+  AT: { country: 'AT', name: 'Austria', fn: de, arg: 'AT' },
   'DE-LU': { country: 'DE-LU', name: 'Germany and Luxembourg (bidding zone)', fn: de, arg: 'DE-LU' }, // one price zone; not part of any country total
   FR: { country: 'FR', name: 'France (mainland)', fn: fr },
   'GB-GBN': { country: 'GB', name: 'Great Britain', fn: gb },

@@ -402,8 +402,10 @@ function loadOnly(rows, resolution, source, note, about) {
 
 /* ---------------- Serbia: EMS, load by the hour; Montenegro: CGES, load every five minutes ---------------- */
 // Generation by fuel comes from Eurostat by month (scripts/slow/europe.py).
+const RS_ALONE = Date.UTC(2020, 11, 15, 23); // until then EMS's figures took in Kosovo, some 700 MW
 export async function rs({ since, until }) {
   const tz = 'Europe/Belgrade', rows = [];
+  since = Math.max(since, RS_ALONE);
   await Promise.all(daysOf(since, Math.min(until, Date.now()), tz).map(async ([y, m, d]) => {
     const got = await getJson(`https://transparency.ems.rs/balanceareaprofile/aload/get_results.php?day=${y}-${p2(m)}-${p2(d)}`);
     const list = got[0]?.time ? got.map((r) => [Number(r.time.slice(11, 13)), Number(r.value)]) : Object.entries(got[0] || {}).map(([k, v]) => [Number(k.slice(1)) - 1, Number(v)]);

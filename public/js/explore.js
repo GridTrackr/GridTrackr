@@ -1,7 +1,7 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, EUROPE, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
 import { makeMap, zoomFor } from '/js/map.js?v=37';
-import { power, dominant, colorOf, OTHER, nameFuel, monthOf } from '/js/power.js?v=44';
+import { power, dominant, colorOf, OTHER, nameFuel, monthOf } from '/js/power.js?v=45';
 import { explain } from '/js/method.js?v=4';
 import { makePeriod, bins, total, native, nameOf, hours } from '/js/period.js?v=11';
 import { icon } from '/js/icons.js?v=3';

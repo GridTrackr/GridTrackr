@@ -2675,13 +2675,13 @@
    "data": [
     [
      "Generation by fuel",
-     "monthly",
-     "eurostat"
+     "15 min",
+     "smard"
     ],
     [
      "Load",
-     "monthly",
-     "eurostat"
+     "15 min",
+     "smard"
     ]
    ]
   },
@@ -3452,8 +3452,7 @@
    "name": "Austria",
    "zones": [
     "AT"
-   ],
-   "step": "month"
+   ]
   },
   "ES": {
    "name": "Spain",
