@@ -1,4 +1,4 @@
-# Brings Bangladesh (public/data/bd and its daily history) up to date every hour.
+# Brings Bangladesh (public/data/bd and its daily history) up to date every hour, and Greece on the day its figures for yesterday are out.
 name: Update Bangladesh
 on:
   schedule:
@@ -13,15 +13,25 @@ concurrency: history
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Read the last three days from Power Grid Bangladesh
+        id: bd
         run: python3 scripts/bd.py
         timeout-minutes: 6
+        continue-on-error: true
+      - name: Greece, once IPTO has published yesterday (its own job can start half a day late)
+        id: gr
+        run: python3 scripts/gr.py --if-new
+        timeout-minutes: 12
+        continue-on-error: true
       - name: Save
         run: |
-          git add public/data/bd public/data/history/BD.json
+          git add public/data/bd public/data/history/BD.json public/data/gr public/data/history/GR.json
           git diff --cached --quiet && exit 0
-          git -c user.name="GridTrackr history" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Bangladesh: the last hours"
-          git pull -q --rebase && git push
+          git -c user.name="GridTrackr history" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Bangladesh and Greece: the latest figures"
+          for i in 1 2 3; do git pull -q --rebase -X theirs && git push && exit 0; sleep 5; done; exit 1 # someone else may have published meanwhile
+      - name: Report a source that failed
+        if: steps.bd.outcome == 'failure' || steps.gr.outcome == 'failure'
+        run: exit 1

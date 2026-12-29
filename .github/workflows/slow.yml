@@ -25,7 +25,7 @@ jobs:
           git add public/data/history public/data/monthly scripts/slow/out
           git diff --cached --quiet && exit 0
           git -c user.name="GridTrackr history" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Daily, monthly and quarterly figures"
-          git push
+          for i in 1 2 3; do git pull -q --rebase -X theirs && git push && exit 0; sleep 5; done; exit 1 # someone else may have published meanwhile
       - name: Report a source that failed
         if: steps.read.outcome == 'failure'
         run: exit 1

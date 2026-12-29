@@ -1,6 +1,7 @@
 """Greece: public/data/gr/<month>.json (hourly, for the API) and public/data/history/GR.json (per day).
 
     python scripts/gr.py                 bring the last two months up to date
+    python scripts/gr.py --if-new        the same, but only once yesterday is out and not here yet
     python scripts/gr.py --from 2025-07  build every month from then on (--to 2025-12 stops there)
 
 Not before July 2025: until 29 June 2025 IPTO's file of small plants held only about half of them.
@@ -206,6 +207,8 @@ def read(job):
 def main(args):
     pick = lambda name, other: dt.date.fromisoformat(args[args.index(name) + 1] + '-01') if name in args else other
     today = dt.datetime.now(TZ).date()
+    if '--if-new' in args and (today - DAY in h.load('GR') or today - DAY not in files('RESMV', today - DAY, today - DAY)):
+        return print('nothing new')
     month = pick('--from', (today.replace(day=1) - DAY).replace(day=1))
     end, days = pick('--to', today.replace(day=1)), {}
     OUT.mkdir(parents=True, exist_ok=True)

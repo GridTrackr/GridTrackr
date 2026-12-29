@@ -32,7 +32,7 @@ export function complete(d) {
   if (!d.source?.name.includes(' + ')) {
     const at = new Map(d.t.map((x, i) => [+new Date(x), i])), mean = (v) => { const x = v.filter((y) => y != null); return x.length ? x.reduce((a, y) => a + Math.max(0, y), 0) / x.length : 0; };
     const means = fuels.map(mean), all = means.reduce((a, x) => a + x, 0), big = fuels.filter((_, k) => means[k] >= all / 10);
-    const lacks = (i) => big.some((v) => v[i] == null && v[at.get(+new Date(d.t[i]) - DAY)] != null);
+    const lacks = (i) => d.series.total?.[i] == null && big.some((v) => v[i] == null && v[at.get(+new Date(d.t[i]) - DAY)] != null);
     while (z > 1 && lacks(z - 1)) z--;
   }
   const cut = (s) => Object.fromEntries(Object.entries(s).map(([f, v]) => [f, v.slice(0, z)]));

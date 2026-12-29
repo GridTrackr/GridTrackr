@@ -346,17 +346,21 @@ async function ie({ since, until }, env, region) {
     by.get(ms)[r.FieldName] = r.Value;
   }
   const rows = [], lrows = [], solar = [...by.values()].some((o) => o.SOLAR_ACTUAL !== undefined); // not published for earlier years
+  // At times wind and solar stop coming in while total generation goes on: more than an hour behind, those hours are given as a total without a split.
+  const last = (f) => Math.max(0, ...[...by].filter(([, o]) => f.every((x) => o[x] !== undefined)).map(([ms]) => ms));
+  const split = last(['GEN_EXP', 'WIND_ACTUAL', ...(solar ? ['SOLAR_ACTUAL'] : [])]), late = split && last(['GEN_EXP']) - split > HOUR;
   for (const [ms, o] of by) {
     if (o.SYSTEM_DEMAND !== undefined) lrows.push([ms, o.SYSTEM_DEMAND]);
+    if (late && ms > split && o.GEN_EXP !== undefined) rows.push([ms, 'total', o.GEN_EXP]);
     if (o.GEN_EXP === undefined || o.WIND_ACTUAL === undefined || (solar && o.SOLAR_ACTUAL === undefined)) continue;
     rows.push([ms, 'wind', o.WIND_ACTUAL], [ms, 'solar', o.SOLAR_ACTUAL], [ms, 'rest', Math.max(0, o.GEN_EXP - o.WIND_ACTUAL - (o.SOLAR_ACTUAL || 0))]);
   }
   if (!rows.length) throw new Error('www.smartgriddashboard.com left out part of the data'); // the last good copy is better than a gap
   const op = region === 'NI' ? 'SONI' : 'EirGrid';
   return build(rows, {
-    resolution: 'PT15M',
+    whole: late, resolution: 'PT15M',
     source: { name: `Smart Grid Dashboard (${op})`, url: 'https://www.smartgriddashboard.com', licence: 'Open Data Licence', credit: op },
-    note: `${region === 'NI' ? 'Northern Ireland' : 'Republic of Ireland'}, part of the all-island market (SEM). The dashboard splits out wind and solar only; "All other sources" is total generation minus wind and solar.`,
+    note: `${region === 'NI' ? 'Northern Ireland' : 'Republic of Ireland'}, part of the all-island market (SEM). The dashboard splits out wind and solar only; "All other sources" is total generation minus wind and solar.${late ? ` Its wind and solar have not been published since ${iso(split).slice(0, 16).replace('T', ' ')} UTC, so later hours are the measured total only.` : ''}`,
     load: { rows: lrows, resolution: 'PT15M', note: 'System demand.' },
   });
 }
@@ -806,6 +810,11 @@ function onStep(t, vals, step) {
 function sumZones(parts, res) {
   const step = STEP[res];
   const per = parts.map((p) => Object.fromEntries(Object.entries(p.series).map(([f, v]) => [f, onStep(p.t, v, step)])));
+  // A zone's hours without a split, beside zones that have one, count as "All other sources".
+  if (per.some((m) => !m.total)) for (const m of per) if (m.total && m.rest) {
+    for (const [k, v] of m.total) if (Number.isFinite(v) && !Number.isFinite(m.rest.get(k))) for (const f in m) m[f].set(k, f === 'rest' ? v : 0);
+    delete m.total;
+  }
   const have = per.map((m) => { const s = new Set(); for (const b of Object.values(m)) for (const k of b.keys()) s.add(k); return s; });
   const T = [...have[0]].filter((k) => have.every((h) => h.has(k))).sort((a, b) => a - b);
   const fuels = Object.keys(FUELS).filter((f) => per.some((m) => m[f]));

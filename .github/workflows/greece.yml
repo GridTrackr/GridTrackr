@@ -21,4 +21,4 @@ jobs:
           git add public/data/gr public/data/history/GR.json
           git diff --cached --quiet && exit 0
           git -c user.name="GridTrackr history" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Greece: yesterday"
-          git push
+          for i in 1 2 3; do git pull -q --rebase -X theirs && git push && exit 0; sleep 5; done; exit 1 # someone else may have published meanwhile
