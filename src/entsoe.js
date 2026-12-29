@@ -161,10 +161,11 @@ export async function collectForecast(env) {
 }
 // The forecast for a zone, or for several added up at the moments all of them have. Null where one has none.
 const NAME = { [HOUR / 4]: 'PT15M', [HOUR / 2]: 'PT30M', [HOUR]: 'PT1H' };
-// Only where the forecast was within 5% of our own load on average over December 2026: elsewhere the two count different things.
-const FITS = ['FR', 'GE', 'GR', 'IE', 'LU', 'NO1', 'PL', 'RO'];
+// Only where the forecast was within 5% of our own load on average, both in December 2026 and from August on: elsewhere the two count different things.
+// Not so: CZ, DK1, EE, HU, IT, LV, SE2, SI. Not compared, for want of our own daily load: BG, HR, LT, GB-NIR. Sweden as a whole fits, though SE2 on its own does not.
+const FITS = ['BA', 'BE', 'CY', 'DE', 'DK2', 'FI', 'FR', 'GE', 'GR', 'IE', 'LU', 'NO1', 'NO2', 'NO3', 'NO4', 'NO5', 'PL', 'RO', 'SE1', 'SE3', 'SE4'], WHOLE = ['SE1,SE2,SE3,SE4'];
 export async function loadForecast(zones, { since, until }, env) {
-  if (!env?.GT || !zones.length || zones.some((z) => !FITS.includes(z))) return null;
+  if (!env?.GT || !zones.length || (zones.some((z) => !FITS.includes(z)) && !WHOLE.includes([...zones].sort().join()))) return null;
   const months = [...new Set([since, until - 1].map(monthOf))];
   const parts = await Promise.all(zones.map(async (z) => (await Promise.all(months.map((m) => env.GT.get(`fc:${z}:${m}`, 'json').catch(() => null)))).filter(Boolean)));
   if (parts.some((p) => !p.length)) return null;
