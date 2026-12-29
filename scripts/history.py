@@ -608,15 +608,20 @@ def pl(a, b):
         q = urllib.parse.quote(f"$select=business_date,dtime_utc,{fields}&$filter=business_date ge '{x}' and business_date le '{y}'&$first=60000", safe='$=&,')
         return get(f'https://api.raporty.pse.pl/api/{report}?{q}')['value']
     m = Mean()
-    for rows in pool(lambda x, y: one('his-wlk-cal', 'demand', x, y), list(months(a, b)), 3):
+    wind = {}  # all of it; the list by fuel has the wind onshore only, so the rest is at sea: nothing before July 2026
+    for rows in pool(lambda x, y: one('his-wlk-cal', 'demand,wi', x, y), list(months(a, b)), 3):
         for r in rows:
             m.add(dt.date.fromisoformat(r['business_date']), 'load', r['demand'])
+            if r['wi'] is not None and r['business_date'] >= '2026-07-01':
+                wind[r['business_date'], r['dtime_utc']] = r['wi']
     for rows in pool(lambda x, y: one('his-gen-pal', 'alias_entsoe,value', x, y), list(months(a, b)), 3):
         at = collections.defaultdict(collections.Counter)
         for r in rows:
             if r['value'] is not None:
                 at[r['business_date'], r['dtime_utc']][PSE.get(r['alias_entsoe'], 'other')] += float(str(r['value']).replace(',', '.'))
-        for (d, _), v in at.items():
+        for (d, t), v in at.items():
+            if (d, t) in wind and 'wind_onshore' in v and 'wind_offshore' not in v:
+                v['wind_offshore'] = max(0, wind[d, t] - v['wind_onshore'])
             for k, x in v.items():
                 m.add(dt.date.fromisoformat(d), k, x)
     return {'PL': m.days(4, 'Europe/Warsaw')}

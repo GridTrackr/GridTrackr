@@ -1,6 +1,6 @@
 // Generation and load for a zone or country, over any period. Shared by the map page and the front page map.
 import { get, countries, zonesOf } from '/js/coverage.js';
-import { FUELS, nameFuel, mixed, spread, joinDays } from '/js/fuels.js?v=2';
+import { FUELS, nameFuel, mixed, sole, spread, joinDays } from '/js/fuels.js?v=3';
 export { FUELS, nameFuel };
 
 const HOUR = 3600e3, DAY = 24 * HOUR;
@@ -126,11 +126,12 @@ export function power(id, total, span) {
 }
 
 let mixes = null;
-const mix = () => (mixes ||= get('/data/fuels.json?v=7').catch((e) => { mixes = null; throw e; }));
+const mix = () => (mixes ||= get('/data/fuels.json?v=8').catch((e) => { mixes = null; throw e; }));
 // The API gives its answer with mixed figures shared out already; the files and the local preview come without.
 // Readings belong to a month by UTC, as in the API; days and longer steps start at the visitor's own midnight.
 export const monthOf = (d) => (d.resolution.startsWith('PT') ? (ms) => new Date(ms).toISOString() : (ms) => { const t = new Date(ms); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}`; });
-async function split(d, id) {
+async function split(as, id) {
+  const d = sole(as, id);
   const known = !d.measured && mixed(d, id) && (await mix().catch(() => null));
   return known ? spread(d, id, known, monthOf(d)) : d;
 }

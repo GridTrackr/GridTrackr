@@ -19,21 +19,22 @@
 import { getPower, getCountry, getDaily, collectAU, collectWA, collectTW, collectEU, collectIT, collectGB, collectLK, collectDK, collectLive, ZONES, zonesOf } from './sources.js';
 import { collectEntsoe, collectForecast, checkEntsoe } from './entsoe.js';
 import { OFF } from '../public/js/off.js';
-import { nameFuel, mixed, spread, joinDays, dayOf } from '../public/js/fuels.js';
+import { nameFuel, mixed, sole, spread, joinDays, dayOf } from '../public/js/fuels.js';
 import { capacityOf } from '../public/js/capacity.js';
 
 const CACHE_SECONDS = 300;
-const EDITION = 23; // raise it when figures are corrected, so that no answer stored before that is served again
+const EDITION = 24; // raise it when figures are corrected, so that no answer stored before that is served again
 const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), {
   status,
   headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', ...extra },
 });
 const asset = async (env, origin, path) => { const r = await env.ASSETS.fetch(new Request(`${origin}${path}`)); return r.ok ? r.json() : null; };
 // The same step the map takes: mixed figures shared out over their fuels (public/js/fuels.js), and every fuel by the name it has there.
-async function shown(d, id, params, env, origin) {
+async function shown(as, id, params, env, origin) {
+  const d = sole(as, id);
   const known = d.series && params.get('measured') !== '1' && mixed(d, id) && (await asset(env, origin, '/data/fuels.json'));
   const out = known ? spread(d, id, known, (t) => t) : d;
-  return out.series ? { ...out, fuels: Object.fromEntries(Object.keys(out.series).map((f) => [f, nameFuel(id, f, out.est?.includes(f))])) } : out;
+  return out.series ? { ...out, fuels: Object.fromEntries(Object.keys(out.series).map((f, _, all) => [f, f === 'total' && all.length > 1 ? 'Not split by fuel' : nameFuel(id, f, out.est?.includes(f))])) } : out;
 }
 // Everyone behind a zone's or country's figures, as one source.
 function sourceOf(cov, zs, load) {

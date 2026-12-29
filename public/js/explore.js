@@ -1,8 +1,8 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
 import { cov, countries, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
 import { makeMap, zoomFor } from '/js/map.js?v=34';
-import { power, dominant, colorOf, OTHER, nameFuel, monthOf } from '/js/power.js?v=41';
-import { explain } from '/js/method.js?v=2';
+import { power, dominant, colorOf, OTHER, nameFuel, monthOf } from '/js/power.js?v=42';
+import { explain } from '/js/method.js?v=3';
 import { makePeriod, bins, total, native, nameOf, hours } from '/js/period.js?v=11';
 import { icon } from '/js/icons.js?v=3';
 import { capacityOf } from '/js/capacity.js?v=2';
@@ -243,7 +243,7 @@ async function draw(tries = 3) { // tries: how often it may ask again by itself
   const fuels = Object.keys(d.series), was = Object.keys(d.measured || {}), columns = [...fuels.map((f) => d.series[f]), ...was.map((f) => d.measured[f])]; // was: the published figures behind the estimates
   const Gall = trim(bins(d.t, columns, d.resolution, mine.step)), G0 = { ...Gall, cols: Gall.cols.slice(0, fuels.length) }, M0 = Gall.cols.slice(fuels.length);
   const n = G0.t.length;
-  const called = (f, est) => (both && f === 'total' && fuels.length > 1 ? 'Not split by fuel' : nameFuel(id, f, est)); // quarters without a split beside those that have one
+  const called = (f, est) => (f === 'total' && fuels.length > 1 ? 'Not split by fuel' : nameFuel(id, f, est)); // months or quarters without a split beside those that have one
   if (!n) { lackAll(box, `${id} ${mine.kind}`); return; }
   const keep = d.load ? d.load.mw.map((v, i) => i).filter((i) => d.load.mw[i] != null) : [];
   const L0 = trim(bins(keep.map((i) => d.load.t[i]), [keep.map((i) => d.load.mw[i])], d.load?.resolution || d.resolution, mine.step)), LV = L0.cols[0];

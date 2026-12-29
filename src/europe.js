@@ -146,7 +146,7 @@ const PSE = { B01: 'biomass', B02: 'lignite', B03: 'gas', B04: 'gas', B05: 'coal
 export async function pl({ since, until }) {
   const day = (ms) => localDay(ms, 'Europe/Warsaw').map(p2).join('-');
   const q = (fields, most) => `$select=dtime_utc,${fields}&$filter=business_date ge '${day(since)}' and business_date le '${day(Math.min(until, Date.now()))}'&$first=${most}`.replace(/ /g, '%20').replace(/'/g, '%27');
-  const [gen, demand] = await Promise.all([getJson(`https://api.raporty.pse.pl/api/his-gen-pal?${q('alias_entsoe,value', 20000)}`), getJson(`https://api.raporty.pse.pl/api/his-wlk-cal?${q('demand', 1000)}`)]);
+  const [gen, demand] = await Promise.all([getJson(`https://api.raporty.pse.pl/api/his-gen-pal?${q('alias_entsoe,value', 20000)}`), getJson(`https://api.raporty.pse.pl/api/his-wlk-cal?${q('demand,wi', 1000)}`)]);
   const at = (r) => Date.parse(r.dtime_utc.replace(' ', 'T') + 'Z') - Q, sums = new Map(), lrows = []; // stamped with the end of the quarter hour
   for (const r of gen.value) {
     const ms = at(r), f = PSE[r.alias_entsoe] || 'other', v = r.value === null ? NaN : Number(String(r.value).replace(',', '.'));
@@ -154,6 +154,8 @@ export async function pl({ since, until }) {
     if (!sums.has(ms)) sums.set(ms, {});
     sums.get(ms)[f] = (sums.get(ms)[f] || 0) + v;
   }
+  // The list by fuel has the wind onshore only; the other report has all wind, so the rest of it is at sea: nothing before July 2026.
+  for (const r of demand.value) { const o = sums.get(at(r)), all = num(r.wi); if (at(r) >= Date.UTC(2026, 6, 1) && o && all !== null && o.wind_onshore != null && o.wind_offshore == null) o.wind_offshore = Math.max(0, all - o.wind_onshore); }
   const rows = [...sums].flatMap(([ms, o]) => Object.entries(o).map(([f, v]) => [ms, f, v]));
   for (const r of demand.value) if (r.demand !== null && at(r) >= since && at(r) < until) lrows.push([at(r), r.demand]);
   return build(rows, {

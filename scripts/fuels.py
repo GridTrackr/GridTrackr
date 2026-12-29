@@ -19,6 +19,9 @@ import urllib.parse
 import urllib.request
 
 OUT = pathlib.Path(__file__).resolve().parent.parent / 'public/data/fuels.json'
+# Shares read by hand from official reports for countries without a statistics service like these: month by month, or by year. A figure per quarter, or per
+# year that starts in another month, is there as equal months, with a note. Add to it when a new report is out.
+BY_HAND = pathlib.Path(__file__).resolve().parent / 'shares.json'
 COUNTRIES = ['BA', 'BG', 'CY', 'CZ', 'DK', 'EE', 'FI', 'HR', 'IE', 'IT', 'LT', 'LV', 'SE', 'SI']
 # "waste" is what Eurostat calls other non-renewable combustible fuels.
 FUELS = {'C0000': 'coal', 'G3000': 'gas', 'O4000XBIO': 'oil', 'CF_R': 'biomass', 'CF_NR_OTH': 'waste', 'RA100': 'hydro', 'RA300': 'wind', 'RA400': 'solar'}
@@ -99,7 +102,8 @@ def main(args):
             except Exception as e:  # tried again the next day
                 print('BR', m, 'failed:', repr(e), file=sys.stderr)
     out['BR'] = dict(sorted(br.items()))
-    OUT.write_text(json.dumps({'source': 'Eurostat; Brazil: ONS; China: CEC and NEA', 'url': 'https://ec.europa.eu/eurostat/databrowser/view/nrg_cb_pem', 'unit': 'GWh', 'countries': out, 'yearly': yearly, 'notes': {'CN': cn}}, separators=(',', ':')) + '\n', encoding='utf-8')
+    hand = json.loads(BY_HAND.read_text(encoding='utf-8'))
+    OUT.write_text(json.dumps({'source': 'Eurostat; Brazil: ONS; China: CEC and NEA', 'url': 'https://ec.europa.eu/eurostat/databrowser/view/nrg_cb_pem', 'unit': 'GWh', 'countries': {**out, **hand['countries']}, 'yearly': {**yearly, **hand['yearly']}, 'notes': {'CN': cn, **hand['notes']}}, separators=(',', ':'), ensure_ascii=False) + '\n', encoding='utf-8')
     for c, v in [*out.items(), *yearly.items()]:
         print(c, len(v), 'to', max(v, default='-'))
 

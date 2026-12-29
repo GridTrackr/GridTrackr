@@ -404,7 +404,7 @@
    "name": "BPSO",
    "url": "https://bpso.bt/",
    "licence": "All rights reserved",
-   "caveat": "Several months in 2025 and 2026 are missing at the source."
+   "caveat": "All hydropower but one small solar plant. Several months in 2025 and 2026 are missing at the source."
   },
   "mo_bw": {
    "name": "Statistics Botswana",
@@ -476,7 +476,7 @@
    "url": "https://nsa.org.na/statistics/product/sector-electricity",
    "licence": "Free reproduction with source",
    "terms": "https://nsa.org.na/disclaimer",
-   "caveat": "Independent producers are shown as other, because the reports do not say which fuel they use."
+   "caveat": "Independent producers are one figure in these reports; the regulator's monthly figures say how much of it is solar and wind."
   },
   "mo_om": {
    "name": "NCSI",
@@ -542,7 +542,7 @@
    "url": "https://www.statssa.gov.za/?page_id=1854&PPN=P4141",
    "licence": "Free use with source",
    "terms": "https://www.statssa.gov.za/publications/P4141/P4141October2026.pdf",
-   "caveat": "Total of all producers, not split by fuel; the newest figures are preliminary."
+   "caveat": "Total of all producers; the fuels are estimated from Eskom's yearly figures, which leave out other producers' own plants. The newest figures are preliminary."
   },
   "mo_eg": {
    "name": "CAPMAS",
