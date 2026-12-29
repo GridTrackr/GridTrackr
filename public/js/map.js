@@ -10,7 +10,7 @@ const NAMES = /^label_country_/;
 const PLACED = { AU: [145.5, -25] };
 // From afar these are a pixel or two, hard to see or hit, so they also get a dot.
 const ISLES = { RE: [55.54, -21.13], GP: [-61.45, 16.15], MQ: [-61.02, 14.65], FO: [-6.9, 62.07], MU: [57.55, -20.25], SG: [103.82, 1.35], HK: [114.15, 22.35], MO: [113.55, 22.16] };
-const placed = (split = []) => Object.entries(PLACED).filter(([id]) => !split.includes(id)).map(([id, coordinates]) => ({ type: 'Feature', properties: { name: cov.countries[id].name }, geometry: { type: 'Point', coordinates } }));
+const placed = (split = [], ids = null) => Object.entries(PLACED).filter(([id]) => !split.includes(id) && (!ids || ids.includes(id))).map(([id, coordinates]) => ({ type: 'Feature', properties: { name: cov.countries[id].name }, geometry: { type: 'Point', coordinates } }));
 const others = (split = []) => ['!', ['in', ['get', 'iso_a2'], ['literal', [...Object.keys(PLACED), ...split]]]];
 
 // dots.json keeps the land as rows of evenly spaced dots: the row's height, then runs of first dot and count.
@@ -51,12 +51,15 @@ export async function makeMap(wrap, { names, target, pick, detail = true, info =
     boundary_2: { 'line-color': '#bcbcbc', 'line-opacity': fade(0, 1) }, boundary_disputed: { 'line-opacity': fade(0, 1) } };
   for (const l of style.layers) l.paint = { ...l.paint, ...(near[l.id] || (l.type === 'fill' && { 'fill-opacity': fade(0, 1) })) };
   // Country names in English; white where the country is filled in. Whole zoom numbers, because MapLibre only works out mixed styles at those.
-  const lit = ['match', ['get', 'iso_a2'], Object.keys(cov.countries).filter((id) => !cov.countries[id].soon), true, false];
+  const inked = (ids) => {
+    const lit = ['match', ['get', 'iso_a2'], Object.keys(cov.countries).filter((id) => !cov.countries[id].soon && (!ids || ids.includes(id))), true, false];
+    return { 'text-color': ['case', lit, '#ffffff', '#6b6b6b'], 'text-halo-color': ['case', lit, 'rgba(10,10,10,0.55)', '#f3f3f3'], 'text-halo-width': 1, 'text-opacity': ['interpolate', ['linear'], ['zoom'], Math.ceil(whole), ['case', lit, 1, 0], Math.ceil(whole) + 1, 1] };
+  };
   const named = style.layers.filter((l) => NAMES.test(l.id)).map((l) => [l.id, l.filter]);
   for (const l of style.layers) if (NAMES.test(l.id)) {
     l.filter = ['all', l.filter, others()];
     l.layout = { ...l.layout, 'text-field': ['coalesce', ['get', 'name_en'], ['get', 'name']], 'text-font': ['Noto Sans Regular'] };
-    l.paint = { 'text-color': ['case', lit, '#ffffff', '#6b6b6b'], 'text-halo-color': ['case', lit, 'rgba(10,10,10,0.55)', '#f3f3f3'], 'text-halo-width': 1, 'text-opacity': ['interpolate', ['linear'], ['zoom'], Math.ceil(whole), ['case', lit, 1, 0], Math.ceil(whole) + 1, 1] };
+    l.paint = inked(null);
   }
   style.sources.dots = { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'MultiPoint', coordinates: landDots(dots) } } };
   style.sources.areas = { type: 'geojson', data: geo, promoteId: 'zone' };
@@ -79,7 +82,7 @@ export async function makeMap(wrap, { names, target, pick, detail = true, info =
   map.addControl(new maplibregl.AttributionControl({ compact: true }), info); // who made the map, behind a small button
   wrap.querySelector('.maplibregl-ctrl-attrib').classList.add('maplibregl-compact'); // closed from the start: MapLibre only opens it while adding this class itself
   map.touchZoomRotate.disableRotation();
-  let hovered = [], shown = '';
+  let hovered = [], shown = '', kept = null; // kept: the only countries on the map, or null for all
   const setState = (ids, state) => ids.forEach((id) => { map.setFeatureState({ source: 'areas', id }, state); if (ISLES[id]) map.setFeatureState({ source: 'isles', id }, state); });
   const shapes = (t) => areas.filter((a) => (t.zone ? a.properties.zone === t.zone : a.properties.country === t.country)).map((a) => a.properties.zone);
   const hover = (e) => {
@@ -95,6 +98,15 @@ export async function makeMap(wrap, { names, target, pick, detail = true, info =
     map,
     // Colour a country, or one zone of it.
     paint(t, color) { setState(shapes(t), { color }); },
+    // Keep only these countries on the map; null brings all of them back.
+    only(ids) {
+      if (String(ids) === String(kept)) return;
+      kept = ids;
+      shown = '-'; // the names below go with it
+      for (const l of ['edge', 'areas', 'isles']) map.setFilter(l, ids && ['in', ['get', 'country'], ['literal', ids]]);
+      const paint = inked(ids);
+      for (const [layer] of named) for (const k of Object.keys(paint)) map.setPaintProperty(layer, k, paint[k]);
+    },
     // Draw the borders between the zones of these countries.
     // A zone can be made of several regions: an edge found twice within one zone lies inside it and is left out.
     split(ids) {
@@ -111,7 +123,7 @@ export async function makeMap(wrap, { names, target, pick, detail = true, info =
         let last = null; // join edges that follow each other into one line
         for (const e of edges.values()) if (e) { if (last && String(last.at(-1)) === String(e[0])) last.push(e[1]); else lines.push((last = [...e])); }
       }
-      map.getSource('zonenames').setData({ type: 'FeatureCollection', features: names ? [...placed(ids), ...zones] : zones });
+      map.getSource('zonenames').setData({ type: 'FeatureCollection', features: names ? [...placed(ids, kept), ...zones] : zones });
       for (const [layer, filter] of named) map.setFilter(layer, ['all', filter, others(ids)]);
       map.getSource('splits').setData({ type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: lines } });
     },

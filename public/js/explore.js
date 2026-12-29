@@ -1,6 +1,6 @@
 // Map page: click a country for its generation and load, over the period picked at the bottom.
-import { cov, countries, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
-import { makeMap, zoomFor } from '/js/map.js?v=34';
+import { cov, countries, EUROPE, zonesOf, zoneName as label, esc, small } from '/js/coverage.js';
+import { makeMap, zoomFor } from '/js/map.js?v=35';
 import { power, dominant, colorOf, OTHER, nameFuel, monthOf } from '/js/power.js?v=43';
 import { explain } from '/js/method.js?v=4';
 import { makePeriod, bins, total, native, nameOf, hours } from '/js/period.js?v=11';
@@ -13,10 +13,14 @@ let zone = null; // what the charts show: a zone id, or the country id for a cou
 let split = false; // the switch in the top bar: every country that has zones is shown as those zones
 try { split = localStorage.getItem('zones') === 'on'; } catch {}
 const zones = document.getElementById('split');
+let europe = false; // the other switch: only European countries are on the map
+try { europe = localStorage.getItem('europe') === 'on'; } catch {}
+const euro = document.getElementById('europe');
+const on = (id) => !europe || EUROPE.includes(id);
 let view = null; // the map, once it has loaded
 const stage = document.getElementById('map');
 const home = () => ({ center: [10, 50], zoom: zoomFor(small() ? 62 : 100, stage.clientWidth) });
-const mark = () => { zones.setAttribute('aria-checked', split); view?.mark(selected && { country: selected, ...(cut(selected) && zone !== selected && { zone }) }); view?.split(Object.keys(countries).filter(cut)); };
+const mark = () => { zones.setAttribute('aria-checked', split); euro.setAttribute('aria-checked', europe); view?.only(europe ? EUROPE : null); view?.mark(selected && { country: selected, ...(cut(selected) && zone !== selected && { zone }) }); view?.split(Object.keys(countries).filter((id) => on(id) && cut(id))); };
 let moved = false; // the map has been moved by hand since it was last set on the country
 const frame = (ms) => { if (small() && stage.clientHeight < 60) return; moved = false; view?.frame(apart(selected) ? zone : selected, small() ? Math.min(32, stage.clientHeight * 0.12) : { top: 70, bottom: 130, right: 70, left: 490 }, ms); }; // clear of the panel
 
@@ -69,6 +73,13 @@ zones.addEventListener('click', () => {
   try { localStorage.setItem('zones', split ? 'on' : 'off'); } catch {}
   if (selected && multi(selected) && !apart(selected)) openZone(selected); else { mark(); colour(); }
 });
+euro.addEventListener('click', () => {
+  europe = !europe;
+  try { localStorage.setItem('europe', europe ? 'on' : 'off'); } catch {}
+  if (selected && !on(selected)) { select(null); return; }
+  mark(); colour();
+  if (europe && !selected) view?.map.flyTo({ ...home(), duration: 900 });
+});
 let gliding = 0; // counts the moves of the phone's handle, so that a new one stops the last
 const useful = (v) => v >= 14 && v <= 50; // percent of the screen: the map and the box can both be seen
 // A country always opens with its box in sight: the map gets the size chosen last if that leaves room, or else its usual one.
@@ -82,6 +93,7 @@ function room() {
 function select(id, z) {
   room();
   selected = countries[id] ? id : null;
+  if (selected && !on(selected)) europe = false; // a link straight to a country elsewhere
   document.body.classList.toggle('open', Boolean(selected));
   view?.map.resize();
   if (selected) { detail(selected, z); frame(); }
@@ -110,7 +122,7 @@ function colour() {
     view.paint(target, top?.color || NEUTRAL);
   });
   for (const id of Object.keys(countries)) {
-    if (countries[id].soon) continue;
+    if (countries[id].soon || !on(id)) continue;
     if (cut(id)) for (const z of zonesOf(id)) paint({ country: id, zone: z }, z, false);
     else paint({ country: id }, multi(id) ? id : zonesOf(id)[0], multi(id));
   }
