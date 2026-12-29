@@ -1,5 +1,5 @@
 // How an estimate was made, in the figures it was made from: what was published, the share it was given, and the sum.
-import { esc } from '/js/coverage.js';
+import { esc } from '/js/coverage.js?v=2';
 
 const OF = { thermal: 'thermal plants', renewable: 'renewables', rest: 'all its other plants', total: 'all plants', other: 'independent producers' };
 const link = (s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name.replace(/ \(yearly shares\)$/, ''))}</a>`;

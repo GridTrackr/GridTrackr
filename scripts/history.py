@@ -1399,17 +1399,74 @@ def me(a, b):
     return {'ME': out}
 
 
+REN = {'Consumption': 'load', 'Hydro': 'hydro', 'Solar': 'solar', 'Wind': 'wind', 'Natural Gas': 'gas', 'Other Thermal': 'other', 'Biomass': 'biomass', 'Coal': 'coal', 'Wave': 'other', 'Battery Injection': 'storage'}
+
+
 def pt(a, b):
-    """E-REDES, kWh per quarter of an hour. The hour skipped in March is there as nothing, and one hour is missing in October."""
-    m, z = Mean(), zoneinfo.ZoneInfo('Europe/Lisbon')
+    """REN, mainland Portugal, one day at a time: MW per quarter of an hour (92 or 100 of them when the clocks change)."""
+    def day(d):
+        time.sleep(0.2)
+        try:
+            j = json.loads(text(f'https://servicebus.ren.pt/datahubapi/electricity/ElectricityProductionBreakdownDaily?culture=en-US&date={d}', headers={'Accept': '*/*'}).decode('utf-8-sig'))
+        except urllib.error.HTTPError as e:
+            if e.code == 404:  # not out yet
+                return d, None
+            raise
+        n, v = 4 * hours(d, 'Europe/Lisbon'), {}
+        for s in j['series']:
+            x = [q for q in s['data'] if q is not None]
+            if s['name'] in REN and len(x) >= 0.9 * n:
+                v[REN[s['name']]] = v.get(REN[s['name']], 0) + sum(x) / len(x)
+        return d, v if v.get('load', 0) > 0 and 'hydro' in v else None
+    return {'PT': {d: v for d, v in pool(day, [(a + i * DAY,) for i in range((b - a).days + 1)], 3) if v}}
+
+
+REE = {'Hydro': 'hydro', 'Wind': 'wind', 'Solar photovoltaic': 'solar', 'Thermal solar': 'solar', 'Biofuels': 'biomass', 'Nuclear': 'nuclear', 'Coal': 'coal', 'Combined cycle': 'gas', 'Steam turbine': 'gas', 'Fuel + Gas': 'oil',
+       'Cogeneration': 'other', 'Non-renewable waste': 'other', 'Renewable waste': 'other', 'Other renewables': 'other', 'Pumping turbine': 'pumped_storage', 'Battery delivery': 'storage', 'Demand at busbars': 'load'}
+
+
+def es(a, b):
+    """Red Eléctrica's daily balance of mainland Spain, MWh per day, a year at a time."""
+    out = {}
+    while a <= b:
+        end = min(b, dt.date(a.year, 12, 31))
+        got, seen = {}, collections.defaultdict(float)
+        for group in get(f'https://apidatos.ree.es/en/datos/balance/balance-electrico?start_date={a}T00:00&end_date={end}T23:59&time_trunc=day&geo_trunc=electric_system&geo_limit=peninsular&geo_ids=8741')['included']:
+            for x in group['attributes']['content']:
+                for v in x['attributes']['values']:
+                    d = dt.date.fromisoformat(v['datetime'][:10])
+                    if x['type'] in REE and v['value'] is not None:
+                        day = got.setdefault(d, {})
+                        day[REE[x['type']]] = day.get(REE[x['type']], 0) + v['value'] / hours(d, 'Europe/Madrid')
+                        if REE[x['type']] not in ('load', 'pumped_storage', 'storage'):
+                            seen[d] += v['value']
+                    elif x['type'] == 'Total generation' and v['value']:
+                        seen[d] -= v['value']
+                    elif x['type'] not in REE and not re.search('generation|consumption|charging|balance|link', x['type']):
+                        raise ValueError(f"REE: unknown {x['type']}")
+        for d, v in got.items():
+            if abs(seen[d]) > 2000:
+                print('ES', d, 'left out: groups and total differ by', round(seen[d]), 'MWh', flush=True)
+            elif d <= end and 'load' in v and 'nuclear' in v:  # a long answer also has today, which is not over
+                out[d] = {k: max(0, x) for k, x in v.items()}
+        a = end + DAY
+        time.sleep(1)
+    return {'ES': out}
+
+
+def sk(a, b):
+    """OKTE's metered consumption, MWh per quarter of an hour: final figures, else the month's, else the first ones, out the next day."""
+    out = {}
     for x, y in months(a, b):
-        rows = get('https://e-redes.opendatasoft.com/api/explore/v2.1/catalog/datasets/consumo-total-nacional/exports/json', select='datahora,total',
-                   where=f"datahora>='{x - DAY}' and datahora<'{y + 2 * DAY}' and total>0")
-        for r in rows:
-            d = dt.datetime.fromisoformat(r['datahora']).astimezone(z).date()
-            if x <= d <= y:
-                m.add(d, 'load', r['total'] * 4 / 1000)
-    return {'PT': m.days(4, 'Europe/Lisbon')}
+        for kind in ('final', 'monthly', 'preliminarydaily'):
+            if all(x + i * DAY in out for i in range((y - x).days + 1)):
+                break
+            for r in get(f'https://iszo.okte.sk/api/v1/SystemImbalance?evaluationtype={kind}&datefrom={x}&dateto={y}'):
+                d, v = dt.date.fromisoformat(r['date'][:10]), [p['tmc'] for p in r['periods'] if p['tmc']]
+                if d not in out and len(v) == 4 * hours(d, 'Europe/Bratislava'):
+                    out[d] = {'load': sum(v) / len(v) * 4}
+            time.sleep(0.5)
+    return {'SK': out}
 
 
 def it_zones(a, b):
@@ -1431,7 +1488,8 @@ SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), 
            # only today is shown, so from the day we began to store them
            'MX': (mexico, dt.date(2026, 12, 29)), 'PR': (own('zone=PR', 'PR', 'America/Puerto_Rico', 6, 8, 0), dt.date(2026, 12, 29)),
            'PH': (own('zone=PH', 'PH', 'Asia/Manila', 12, 8, 0), dt.date(2026, 12, 30)),
-           'RS': (rs, dt.date(2020, 12, 16)), 'ME': (me, dt.date(2025, 12, 1)), 'PT': (pt, dt.date(2023, 1, 1)), 'IT-ZONES': (it_zones, dt.date(2020, 1, 1)),  # load only
+           'RS': (rs, dt.date(2020, 12, 16)), 'ME': (me, dt.date(2025, 12, 1)), 'SK': (sk, dt.date(2018, 1, 1)), 'IT-ZONES': (it_zones, dt.date(2020, 1, 1)),  # load only
+           'PT': (pt, dt.date(2018, 1, 1)), 'ES': (es, dt.date(2018, 1, 1)),
            'TR': (own('zone=TR', 'TR', 'Europe/Istanbul', 4, 8, 0), dt.date(2026, 12, 28)),
            'AX': (own('zone=AX', 'AX', 'Europe/Helsinki', 4, 8, 0), dt.date(2026, 12, 28)), 'EC': (own('zone=EC', 'EC', 'America/Guayaquil', 2, 8, 0), dt.date(2026, 12, 28)),
            'PA': (own('zone=PA', 'PA', 'America/Panama', 6, 8, 0), dt.date(2026, 12, 28)), 'NI': (own('zone=NI', 'NI', 'America/Managua', 1, 8, 0), dt.date(2026, 12, 28)),
@@ -1447,7 +1505,7 @@ SOURCES = {'DE': (de, dt.date(2018, 1, 1)), 'LU': (lambda a, b: de(a, b, 'LU'), 
            'RO': (ro, dt.date(2018, 1, 1)), 'HR': (own('zone=HR', 'HR', 'Europe/Zagreb', 6, 8, 0), dt.date(2026, 12, 28)),
            'BA': (ba, dt.date(2020, 1, 1))}
 FILES = {'IT-ZONES': 'IT-NORD', 'CA': 'CA-ON', 'MX': 'MX-CEN', 'DE': 'DE', 'LU': 'LU', 'AT': 'AT', 'FI': 'FI', 'US': 'US', 'US-REGIONS': 'US-TEX', 'BR': 'BR', 'AU': 'AU-NSW1', 'TW': 'TW', 'FR': 'FR', 'BE': 'BE', 'GB': 'GB-GBN', 'DK': 'DK1', 'IE': 'IE', 'NO': 'NO1', 'SE': 'SE1',
-         **{c: c for c in ('EE', 'PL', 'CZ', 'HU', 'SI', 'BG', 'LT', 'RO', 'BA', 'IT', 'AU-WA', 'UY', 'CY', 'PE', 'IN', 'GE', 'LV', 'CR', 'BO', 'GT', 'BB', 'MN', 'LK', 'KR', 'TH', 'DO', 'NG', 'FO', 'PR', 'PH', 'RS', 'ME', 'PT', 'TR', 'AX', 'EC', 'PA', 'NI', 'HR', 'RE', 'GP', 'GF', 'MQ', 'COR')}}
+         **{c: c for c in ('EE', 'PL', 'CZ', 'HU', 'SI', 'BG', 'LT', 'RO', 'BA', 'IT', 'AU-WA', 'UY', 'CY', 'PE', 'IN', 'GE', 'LV', 'CR', 'BO', 'GT', 'BB', 'MN', 'LK', 'KR', 'TH', 'DO', 'NG', 'FO', 'PR', 'PH', 'RS', 'ME', 'PT', 'ES', 'SK', 'TR', 'AX', 'EC', 'PA', 'NI', 'HR', 'RE', 'GP', 'GF', 'MQ', 'COR')}}
 
 # Read in full every day: our own store of Italy still fills with older months. Saved once two years are in.
 WHOLE = {'IT'}
@@ -1469,7 +1527,7 @@ def load(zone):
 
 
 def save(zone, days):
-    days = {d: v for d, v in days.items() if (zone in ('KR', 'PH', 'RS', 'ME', 'PT') or zone.startswith(('CA-', 'IT-')) or any(k != 'load' for k in v)) and str(d) not in WRONG.get(zone, ()) and (zone != 'FI' or 'nuclear' in v)
+    days = {d: v for d, v in days.items() if (zone in ('KR', 'PH', 'RS', 'ME', 'SK') or zone.startswith(('CA-', 'IT-')) or any(k != 'load' for k in v)) and str(d) not in WRONG.get(zone, ()) and (zone != 'FI' or 'nuclear' in v)
             and not (zone[:2] in ('SE', 'NO') and v.get('load', 999) < 50)}  # Finland never runs without nuclear: then its measurements are missing
     if not days:
         return
@@ -1492,7 +1550,7 @@ def main(args):
         if not full and (TODAY - first).days > 40 and not (OUT / f'{FILES[c]}.json').exists():
             continue  # needs its full history first; a few weeks alone would give misleading yearly averages
         try:
-            for zone, days in fn(first if full else max(first, TODAY - (12 if c in ('LK', 'RS', 'ME') else 40) * DAY), TODAY - DAY).items():
+            for zone, days in fn(first if full else max(first, TODAY - (12 if c in ('LK', 'RS', 'ME', 'PT') else 40) * DAY), TODAY - DAY).items():
                 if c in WHOLE and len(days) < 730:
                     continue
                 save(zone, {**({} if full else load(zone)), **days})

@@ -9,7 +9,7 @@ import { REGIONS as AU_REGIONS, collect as auCollect, regionRows as auRows } fro
 import { FUELS, HOUR, iso, getJson, getRaw, fetchOk, build, localDay, localMs } from './common.js';
 import { liveOf, perHour, LIVE_FOR } from './live.js';
 import { withNewest, loadForecast } from './entsoe.js';
-import { nordic, statnett, sweden, SETTLED, ee, lv, pl, cz, hu, si, bg, it, itZone, IT_ZONES, rs, me, pt, uy, cy, pe, stored, fo } from './europe.js';
+import { nordic, statnett, sweden, SETTLED, ee, lv, pl, cz, hu, si, bg, it, itZone, IT_ZONES, rs, me, pt, es, sk, uy, cy, pe, stored, fo } from './europe.js';
 import { india, mn, lk, kr, th } from './asia.js';
 import { cr, bo, gt, bb, ca, dominican, MX } from './america.js';
 import { ng } from './africa.js';
@@ -593,6 +593,17 @@ async function gr(period, env) {
   });
 }
 
+/* ---------------- North Macedonia: MEPSO, hourly, published the next day ---------------- */
+// One PDF per day. scripts/mk.py turns them into one small file per month (Skopje time).
+async function mk(period, env) {
+  const { rows, lrows } = await months('mk', 'MK', 60, 2, period, env);
+  return build(rows, {
+    resolution: 'PT1H', source: { name: 'MEPSO', url: 'https://www.mepso.com.mk/', licence: 'No licence stated by the source', credit: 'MEPSO' },
+    note: 'Published the next day. Other is what small plants on the local grids send up to the main grid.',
+    load: { rows: lrows, resolution: 'PT1H', note: 'Delivered to local grids and large users, plus grid losses.' },
+  });
+}
+
 /* ---------------- Bangladesh: Power Grid Bangladesh, hourly, a few hours behind ---------------- */
 // scripts/bd.py reads the operator's page every four hours into one small file per month (Bangladesh time).
 async function bd(period, env) {
@@ -699,7 +710,10 @@ const ALL = {
   ...Object.fromEntries(Object.entries(IT_ZONES).map(([name, id]) => [`IT-${id}`, { country: 'IT', name: `${name} Italy`.replace(/^(Calabria|Sicily|Sardinia) Italy$/, '$1'), fn: itZone, arg: id }])),
   RS: { country: 'RS', name: 'Serbia', fn: rs },
   ME: { country: 'ME', name: 'Montenegro', fn: me },
-  PT: { country: 'PT', name: 'Portugal', fn: pt },
+  PT: { country: 'PT', name: 'Portugal (mainland)', fn: pt },
+  ES: { country: 'ES', name: 'Spain (mainland)', fn: es },
+  SK: { country: 'SK', name: 'Slovakia', fn: sk },
+  MK: { country: 'MK', name: 'North Macedonia', fn: mk },
   RO: { country: 'RO', name: 'Romania', fn: stored, arg: 'RO' },
   BG: { country: 'BG', name: 'Bulgaria', fn: bg },
   BA: { country: 'BA', name: 'Bosnia and Herzegovina', fn: stored, arg: 'BA' },

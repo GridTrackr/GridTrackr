@@ -12,7 +12,7 @@ import pathlib
 import sys
 
 OUT = pathlib.Path(__file__).resolve().parent.parent / 'public/data/grid.json'
-LEFT_OUT = {'UA', 'FI'}  # Ukraine for safety; Finland until its security rules have been checked
+LEFT_OUT = {'UA'}  # Ukraine for safety
 TOLERANCE = 40  # metres a simplified line may be off
 
 

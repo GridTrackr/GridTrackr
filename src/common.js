@@ -11,7 +11,7 @@ const PROXY_HOSTS = ['api.energidataservice.dk', 'www.smartgriddashboard.com', '
   'www.transelectrica.ro', 'transparency.ems.rs', 'www.litgrid.eu', 'www.nosbih.ba', 'data.wa.aemo.com.au', 'pronos.adme.com.uy', 'opendata-corse.edf.fr', 'opendata-guadeloupe.edf.fr', 'www.hops.hr', 'tsoc.org.cy', 'www.coes.org.pe', 'npp.gov.in', 'admin.gse.com.ge',
   'www.ast.lv', 'apps.grupoice.com', 'www.cndc.bo', 'wl12.amm.org.gt', 'dataservices.acelerex.com', 'sitr.cnd.com.pa', 'www.cndc.gob.ni', 'www.cenace.gob.ec', 'grafik.kraftnat.ax',
   'dashboard.energy.mn', 'gendata.pucsl.gov.lk', 'ytbsbilgi.teias.gov.tr', 'www.amprion.net', 'integra.ons.org.br', 'www.transpower.co.nz', 'mis.nyiso.com', 'netztransparenz.tennet.eu', 'epsis.kpx.or.kr', 'api.statcan.gc.ca',
-  'www.cenace.gob.mx', 'operationdata.prepa.pr.gov', 'apps.oc.org.do', 'www.sothailand.com', 'niggrid.org', 'www.sev.fo', 'occtonet3.occto.or.jp', 'www.iemop.ph'];
+  'www.cenace.gob.mx', 'operationdata.prepa.pr.gov', 'apps.oc.org.do', 'www.sothailand.com', 'niggrid.org', 'www.sev.fo', 'occtonet3.occto.or.jp', 'www.iemop.ph', 'demanda.ree.es', 'servicebus.ren.pt', 'iszo.okte.sk'];
 const viaProxy = (url) => (globalThis.GT_DEV_PROXY && PROXY_HOSTS.includes(new URL(url).host) ? `/__proxy?u=${encodeURIComponent(url)}` : url);
 export const getJson = async (url, init) => {
   const r = await fetch(viaProxy(url), { ...init, headers: { 'user-agent': 'GridTrackr/0.1 (+https://gridtrackr.com)', accept: 'application/json', ...(init?.headers || {}) } });
@@ -20,8 +20,9 @@ export const getJson = async (url, init) => {
 };
 
 // range: only this part of a large file, such as 'bytes=0-9999'.
+// REN sends an empty body to a request without an accept header.
 export const getRaw = async (url, kind, range) => {
-  const r = await fetch(viaProxy(url), { headers: { 'user-agent': 'GridTrackr/0.1 (+https://gridtrackr.com)', ...(range && { range }) } });
+  const r = await fetch(viaProxy(url), { headers: { 'user-agent': 'GridTrackr/0.1 (+https://gridtrackr.com)', ...(url.includes('servicebus.ren.pt') && { accept: '*/*' }), ...(range && { range }) } });
   if (!r.ok) throw new Error(`${new URL(url).host} answered ${r.status}`);
   if (range && r.status !== 206) { await r.body?.cancel(); throw new Error(`${new URL(url).host} sent the whole file instead of a part`); }
   return kind === 'text' ? r.text() : r.arrayBuffer();

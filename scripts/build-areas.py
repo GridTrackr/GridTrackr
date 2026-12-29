@@ -22,8 +22,8 @@ UNITS |= {'Estonia': ('EE', 'EE'), 'Lithuania': ('LT', 'LT'), 'Poland': ('PL', '
 UNITS |= {'Nigeria': ('NG', 'NG'), 'Thailand': ('TH', 'TH'), 'Dominican Republic': ('DO', 'DO'), 'Puerto Rico': ('PR', 'PR'), 'Faroe Islands': ('FO', 'FO')}
 # Africa and Asia, December 2026
 UNITS |= {k: (v, v) for k, v in {'Japan': 'JP', 'Singapore': 'SG', 'Kazakhstan': 'KZ', 'Baykonur Cosmodrome': 'KZ', 'Tajikistan': 'TJ', 'Malaysia': 'MY', 'South Africa': 'ZA', 'Botswana': 'BW', 'Hong Kong S.A.R.': 'HK', 'Brunei': 'BN', 'Pakistan': 'PK', 'Ghana': 'GH', 'Kenya': 'KE', 'Mauritius': 'MU', 'Namibia': 'NA', 'Vietnam': 'VN', 'China': 'CN', 'Tunisia': 'TN', 'Myanmar': 'MM', 'Bhutan': 'BT', 'Macao S.A.R': 'MO', 'Senegal': 'SN', 'Lesotho': 'LS', 'Zimbabwe': 'ZW', 'Uganda': 'UG', 'Madagascar': 'MG', 'Egypt': 'EG', 'Armenia': 'AM', 'Oman': 'OM', 'Burkina Faso': 'BF', 'Qatar': 'QA', 'Philippines': 'PH'}.items()}
-# The rest of Europe, December 2026. Spain with the Canary Islands, Portugal with the Azores and Madeira, as Eurostat counts them.
-UNITS |= {k: (v, v) for k, v in {'Albania': 'AL', 'Austria': 'AT', 'Spain': 'ES', 'Moldova': 'MD', 'Montenegro': 'ME', 'North Macedonia': 'MK', 'Malta': 'MT', 'Netherlands': 'NL', 'Portugal': 'PT', 'Azores': 'PT', 'Madeira': 'PT',
+# The rest of Europe, December 2026. Spain and Portugal without their islands, as their grid operators count them.
+UNITS |= {k: (v, v) for k, v in {'Albania': 'AL', 'Austria': 'AT', 'Spain': 'ES', 'Moldova': 'MD', 'Montenegro': 'ME', 'North Macedonia': 'MK', 'Malta': 'MT', 'Netherlands': 'NL', 'Portugal': 'PT', 'Switzerland': 'CH',
                                  'Serbia': 'RS', 'Vojvodina': 'RS', 'Slovakia': 'SK', 'Kosovo': 'XK'}.items()}
 STATES = {'New South Wales': 'AU-NSW1', 'Australian Capital Territory': 'AU-NSW1', 'Jervis Bay Territory': 'AU-NSW1', 'Queensland': 'AU-QLD1',
           'Victoria': 'AU-VIC1', 'South Australia': 'AU-SA1', 'Tasmania': 'AU-TAS1', 'Western Australia': 'AU-WA',
@@ -70,6 +70,8 @@ def main(units, states, dst, only=''):
             lon, lat = poly[0][0][:2]
             box = KEEP.get(country)
             if box and not (box[0] <= lon <= box[2] and box[1] <= lat <= box[3]):
+                continue
+            if country == 'ES' and (lat < 35.95 or (lon > 1 and lat < 40.2)):  # the Canaries, Ceuta, Melilla and the Balearics
                 continue
             rings = []
             for r in poly:

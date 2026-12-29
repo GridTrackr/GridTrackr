@@ -2,7 +2,7 @@
 // From afar the land is dotted; zooming in turns that into a detailed map.
 import * as maplibregl from '/vendor/maplibre-gl-6.23.1/maplibre-gl.mjs';
 
-import { get, cov, countries, zoneName } from '/js/coverage.js';
+import { get, cov, countries, zoneName } from '/js/coverage.js?v=2';
 
 const LAND = /^(background|water|landcover_glacier|landcover_ice_shelf|boundary_2|boundary_disputed)$/;
 const NAMES = /^label_country_/;
@@ -42,7 +42,7 @@ export async function makeMap(wrap, { names, target, pick, detail = true, info =
   // It opens dotted; the detailed map comes in when zooming closer than that.
   const whole = detail ? options.zoom + 0.3 : 20, close = whole + 0.7;
   const fade = (far, near) => ['interpolate', ['linear'], ['zoom'], whole, far, close, near];
-  const [style, geo, dots] = await Promise.all([get('https://tiles.openfreemap.org/styles/positron'), get('/data/areas.json?v=20'), get('/data/dots.json')]);
+  const [style, geo, dots] = await Promise.all([get('https://tiles.openfreemap.org/styles/positron'), get('/data/areas.json?v=21'), get('/data/dots.json')]);
   geo.features = geo.features.filter((f) => countries[f.properties.country]); // without those switched off in off.js
   const areas = geo.features;
   // Keep only what helps: land, water, borders and names. Calmer to look at, and far less to draw.
@@ -137,7 +137,7 @@ export async function makeMap(wrap, { names, target, pick, detail = true, info =
       map.setPaintProperty('areas', 'fill-opacity', when('hover', h, when('dim', d, a)));
       map.setLayoutProperty('sheet', 'visibility', on ? 'visible' : 'none');
       map.setMaxZoom(on ? 10 : 7);
-      if (on) lines ||= import('/js/gridlayer.js?v=1').then((m) => m.gridLayer(map, wrap));
+      if (on) lines ||= import('/js/gridlayer.js?v=2').then((m) => m.gridLayer(map, wrap));
       const show = await lines?.catch((e) => { lines = null; faded = false; throw e; });
       show?.(faded);
     },

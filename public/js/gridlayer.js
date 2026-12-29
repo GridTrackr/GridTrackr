@@ -1,5 +1,5 @@
 // The switch "Grid": lines and substations of the transmission grid over the map, loaded the first time it is turned on.
-import { get, esc } from '/js/coverage.js';
+import { get, esc } from '/js/coverage.js?v=2';
 import { network } from '/js/network.js?v=1';
 
 const DC = '#d6006c', wide = (z3, z7, z10) => ['interpolate', ['linear'], ['zoom'], 3, z3, 7, z7, 10, z10];
@@ -9,7 +9,7 @@ const step = (pick) => ['step', ['get', 'voltage_kv'], pick(CLASSES[0]), ...CLAS
 const words = (p) => [p.kind === 'hvdc' ? `${p.voltage_kv} kV DC` : `${p.voltage_kv} kV`, p.kind === 'hvdc' ? `${p.capacity_mw.toLocaleString('en-GB')} MW` : p.circuits > 1 && `${p.circuits} circuits`, `${Math.round(p.length_km) || '<1'} km`, p.cable && p.kind !== 'hvdc' && 'cable'].filter(Boolean).join(' · ');
 
 export async function gridLayer(map, wrap) {
-  const g = await get('/data/grid.json?v=1'), { features } = network(g);
+  const g = await get('/data/grid.json?v=2'), { features } = network(g);
   map.addSource('grid', { type: 'geojson', data: { type: 'FeatureCollection', features }, attribution: `<a href="${esc(g.source.url)}" target="_blank" rel="noopener">${esc(g.source.credit)}</a>` });
   const under = map.getStyle().layers.find((l) => l.type === 'symbol')?.id, layout = { 'line-cap': 'round', 'line-join': 'round' }; // names stay on top
   map.addLayer({ id: 'grid-ac', type: 'line', source: 'grid', filter: ['==', ['get', 'kind'], 'line'], layout: { ...layout, 'line-sort-key': ['get', 'voltage_kv'] }, paint: { 'line-color': step((c) => c[2]), 'line-width': wide(step((c) => c[3]), step((c) => c[4]), step((c) => c[5])) } }, under);

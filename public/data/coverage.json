@@ -581,11 +581,32 @@
    "url": "https://cges.me/en/sistem-uzivo/web-konzum/",
    "licence": "No licence stated"
   },
-  "eredes": {
-   "name": "E-REDES",
-   "url": "https://e-redes.opendatasoft.com/explore/dataset/consumo-total-nacional/",
-   "licence": "CC BY 4.0",
-   "terms": "https://creativecommons.org/licenses/by/4.0/"
+  "ree": {
+   "name": "Red Eléctrica",
+   "url": "https://demanda.ree.es/visiona/peninsula/demandaau/total",
+   "licence": "Commercial use needs written permission",
+   "terms": "https://www.ree.es/en/legal-notice"
+  },
+  "ren": {
+   "name": "REN",
+   "url": "https://datahub.ren.pt/en/electricity/",
+   "licence": "No licence stated"
+  },
+  "okte": {
+   "name": "OKTE",
+   "url": "https://iszo.okte.sk/",
+   "licence": "All rights reserved"
+  },
+  "mepso": {
+   "name": "MEPSO",
+   "url": "https://www.mepso.com.mk/",
+   "licence": "No licence stated"
+  },
+  "bfe": {
+   "name": "Swiss Federal Office of Energy",
+   "url": "https://energiedashboard.ch/strom/produktion",
+   "licence": "Open use",
+   "caveat": "The newest days are preliminary."
   }
  },
  "zones": {
@@ -2686,17 +2707,17 @@
    ]
   },
   "ES": {
-   "name": "Spain",
+   "name": "Spain (mainland)",
    "data": [
     [
      "Generation by fuel",
-     "monthly",
-     "eurostat"
+     "5 min",
+     "ree"
     ],
     [
      "Load",
-     "monthly",
-     "eurostat"
+     "5 min",
+     "ree"
     ]
    ]
   },
@@ -2718,6 +2739,16 @@
   "MK": {
    "name": "North Macedonia",
    "data": [
+    [
+     "Generation by fuel",
+     "hourly",
+     "mepso"
+    ],
+    [
+     "Load",
+     "hourly",
+     "mepso"
+    ],
     [
      "Generation by fuel",
      "monthly",
@@ -2761,17 +2792,17 @@
    ]
   },
   "PT": {
-   "name": "Portugal",
+   "name": "Portugal (mainland)",
    "data": [
     [
      "Generation by fuel",
-     "monthly",
-     "eurostat"
+     "15 min",
+     "ren"
     ],
     [
      "Load",
      "15 min",
-     "eredes"
+     "ren"
     ]
    ]
   },
@@ -2800,8 +2831,23 @@
     ],
     [
      "Load",
-     "monthly",
-     "eurostat"
+     "15 min",
+     "okte"
+    ]
+   ]
+  },
+  "CH": {
+   "name": "Switzerland",
+   "data": [
+    [
+     "Generation by fuel",
+     "daily",
+     "bfe"
+    ],
+    [
+     "Load",
+     "daily",
+     "bfe"
     ]
    ]
   }
@@ -3458,8 +3504,7 @@
    "name": "Spain",
    "zones": [
     "ES"
-   ],
-   "step": "month"
+   ]
   },
   "ME": {
    "name": "Montenegro",
@@ -3473,7 +3518,7 @@
    "zones": [
     "MK"
    ],
-   "step": "month"
+   "monthly": "eurostat"
   },
   "MT": {
    "name": "Malta",
@@ -3493,8 +3538,7 @@
    "name": "Portugal",
    "zones": [
     "PT"
-   ],
-   "monthly": "eurostat"
+   ]
   },
   "RS": {
    "name": "Serbia",
@@ -3508,7 +3552,14 @@
    "zones": [
     "SK"
    ],
-   "step": "month"
+   "monthly": "eurostat"
+  },
+  "CH": {
+   "name": "Switzerland",
+   "zones": [
+    "CH"
+   ],
+   "step": "day"
   }
  }
 }

@@ -6,7 +6,7 @@ export const FUELS = {
   storage: 'Batteries', waste: 'Waste', oil_shale: 'Oil shale', renewable: 'Renewables', other: 'Other', rest: 'All other sources', total: 'All sources together',
 };
 // Where the operator gives one figure for everything it burns and no official split exists: what is in it.
-const LUMPED = { CN: 'Coal, gas and other', JP: 'Gas, coal and oil', AX: 'Fossil fuels' };
+const LUMPED = { CN: 'Coal, gas and other', JP: 'Gas, coal and oil', AX: 'Fossil fuels', MK: 'Lignite and oil' };
 // Where everything it burns is one fuel, by its own reports: Bolivia's operator had no diesel in 2026, Nicaragua's yearbook has fuel oil and diesel, ICE's plan, Barbados' ministry and Kenya's Economic Survey only plants on oil. Bhutan has hydropower and one small solar plant (0.3% on a winter morning).
 const SOLE = { BO: 'gas', CR: 'oil', NI: 'oil', BB: 'oil', 'CA-PE': 'oil', KE: 'oil', BT: 'hydro' };
 export function sole(d, id) {
@@ -21,8 +21,10 @@ export function apart(d, id) {
 }
 // Eurostat counts gas made from coal, at steelworks and coke ovens, with coal. Austria and Slovakia have no coal-fired power stations left.
 const COAL = { AL: 'Coal', ES: 'Coal', MD: 'Coal', MK: 'Coal', MT: 'Coal', PT: 'Coal', SK: 'Coal and coal gas' };
+// What "other" is where the source says so.
+const REST = { ES: 'Cogeneration and waste', CH: 'Waste, gas and biomass' };
 // est: from yearly or monthly statistics, which count hard coal and lignite together. In China those name coal and biomass, and this is what is left.
-export const nameFuel = (id, f, est) => (f === 'coal' && COAL[id] ? COAL[id] : f === 'renewable' && id === 'XK' ? 'Wind and solar' : f === 'thermal' ? (est && id === 'CN' ? 'Gas, oil and waste heat' : LUMPED[id]) || 'Mixed fuels' : est && f === 'coal' ? 'Coal' : FUELS[f] || f);
+export const nameFuel = (id, f, est) => (f === 'coal' && COAL[id] ? COAL[id] : f === 'other' && REST[id] ? REST[id] : f === 'renewable' && id === 'XK' ? 'Wind and solar' : f === 'thermal' ? (est && id === 'CN' ? 'Gas, oil and waste heat' : LUMPED[id]) || 'Mixed fuels' : est && f === 'coal' ? 'Coal' : FUELS[f] || f);
 
 const CC = { licence: 'CC BY 4.0', terms: 'https://creativecommons.org/licenses/by/4.0/' };
 const EUROSTAT = { name: 'Eurostat', url: 'https://ec.europa.eu/eurostat/databrowser/view/nrg_cb_pem', ...CC }, YEARS = { ...EUROSTAT, url: 'https://ec.europa.eu/eurostat/databrowser/view/nrg_ind_pehcf' };

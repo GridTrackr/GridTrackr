@@ -1,4 +1,4 @@
-# Brings Greece (public/data/gr and its daily history) up to date after IPTO publishes the day before, at about 10:10 in Athens.
+# Brings Greece (public/data/gr) and North Macedonia (public/data/mk), with their daily history, up to date after their operators publish the day before.
 name: Update Greece
 on:
   schedule:
@@ -14,12 +14,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Read this month and the last one from IPTO
+        id: gr
         run: python3 scripts/gr.py
-        timeout-minutes: 15
+        timeout-minutes: 12
+        continue-on-error: true
+      - name: Read the days of North Macedonia that are new from MEPSO
+        id: mk
+        run: python3 -m pip install --quiet --break-system-packages pypdf==7.4.1 && python3 scripts/mk.py
+        timeout-minutes: 6
+        continue-on-error: true
       - name: Save
         run: |
-          git add public/data/gr public/data/history/GR.json
+          git add public/data/gr public/data/history/GR.json public/data/mk public/data/history/MK.json
           git diff --cached --quiet && exit 0
           git config user.name "GridTrackr history"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com" # the pull below needs them too
-          git commit -m "Greece: yesterday"
+          git commit -m "Greece and North Macedonia: yesterday"
           for i in 1 2 3; do git pull -q --rebase -X theirs && git push && exit 0; sleep 5; done; exit 1 # someone else may have published meanwhile
+      - name: Report a source that failed
+        if: steps.gr.outcome == 'failure' || steps.mk.outcome == 'failure'
+        run: exit 1

@@ -1,6 +1,6 @@
 // Generation and load for a zone or country, over any period. Shared by the map page and the front page map.
-import { get, countries, zonesOf } from '/js/coverage.js';
-import { FUELS, nameFuel, mixed, sole, apart, spread, joinDays } from '/js/fuels.js?v=6';
+import { get, countries, zonesOf } from '/js/coverage.js?v=2';
+import { FUELS, nameFuel, mixed, sole, apart, spread, joinDays } from '/js/fuels.js?v=7';
 export { FUELS, nameFuel };
 
 const HOUR = 3600e3, DAY = 24 * HOUR;
@@ -117,13 +117,13 @@ function byQuarter(q, first, a, z, months, begin, own) {
   return { t: kept.map(begin), series: Object.fromEntries(rows.filter(([, v]) => v.some((x) => x != null))), resolution: 'P3M', finer: own };
 }
 
-// Places with live load, whose generation comes by month from another source (countries[id].monthly names it). Months, years and all years are
+// Places with live figures of a short past or of load only, whose generation comes by month from another source (countries[id].monthly names it). Months, years and all years are
 // those months; everything else, and a month or year that is not out yet, is the load, with d.lead for the colour on the map: the largest source of the newest month.
 async function both(id, span, from) {
   const long = ['month', 'year', 'all'].includes(span.kind);
   if (long) try { return { ...(await slow(id, span, 'month')), from }; } catch (e) { if (span.kind === 'all') throw e; }
   const [d, m] = await Promise.all([long ? days(id, false, span) : minutes(id, false, span.kind === 'live' ? null : { from: span.from, to: span.to }), slow(id, { kind: 'live' }, 'month').catch(() => null)]);
-  return { ...d, why: 'Monthly figures only', lead: m && dominant(await split(m, id), true) };
+  return Object.values(d.series).some((v) => v.length) ? d : { ...d, why: 'Monthly figures only', lead: m && dominant(await split(m, id), true) };
 }
 
 // span: { kind: 'live' | 'day' | 'week' | 'month' | 'year' | 'all', from, to }
@@ -148,7 +148,7 @@ async function split(as, id) {
 
 // What each operator counts as "other", from the names it gives its own groups. Shown when the row is pointed at.
 export const OTHER = { NZ: 'Live: factories that make heat and power together', SE: 'Live: solar and heat and power plants', TR: 'Waste heat', LV: 'Small plants, solar included', EC: 'Wind, solar, biomass and biogas', GT: 'Plants that burn both biomass and coal', AU: 'Energy from waste', CY: 'Small plants that also run at night, such as biogas', DE: 'Small conventional and small renewable groups', LU: 'Small conventional and small renewable groups', BE: 'Waste and other plants', CZ: "Alternative sources and factories' own plants", FI: 'Reserve plants and an estimate for small plants',
-  HU: 'Waste, other renewables and other plants', PL: 'What PSE calls other and other renewable', IT: 'Power used on site by its producers' };
+  PT: 'What REN calls other thermal', MK: 'Small plants on the local grids', HU: 'Waste, other renewables and other plants', PL: 'What PSE calls other and other renewable', IT: 'Power used on site by its producers' };
 // The largest source, by the same rule as the list on the map page: every row for itself, the newest reading when live, otherwise the whole period.
 export function dominant(d, live) {
   if (d.lead) return d.lead;

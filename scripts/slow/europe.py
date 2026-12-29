@@ -1,15 +1,15 @@
-"""Readers for European places by month: AL ES MD ME MK MT PT RS SK (Eurostat), NL (Statistics Netherlands), XK (Kosovo Agency of Statistics).
+"""Readers for European places by month: AL MD ME MK MT RS SK (Eurostat), NL (Statistics Netherlands), XK (Kosovo Agency of Statistics); by day: CH (Swiss Federal Office of Energy).
 
 python -X utf8 europe.py [ES NL ...]   prints a summary
 
 Eurostat lets its figures be reused, also commercially, for EU members and candidate countries, not for Kosovo.
 Generation is net. Load is what is left of generation and net imports after pumping, so grid losses are in it.
 """
-import json, sys, time, urllib.error, urllib.request
+import datetime as dt, json, sys, time, urllib.error, urllib.request, zoneinfo
 
 UA = 'GridTrackr/0.1 (+https://gridtrackr.com)'
 FIRST = '2018-01'
-EU = 'AL ES MD ME MK MT PT RS SK'.split()
+EU = 'AL MD ME MK MT RS SK'.split()
 
 
 def fetch(url, data=None, tries=3):
@@ -136,7 +136,46 @@ def xk(old, full):
     return result(gen, load, 'https://askdata.rks-gov.net/pxweb/en/ASKdata/ASKdata__Energy__Monthly%20indicators/tab01.px/')
 
 
-READERS = {**{c: eurostat(c) for c in EU}, 'NL': nl, 'XK': xk}
+# ---------- Switzerland: the energy office's own service, GWh per day ----------
+def ch(old, full):
+    """Generation up to yesterday (its last days are preliminary, and later ones are forecasts), consumption about a month later.
+    A quarter at a time: the service mixes up the order of longer answers, so that pages of them overlap."""
+    fuel = {'Flusskraft': 'hydro', 'Speicherkraft': 'hydro', 'Kernkraft': 'nuclear', 'Photovoltaik': 'solar', 'Thermische': 'other', 'Wind': 'wind'}
+    zone, today, day, out = zoneinfo.ZoneInfo('Europe/Zurich'), dt.datetime.now(zoneinfo.ZoneInfo('Europe/Zurich')).date(), dt.timedelta(days=1), {}
+    a = dt.date(2018, 1, 1)
+    if old and not full:
+        first = dt.date.fromisoformat(old['first'])
+        a = today - 150 * day
+        for i in range(min((a - first).days, len(old['load']))):
+            out[first + i * day] = {**{f: v[i] for f, v in old['series'].items()}, 'load': old['load'][i]}
+    ask = lambda what, x, y: fetch(f'https://energiedashboard.ch/api/v1/datasets/{what}/data?from={x}&to={y}&limit=1000')['data']
+    while a < today:
+        b = min(a + 90 * day, today - day)
+        length = lambda d: (dt.datetime.combine(d + day, dt.time(), zone).timestamp() - dt.datetime.combine(d, dt.time(), zone).timestamp()) / 3600
+        parts, use = {}, {}
+        for r in ask('stromproduktion-swissgrid', a, b):
+            parts.setdefault(dt.date.fromisoformat(r['datum'][:10]), {})[r['energietraeger']] = r['produktion_gwh']
+        for r in ask('stromverbrauch-swissgrid-lv-und-endv', a, b):  # corrections are added below: the last one of a day counts
+            use[dt.date.fromisoformat(r['datum'][:10])] = r['landesverbrauch_gwh']
+        for i in range((b - a).days + 1):
+            d, p, v = a + i * day, parts.get(a + i * day, {}), {}
+            if set(p) - set(fuel):
+                raise ValueError(f'CH: unknown {set(p) - set(fuel)}')
+            if all(p.get(k) is not None for k in fuel):
+                for k, f in fuel.items():
+                    v[f] = v.get(f, 0) + p[k] * 1000 / length(d)
+            if use.get(d):
+                v['load'] = use[d] * 1000 / length(d)
+            out[d] = {k: max(0, round(x, 1)) for k, x in v.items()}
+        a = b + day
+    days = sorted(out)
+    while days and not out[days[-1]]:
+        days.pop()
+    return {'step': 'day', 'first': str(days[0]), 'unit': 'MW', 'series': {f: [out[d].get(f) for d in days] for f in sorted(set(fuel.values()))}, 'load': [out[d].get('load') for d in days],
+            'load_is': 'national consumption, pumping included', 'source': 'https://energiedashboard.ch/strom/produktion'}
+
+
+READERS = {**{c: eurostat(c) for c in EU}, 'NL': nl, 'XK': xk, 'CH': ch}
 
 if __name__ == '__main__':
     for c in sys.argv[1:] or READERS:

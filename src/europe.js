@@ -6,7 +6,7 @@ import { tr, japan, philippines } from './asia.js';
 import { liveOf, perHour } from './live.js';
 
 const DAY = 24 * HOUR, Q = 15 * 60e3;
-const NONE = 'No licence stated by the source';
+const NONE = 'No licence stated by the source', NONE_COM = 'Commercial use needs written permission';
 const num = (x) => (x === null || x === undefined || x === '' || Number.isNaN(Number(x)) ? null : Number(x));
 // The calendar days (as [y, m, d]) of a time zone that a period touches.
 function daysOf(since, until, tz) {
@@ -432,13 +432,60 @@ export async function me({ since, until }) {
   return loadOnly(rows.filter(([ms]) => ms >= since && ms < until), 'PT5M', { name: 'CGES (Montenegro)', url: 'https://cges.me/en/sistem-uzivo/web-konzum/', licence: NONE, credit: 'Crnogorski elektroprenosni sistem' }, 'Load only: CGES does not publish generation.', 'Realised load of the Montenegrin system.');
 }
 
-/* ---------------- Portugal: E-REDES, the load of the whole country, a quarter of an hour, about two days later ---------------- */
+/* ---------------- Portugal: REN's open data service, a quarter of an hour, the day after ---------------- */
+// Hydro has the pumped storage plants in it. What REN calls other thermal is some 20 MW.
+const REN = { Hydro: 'hydro', Solar: 'solar', Wind: 'wind', 'Natural Gas': 'gas', 'Other Thermal': 'other', Biomass: 'biomass', Coal: 'coal', Wave: 'other', 'Battery Injection': 'storage' };
 export async function pt({ since, until }) {
-  const live = until > Date.now() - HOUR, from = live ? since - 4 * DAY : since; // the live view shows the newest two days there are
-  const q = new URLSearchParams({ select: 'datahora,total', where: `datahora>='${iso(from)}' and datahora<'${iso(until)}' and total>0`, order_by: 'datahora' }); // the hour skipped in March is there as nothing
-  const got = (await getJson(`https://e-redes.opendatasoft.com/api/explore/v2.1/catalog/datasets/consumo-total-nacional/exports/json?${q}`)).map((r) => [Date.parse(r.datahora), (r.total * 4) / 1000]); // kWh in a quarter of an hour
-  const last = Math.max(...got.map((r) => r[0])), rows = live ? got.filter(([ms]) => ms > last - 48 * HOUR) : got;
-  return loadOnly(rows, 'PT15M', { name: 'E-REDES', url: 'https://e-redes.opendatasoft.com/explore/dataset/consumo-total-nacional/', licence: 'CC BY 4.0', credit: 'E-REDES – Distribuição de Eletricidade, E-REDES Open Data Portal' }, 'Load only, about two days later.', 'Consumption of mainland Portugal.');
+  const live = until > Date.now() - HOUR, tz = 'Europe/Lisbon', rows = [], lrows = [];
+  await Promise.all(daysOf(live ? since - 2 * DAY : since, Math.min(until, Date.now()), tz).map(async (day) => {
+    const url = `https://servicebus.ren.pt/datahubapi/electricity/ElectricityProductionBreakdownDaily?culture=en-US&date=${day[0]}-${p2(day[1])}-${p2(day[2])}`;
+    const text = await getRaw(url, 'text').catch((e) => { if (e.message.endsWith(' 404')) return null; throw e; }); // a day that is not out yet
+    if (!text) return;
+    const { series } = JSON.parse(text.replace(/^\uFEFF/, '')), start = localMs(tz, ...day), n = Math.round((localMs(tz, day[0], day[1], day[2] + 1) - start) / Q);
+    for (const { name, data } of series) {
+      const f = name === 'Consumption' ? 'load' : REN[name];
+      if (!f || data.length !== n) continue;
+      data.forEach((v, i) => { if (num(v) !== null) (f === 'load' ? lrows.push([start + i * Q, v]) : rows.push([start + i * Q, f, v])); });
+    }
+  }));
+  const first = live ? Math.max(...lrows.map((r) => r[0])) - 48 * HOUR + 1 : since, keep = ([ms]) => ms >= first && ms < until;
+  return build(rows.filter(keep), { resolution: 'PT15M', source: { name: 'REN', url: 'https://datahub.ren.pt/en/electricity/', licence: NONE, credit: 'REN – Redes Energéticas Nacionais' }, note: 'Mainland Portugal, out the next day. Hydro includes pumped storage.',
+    load: { rows: lrows.filter(keep), resolution: 'PT15M', note: 'Consumption of mainland Portugal, without pumping.' } });
+}
+
+/* ---------------- Spain: Red Eléctrica (REE), the peninsula, every five minutes, a few minutes old ---------------- */
+// hid is all hydro less pumping (conb, below zero); turb is what pumped storage gives back. vap is the Aboño plant, which has burned gas since July 2025.
+// Demand and solFot (panels) take in the solar power used on site; sol is what reaches the grid, solar thermal (solTer) included. The difference is taken off the demand, as ENTSO-E has it.
+export async function es({ since, until }) {
+  const tz = 'Europe/Madrid', rows = [], lrows = [];
+  await Promise.all(daysOf(since, Math.min(until, Date.now()), tz).map(async (d) => {
+    const date = `${d[0]}-${p2(d[1])}-${p2(d[2])}`, start = localMs(tz, ...d), hours = Math.round((localMs(tz, d[0], d[1], d[2] + 1) - start) / HOUR);
+    const text = await getRaw(`https://demanda.ree.es/WSvisionaMovilesPeninsulaRest/resources/demandaGeneracionPeninsula?curva=DEMANDAAU&fecha=${date}`, 'text');
+    for (const r of JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)).valoresHorariosGeneracion || []) { // it comes wrapped in null(…)
+      const at = /^(\S+) (\d+)([AB]?):(\d\d)$/.exec(r.ts), h = Number(at?.[2]), x = (k) => num(r[k]) || 0;
+      if (at?.[1] !== date || !(x('dem') > 0)) continue; // each file also has the last hours of the day before
+      const ms = start + (h + (at[3] === 'B' || (hours === 25 && h > 2) ? 1 : hours === 23 && h > 2 ? -1 : 0)) * HOUR + Number(at[4]) * 60e3; // in October the hour comes twice, as 2A and 2B
+      if (ms < since || ms >= until || ms > Date.now()) continue;
+      const put = (f, v) => rows.push([ms, f, Math.max(0, v)]);
+      put('wind', x('eol')); put('nuclear', x('nuc')); put('coal', x('car')); put('gas', x('cc') + x('vap')); put('oil', x('gf')); put('solar', x('sol')); put('biomass', x('bio')); put('other', x('cogenResto'));
+      put('hydro', x('hid') - x('conb') - x('turb')); put('pumped_storage', x('turb')); put('storage', x('bat'));
+      lrows.push([ms, x('dem') - Math.max(0, x('solFot') + x('solTer') - x('sol'))]);
+    }
+  }));
+  return build(rows, { resolution: 'PT5M', source: { name: 'Red Eléctrica', url: 'https://demanda.ree.es/visiona/peninsula/demandaau/total', licence: NONE_COM, credit: 'Red Eléctrica de España' }, note: 'Mainland Spain.',
+    load: { rows: lrows, resolution: 'PT5M', note: 'Demand of mainland Spain, without solar power used on site.' } });
+}
+
+/* ---------------- Slovakia: OKTE, metered consumption, a quarter of an hour, the day after ---------------- */
+// Generation by fuel comes from Eurostat by month (scripts/slow/europe.py).
+export async function sk({ since, until }) {
+  const live = until > Date.now() - HOUR, tz = 'Europe/Bratislava', rows = [], days = daysOf(live ? since - 2 * DAY : since, Math.min(until, Date.now()), tz), date = (d) => `${d[0]}-${p2(d[1])}-${p2(d[2])}`;
+  for (const { date: at, periods } of await getJson(`https://iszo.okte.sk/api/v1/SystemImbalance?evaluationtype=preliminarydaily&datefrom=${date(days[0])}&dateto=${date(days.at(-1))}`)) {
+    const [y, m, d] = at.slice(0, 10).split('-').map(Number), start = localMs(tz, y, m, d);
+    if (periods.length === Math.round((localMs(tz, y, m, d + 1) - start) / Q)) periods.forEach((p, i) => { if (p.tmc > 0) rows.push([start + i * Q, p.tmc * 4]); }); // MWh in a quarter of an hour
+  }
+  const first = live ? Math.max(...rows.map((r) => r[0])) - 48 * HOUR + 1 : since;
+  return loadOnly(rows.filter(([ms]) => ms >= first && ms < until), 'PT15M', { name: 'OKTE', url: 'https://iszo.okte.sk/', licence: 'All rights reserved', credit: 'OKTE, a.s.' }, 'Load only, out the next day.', 'Metered consumption of the Slovak system.');
 }
 
 /* ---------------- Collected by our own timer: operators that only show the current figures ---------------- */

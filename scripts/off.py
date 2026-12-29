@@ -1,13 +1,14 @@
 """Takes countries off the site and the API, or puts them back on:
 
     python scripts/off.py PL CZ         off: no map, no API, no daily update, and their stored history is deleted
-    python scripts/off.py --on PL       on again (then rebuild its history: python scripts/history.py --full PL)
+    python scripts/off.py --on PL       on again (then rebuild its history: python scripts/history.py --full PL, or slow.py, mk.py, gr.py where those make it)
 
 Commit and push afterwards; the live site follows within about a minute.
 """
 import json
 import pathlib
 import re
+import shutil
 import sys
 
 root = pathlib.Path(__file__).resolve().parent.parent
@@ -24,4 +25,6 @@ if '--on' not in sys.argv:
     for c in codes:
         for f in {c, *countries[c]['zones']}:
             (root / f'public/data/history/{f}.json').unlink(missing_ok=True)
+        shutil.rmtree(root / f'public/data/{c.lower()}', ignore_errors=True)  # the operator's own days, where a script keeps them
+        (root / f'scripts/slow/out/{c}.json').unlink(missing_ok=True)
 print('Off now:', ', '.join(sorted(now)) or 'none')
