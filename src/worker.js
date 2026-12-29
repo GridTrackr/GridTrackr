@@ -21,7 +21,7 @@
 // and Britain's local solar and wind. Live figures for Sweden, Norway, Brazil and New Zealand every 10 minutes (live.js), and the newest hours of the
 // Norwegian and Swedish zones and Belgium from ENTSO-E every 5 (entsoe.js). Every answer says under includes what its figures take in and leave out (includes.js). European places also get load_forecast, the day-ahead forecast of their load.
 import { getPower, getCountry, getDaily, collectAU, collectWA, collectTW, collectEU, collectIT, collectGB, collectLK, collectDK, collectLive, ZONES, zonesOf } from './sources.js';
-import { collectEntsoe, collectForecast, checkEntsoe } from './entsoe.js';
+import { collectEntsoe, collectForecast, collectItaly, checkEntsoe } from './entsoe.js';
 import { OFF } from '../public/js/off.js';
 import { includes } from './includes.js';
 import { nameFuel, mixed, sole, apart, spread, joinDays, dayOf } from '../public/js/fuels.js';
@@ -138,7 +138,7 @@ export default {
   async scheduled(event, env, ctx) {
     if (!env.GT) return;
     // One source being down must not stop the others.
-    ctx.waitUntil(Promise.all([collectAU, collectWA, collectTW, collectEU, collectIT, collectGB, collectLK, collectDK, collectLive, collectEntsoe, collectForecast, checkEntsoe].map((f) => f(env, OFF).catch((e) => console.error(f.name, e.message)))));
+    ctx.waitUntil(Promise.all([collectAU, collectWA, collectTW, collectEU, collectIT, collectGB, collectLK, collectDK, collectLive, collectEntsoe, collectForecast, collectItaly, checkEntsoe].map((f) => f(env, OFF).catch((e) => console.error(f.name, e.message)))));
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);

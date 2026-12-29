@@ -8,7 +8,7 @@ const TYPE = { B01: 'biomass', B02: 'lignite', B03: 'gas', B04: 'gas', B05: 'coa
   B13: 'other', B14: 'nuclear', B15: 'other', B16: 'solar', B17: 'waste', B18: 'wind_offshore', B19: 'wind_onshore', B20: 'other', B25: 'storage' };
 const STEP = { PT15M: HOUR / 4, PT30M: HOUR / 2, PT60M: HOUR, PT1H: HOUR };
 
-// The answer's readings as [ms, type or 'load', MW]. A value that stays the same is left out of the list, so each one holds until the next or the end of its period.
+// The answer's readings as [ms, type or 'load', MW, step in ms]. A value that stays the same is left out of the list, so each one holds until the next or the end of its period.
 export function readings(xml) {
   const out = [], tag = (s, name) => s.match(new RegExp(`<${name}>([^<]*)</${name}>`))?.[1];
   for (const [, ts] of xml.matchAll(/<TimeSeries>([^]*?)<\/TimeSeries>/g)) {
@@ -20,7 +20,7 @@ export function readings(xml) {
       const points = [...p.matchAll(/<Point>([^]*?)<\/Point>/g)].map(([, x]) => [Number(tag(x, 'position')), Number(tag(x, 'quantity'))]).sort((a, b) => a[0] - b[0]);
       points.forEach(([n, mw], i) => {
         const until = points[i + 1]?.[0] ?? (end - start) / step + 1;
-        for (let k = n; k < until; k++) out.push([start + (k - 1) * step, type || 'load', mw]);
+        for (let k = n; k < until; k++) out.push([start + (k - 1) * step, type || 'load', mw, step]);
       });
     }
   }
@@ -126,6 +126,45 @@ export async function withNewest(out, zone, { since, until }, env) {
     note: `${out.note} The hours after that are what the grid operator has sent to ENTSO-E, until the metered figures are out.`,
     load: l && { rows: lrows.filter(keep), resolution: l.resolution, note: l.note },
   });
+}
+
+/* ---------------- Italy's market zones: generation by type and load, which Terna's own service does not split or has a day later ---------------- */
+// Kept in KV by zone and UTC month, "itz:NORD:2026-12": { step, v: { type or 'load': [MW per quarter of an hour from the month's start] } }; step is the finest the zone sent that month.
+// "itz" says when each zone is to be read again (at) and how many months back it has been read (back).
+export const ITALY = { NORD: '10Y1001A1001A73I', CNOR: '10Y1001A1001A70O', CSUD: '10Y1001A1001A71M', SUD: '10Y1001A1001A788', CALA: '10Y1001C--00096J', SICI: '10Y1001A1001A75E', SARD: '10Y1001A1001A74G' };
+const SLOT = HOUR / 4, ITALY_FROM = Date.UTC(2021, 0, 1); // the zones were others before 2021
+async function saveItaly(env, zone, rows, span) {
+  const months = {};
+  for (const [ms, type, mw, step] of rows) if (Number.isFinite(mw)) for (let t = ms; t < ms + step; t += SLOT) if (t >= span.since && t < span.until) {
+    const m = (months[monthOf(t)] ||= { step, v: {} });
+    m.step = Math.min(m.step, step); (m.v[type] ||= []).push([t, mw]);
+  }
+  for (const [name, { step, v }] of Object.entries(months)) {
+    const key = `itz:${zone}:${name}`, start = Date.parse(`${name}-01T00:00Z`), old = await env.GT.get(key, 'json'), all = {};
+    for (const type of new Set([...Object.keys(old?.v || {}), ...Object.keys(v)])) { const a = [...(old?.v[type] || [])]; for (const [t, mw] of v[type] || []) a[(t - start) / SLOT] = mw; all[type] = Array.from(a, (x) => x ?? null); }
+    const text = JSON.stringify({ step: Math.min(step, old?.step || HOUR), v: all });
+    if (text !== JSON.stringify(old)) await env.GT.put(key, text);
+  }
+}
+// Each zone's last three days every quarter of an hour, ten days once a night for what has been corrected; then older months, the newest first, for as long as a run has time.
+export async function collectItaly(env) {
+  if (!env?.['ENTSO-E_API']) return;
+  const now = Date.now(), names = Object.keys(ITALY), state = (await env.GT.get('itz', 'json')) || {}, at = (state.at ||= {}), back = (state.back ||= {}), failed = new Set();
+  const read = async (zone, span) => {
+    try {
+      const [gen, use] = await Promise.all([generation(span, env, ITALY[zone]), load(span, env, ITALY[zone])]);
+      await saveItaly(env, zone, [...gen, ...use], span);
+      return true;
+    } catch (e) { failed.add(zone); console.error('collectItaly', zone, monthOf(span.since), e.message); return false; }
+  };
+  const days = new Date(now).getUTCHours() === 2 ? 10 : 3;
+  for (const zone of names.filter((z) => (at[z] || 0) <= now)) at[zone] = now + ((await read(zone, { since: Math.floor(now / HOUR) * HOUR - days * DAY, until: now })) ? 14 : 4) * 60e3;
+  while (Date.now() < now + 90e3) {
+    const zone = names.filter((z) => !failed.has(z) && monthStart(now, -(back[z] || 0)) >= ITALY_FROM).sort((a, b) => (back[a] || 0) - (back[b] || 0))[0], k = back[zone] || 0;
+    if (!zone) break;
+    if (await read(zone, { since: monthStart(now, -k), until: Math.min(now, monthStart(now, 1 - k)) })) back[zone] = k + 1;
+  }
+  await env.GT.put('itz', JSON.stringify(state));
 }
 
 /* ---------------- The day-ahead forecast of the load (6.1.B), which is on ENTSO-E's free re-use list ---------------- */
