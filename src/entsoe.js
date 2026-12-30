@@ -53,13 +53,14 @@ const PLAIN = { B10: 'hydro', B11: 'hydro', B12: 'hydro', B14: 'nuclear', B16: '
 const FUEL = { N: (t) => PLAIN[t] || 'thermal', S: (t) => PLAIN[t] || 'other', B: (t) => (t === 'B17' ? 'other' : fuelOf(t)) };
 const RESTS = ['B10', 'B25']; // left empty while they stand still
 
-export function tidy(gen, use, fuel) {
+// whole: a stretch that is long over, where nothing is on its way any more.
+export function tidy(gen, use, fuel, whole) {
   const types = {};
   for (const [ms, type, mw] of gen) (types[type] ||= new Map()).set(ms, mw);
   const all = Object.entries(types).map(([type, m]) => ({ type, m, last: Math.max(...m.keys()), idle: RESTS.includes(type) || [...m.values()].every((v) => !v) }));
   if (!all.some((x) => !x.idle)) throw new Error('ENTSO-E has no generation');
   // Up to where every type has come in; one that is hours behind the rest does not hold them up, but its fuel stays empty.
-  const busy = all.filter((x) => !x.idle), top = Math.max(...busy.map((x) => x.last)), end = Math.min(...busy.map((x) => x.last).filter((ms) => ms > top - 3 * HOUR));
+  const busy = all.filter((x) => !x.idle), top = Math.max(...busy.map((x) => x.last)), end = whole ? top : Math.min(...busy.map((x) => x.last).filter((ms) => ms > top - 3 * HOUR));
   const times = [...new Set(gen.map((r) => r[0]))].sort((a, b) => a - b), from = times[0], step = times.reduce((a, ms, i) => (i ? Math.min(a, ms - times[i - 1]) : a), HOUR);
   const line = (last, f) => Array.from({ length: Math.round((last - from) / step) + 1 }, (_, i) => f(from + i * step)), series = {};
   for (const { type, m, idle } of all) {
@@ -130,9 +131,19 @@ export async function withNewest(out, zone, { since, until }, env) {
 
 /* ---------------- Italy's market zones: generation by type and load, which Terna's own service does not split or has a day later ---------------- */
 // Kept in KV by zone and UTC month, "itz:NORD:2026-12": { step, v: { type or 'load': [MW per quarter of an hour from the month's start] } }; step is the finest the zone sent that month.
-// "itz" says when each zone is to be read again (at) and how many months back it has been read (back).
+// "itz" says when each zone is to be read again (at), how many months back it has been read (back) and up to when its load is whole (whole).
 export const ITALY = { NORD: '10Y1001A1001A73I', CNOR: '10Y1001A1001A70O', CSUD: '10Y1001A1001A71M', SUD: '10Y1001A1001A788', CALA: '10Y1001C--00096J', SICI: '10Y1001A1001A75E', SARD: '10Y1001A1001A74G' };
 const SLOT = HOUR / 4, ITALY_FROM = Date.UTC(2021, 0, 1); // the zones were others before 2021
+// The newest quarters of the load come in far too low (3,177 MW in the north, a quarter of an hour after 17,038), some zones sooner whole than others, and are put right later. So the load is
+// taken up to the first jump of the last hours that demand does not make, less one quarter, as the one before the jump was still 2% low. In six months of 2026 the zones together moved by 11% at most
+// from one quarter to the next (once by 18%), the four steady ones by 23%; the south, Calabria and Sardinia can by more.
+const JUMP = { NORD: 0.25, CNOR: 0.25, CSUD: 0.25, SICI: 0.25, SUD: 0.6, CALA: 0.6, SARD: 0.6 };
+export function wholeUntil(uses) { // { NORD: [[ms, 'load', MW]] }
+  const maps = Object.entries(uses).map(([zone, use]) => [JUMP[zone], new Map(use.map(([ms, , mw]) => [ms, mw]))]), end = Math.max(...maps.flatMap(([, m]) => [...m.keys()]));
+  const sum = (ms) => maps.reduce((a, [, m]) => a + (m.get(ms) ?? NaN), 0), far = (a, b, most) => !(Math.abs(b - a) <= a * most);
+  for (let ms = end - 6 * HOUR; ms <= end; ms += SLOT) if (far(sum(ms - SLOT), sum(ms), 0.125) || maps.some(([most, m]) => far(m.get(ms - SLOT), m.get(ms), most))) return ms - SLOT;
+  return end;
+}
 async function saveItaly(env, zone, rows, span) {
   const months = {};
   for (const [ms, type, mw, step] of rows) if (Number.isFinite(mw)) for (let t = ms; t < ms + step; t += SLOT) if (t >= span.since && t < span.until) {
@@ -149,22 +160,43 @@ async function saveItaly(env, zone, rows, span) {
 // Each zone's last three days every quarter of an hour, ten days once a night for what has been corrected; then older months, the newest first, for as long as a run has time.
 export async function collectItaly(env) {
   if (!env?.['ENTSO-E_API']) return;
-  const now = Date.now(), names = Object.keys(ITALY), state = (await env.GT.get('itz', 'json')) || {}, at = (state.at ||= {}), back = (state.back ||= {}), failed = new Set();
+  const now = Date.now(), names = Object.keys(ITALY), state = (await env.GT.get('itz', 'json')) || {}, at = (state.at ||= {}), back = (state.back ||= {}), failed = new Set(), uses = {};
   const read = async (zone, span) => {
     try {
       const [gen, use] = await Promise.all([generation(span, env, ITALY[zone]), load(span, env, ITALY[zone])]);
       await saveItaly(env, zone, [...gen, ...use], span);
+      if (use.length && span.since > now - 11 * DAY && span.until === now) uses[zone] = use;
       return true;
     } catch (e) { failed.add(zone); console.error('collectItaly', zone, monthOf(span.since), e.message); return false; }
   };
   const days = new Date(now).getUTCHours() === 2 ? 10 : 3;
   for (const zone of names.filter((z) => (at[z] || 0) <= now)) at[zone] = now + ((await read(zone, { since: Math.floor(now / HOUR) * HOUR - days * DAY, until: now })) ? 14 : 4) * 60e3;
+  if (Object.keys(uses).length >= 5) state.whole = wholeUntil(uses);
   while (Date.now() < now + 90e3) {
     const zone = names.filter((z) => !failed.has(z) && monthStart(now, -(back[z] || 0)) >= ITALY_FROM).sort((a, b) => (back[a] || 0) - (back[b] || 0))[0], k = back[zone] || 0;
     if (!zone) break;
     if (await read(zone, { since: monthStart(now, -k), until: Math.min(now, monthStart(now, 1 - k)) })) back[zone] = k + 1;
   }
   await env.GT.put('itz', JSON.stringify(state));
+}
+export async function italianZone({ since, until }, env, zone) {
+  if (!env?.GT) throw Object.assign(new Error('European data store not set up yet'), { status: 503 });
+  const names = []; for (let ms = since; ms < until; ms = monthStart(ms, 1)) names.push(monthOf(ms));
+  const gen = [], use = [], whole = until < Date.now() - 3 * DAY ? Infinity : (await env.GT.get('itz', 'json'))?.whole ?? Date.now() - 3 * HOUR;
+  let step = SLOT;
+  (await Promise.all(names.map((m) => env.GT.get(`itz:${zone}:${m}`, 'json')))).forEach((month, k) => {
+    const start = Date.parse(`${names[k]}-01T00:00Z`), every = (month?.step || SLOT) / SLOT;
+    let any = false;
+    for (const [type, v] of Object.entries(month?.v || {})) for (let i = 0; i < v.length; i += every) {
+      const ms = start + i * SLOT;
+      if (v[i] !== null && ms >= since && ms < until && !(type === 'load' && ms >= whole)) { any = true; (type === 'load' ? use : gen).push([ms, type, v[i]]); }
+    }
+    if (any) step = Math.max(step, month.step);
+  });
+  const z = gen.length ? tidy(gen, use, fuelOf, until < Date.now() - 3 * DAY) : { series: {} }, rows = Object.entries(z.series).flatMap(([f, v]) => v.map((x, i) => [z.from + i * z.step, f, x]));
+  const out = build(rows, { whole: true, resolution: NAME[step], source: { name: 'ENTSO-E', url: 'https://transparency.entsoe.eu/', licence: "ENTSO-E's terms", credit: 'Terna, ENTSO-E' },
+    note: 'Net generation, as Terna sends it to ENTSO-E. The power that producers use on site is not included.', load: { rows: use.map(([ms, , mw]) => [ms, mw]), resolution: NAME[step], note: 'Total load, without the power that producers use on site.' } });
+  return rows.length ? out : { ...out, t: out.load.t };
 }
 
 /* ---------------- The day-ahead forecast of the load (6.1.B), which is on ENTSO-E's free re-use list ---------------- */

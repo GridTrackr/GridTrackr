@@ -304,7 +304,7 @@ export async function bg({ since, until }) {
 // into one KV entry per month, `it:YYYY-MM` = { g: { ms: { fuel: MW } }, l: { ms: MW }, step }. Each run also fetches one older month,
 // until Terna has nothing older. An entry's metadata says whether its month was read from the start (full) and how many readings it has (n).
 const TERNA = { Thermal: 'thermal', Hydro: 'hydro', Wind: 'wind', Photovoltaic: 'solar', Geothermal: 'geothermal', 'Self-consumption': 'other' };
-// Its load also comes by market zone; generation does not. Kept in the same months, as z: { ms: [MW in the order below] }.
+// Its load also comes by market zone; generation does not. Kept in the same months, as z: { ms: [MW in the order below] }, to check ENTSO-E's zones against (entsoe.js): those are the ones shown.
 export const IT_ZONES = { North: 'NORD', 'Centre-North': 'CNOR', 'Centre-South': 'CSUD', South: 'SUD', Calabria: 'CALA', Sicily: 'SICI', Sardinia: 'SARD' };
 const monthOf = (y, m) => `it:${y}-${p2(m)}`, pause = () => new Promise((r) => setTimeout(r, 1100));
 const stepOf = (times) => { const t = [...new Set(times)].sort((a, b) => a - b); return t.length < 2 ? HOUR : t.slice(1).reduce((least, x, i) => Math.min(least, x - t[i]), HOUR); };
@@ -391,13 +391,6 @@ export async function it({ since, until }, env) {
   });
 }
 
-// The load of one market zone.
-export async function itZone({ since, until }, env, code) {
-  if (!env?.GT) throw Object.assign(new Error('European data store not set up yet'), { status: 503 });
-  const keys = [...new Set(daysOf(since, until, 'Europe/Rome').map(([y, m]) => monthOf(y, m)))], k = Object.values(IT_ZONES).indexOf(code);
-  const lrows = (await Promise.all(keys.map((x) => env.GT.get(x, 'json')))).flatMap((month) => Object.entries(month?.z || {}).map(([ms, v]) => [Number(ms), v[k]])).filter(([ms]) => ms >= since && ms < until);
-  return loadOnly(lrows, stepOf(lrows.map((r) => r[0])) === Q ? 'PT15M' : 'PT1H', { name: 'Terna', url: 'https://developer.terna.it/', licence: NONE, credit: 'Terna' }, 'Terna does not split generation by zone.', 'Total load of the zone.');
-}
 function loadOnly(rows, resolution, source, note, about) {
   const out = build([], { resolution, source, note, load: { rows, resolution, note: about } });
   return { ...out, t: out.load.t };

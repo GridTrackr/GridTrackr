@@ -56,7 +56,7 @@ function detail(id, z) {
   const byZone = many && zs.includes(z);
   zone = many ? (byZone ? z : id) : zs[0];
   const total = many && !byZone;
-  const rows = (total ? zs : [zone]).flatMap((k) => cov.zones[k].data), keys = (pick) => [...new Set([...((total && countries[id].total) || []), ...rows.filter(pick).map((r) => r[2])])];
+  const rows = (total ? (cov.zones[id] ? [id] : zs) : [zone]).flatMap((k) => cov.zones[k].data), keys = (pick) => [...new Set([...((total && countries[id].total) || []), ...rows.filter(pick).map((r) => r[2])])];
   cited = { fuels: keys((r) => r[0] !== 'Load'), generation: keys((r) => r[0] !== 'Load'), load: keys((r) => !r[0].startsWith('Generation')) };
   if (byZone && !apart(id)) split = true; // a link straight to a zone
   const tabs = !cut(id) || !many ? '' : zs.length > 5

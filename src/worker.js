@@ -19,7 +19,7 @@
 // Every 5 minutes (cron trigger) the Worker also collects AEMO's newest Australian files and Taipower's current figures into KV (binding GT),
 // every 10 minutes those of Romania, Lithuania, Croatia, Bosnia, Mexico and Puerto Rico, and every half hour those of the French islands, Italy's (from Terna, once its key is set)
 // and Britain's local solar and wind. Live figures for Sweden, Norway, Brazil and New Zealand every 10 minutes (live.js), and the newest hours of the
-// Norwegian and Swedish zones and Belgium from ENTSO-E every 5 (entsoe.js). Every answer says under includes what its figures take in and leave out (includes.js). European places also get load_forecast, the day-ahead forecast of their load.
+// Norwegian and Swedish zones and Belgium from ENTSO-E every 5, and Italy's market zones every 15 (entsoe.js). Every answer says under includes what its figures take in and leave out (includes.js). European places also get load_forecast, the day-ahead forecast of their load.
 import { getPower, getCountry, getDaily, collectAU, collectWA, collectTW, collectEU, collectIT, collectGB, collectLK, collectDK, collectLive, ZONES, zonesOf } from './sources.js';
 import { collectEntsoe, collectForecast, collectItaly, checkEntsoe } from './entsoe.js';
 import { OFF } from '../public/js/off.js';
@@ -29,7 +29,7 @@ import { capacityOf } from '../public/js/capacity.js';
 import { network } from '../public/js/network.js';
 
 const CACHE_SECONDS = 300;
-const EDITION = 27; // raise it when figures are corrected, so that no answer stored before that is served again
+const EDITION = 28; // raise it when figures are corrected, so that no answer stored before that is served again
 const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), {
   status,
   headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', ...extra },
@@ -66,7 +66,7 @@ async function dailyOf(zone, country, params, env, origin) {
   if (!files.length || files.some((f) => !f)) return { status: 404, error: 'No daily figures for this zone or country yet' };
   const day = (k, none) => (params.has(k) ? Math.floor(dayOf(params.get(k))) : none), from = day('from', -Infinity), to = day('to', Infinity);
   if (!(to > from)) return { status: 400, error: 'from and to must be days such as 2026-12-01' };
-  const d = joinDays(files, from, to), name = (k) => new Date(k * 864e5).toISOString().slice(0, 10), round = (v) => v.map((x) => (x == null ? null : Math.round(x * 10) / 10)), members = country && c.whole ? c.zones : zs;
+  const d = joinDays(files, from, to), name = (k) => new Date(k * 864e5).toISOString().slice(0, 10), round = (v) => v.map((x) => (x == null ? null : Math.round(x * 10) / 10)), members = country && c.whole && !cov.zones[id] ? c.zones : zs;
   return { zone: zone || null, country: zone ? zone.split('-')[0].replace(/\d+$/, '') : country, name: zone ? cov.zones[zone].name : c.name, ...(country && zs.length > 1 && { aggregated: true, zones: zs }), unit: 'MW', resolution: 'P1D', source: (Object.keys(d.series).length && sourceOf(cov, members, false)) || sourceOf(cov, members, true),
     note: 'Average MW over each calendar day, in local time.', t: d.t.map(name), series: Object.fromEntries(Object.entries(d.series).map(([f, v]) => [f, round(v)])), load: d.load.t.length ? { resolution: 'P1D', unit: 'MW', source: sourceOf(cov, members, true), t: d.load.t.map(name), mw: round(d.load.mw) } : null };
 }

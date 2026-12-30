@@ -303,6 +303,11 @@
    "url": "https://epsis.kpx.or.kr/epsisnew/selectEkgeEpsMepRealChart.do?menuId=030300",
    "licence": "No licence stated"
   },
+  "entsoe_it": {
+   "name": "ENTSO-E",
+   "url": "https://transparency.entsoe.eu/",
+   "licence": "No licence stated"
+  },
   "entsoe": {
    "name": "ENTSO-E",
    "url": "https://transparency.entsoe.eu/",
@@ -1560,9 +1565,14 @@
    "op": "NORD",
    "data": [
     [
+     "Generation by fuel",
+     "15 min",
+     "entsoe_it"
+    ],
+    [
      "Load",
      "15 min",
-     "terna"
+     "entsoe_it"
     ]
    ]
   },
@@ -1571,9 +1581,14 @@
    "op": "CNOR",
    "data": [
     [
+     "Generation by fuel",
+     "15 min",
+     "entsoe_it"
+    ],
+    [
      "Load",
      "15 min",
-     "terna"
+     "entsoe_it"
     ]
    ]
   },
@@ -1582,9 +1597,14 @@
    "op": "CSUD",
    "data": [
     [
+     "Generation by fuel",
+     "15 min",
+     "entsoe_it"
+    ],
+    [
      "Load",
      "15 min",
-     "terna"
+     "entsoe_it"
     ]
    ]
   },
@@ -1593,9 +1613,14 @@
    "op": "SUD",
    "data": [
     [
+     "Generation by fuel",
+     "15 min",
+     "entsoe_it"
+    ],
+    [
      "Load",
      "15 min",
-     "terna"
+     "entsoe_it"
     ]
    ]
   },
@@ -1604,9 +1629,14 @@
    "op": "CALA",
    "data": [
     [
+     "Generation by fuel",
+     "15 min",
+     "entsoe_it"
+    ],
+    [
      "Load",
      "15 min",
-     "terna"
+     "entsoe_it"
     ]
    ]
   },
@@ -1615,9 +1645,14 @@
    "op": "SICI",
    "data": [
     [
+     "Generation by fuel",
+     "15 min",
+     "entsoe_it"
+    ],
+    [
      "Load",
      "15 min",
-     "terna"
+     "entsoe_it"
     ]
    ]
   },
@@ -1626,9 +1661,14 @@
    "op": "SARD",
    "data": [
     [
+     "Generation by fuel",
+     "15 min",
+     "entsoe_it"
+    ],
+    [
      "Load",
      "15 min",
-     "terna"
+     "entsoe_it"
     ]
    ]
   },

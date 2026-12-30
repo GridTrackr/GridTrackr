@@ -8,8 +8,8 @@
 import { REGIONS as AU_REGIONS, collect as auCollect, regionRows as auRows } from './aemo.js';
 import { FUELS, HOUR, iso, getJson, getRaw, fetchOk, build, localDay, localMs } from './common.js';
 import { liveOf, perHour, LIVE_FOR } from './live.js';
-import { withNewest, loadForecast } from './entsoe.js';
-import { nordic, statnett, sweden, SETTLED, ee, lv, pl, cz, hu, si, bg, it, itZone, IT_ZONES, rs, me, pt, es, sk, uy, cy, pe, stored, fo } from './europe.js';
+import { withNewest, loadForecast, italianZone } from './entsoe.js';
+import { nordic, statnett, sweden, SETTLED, ee, lv, pl, cz, hu, si, bg, it, IT_ZONES, rs, me, pt, es, sk, uy, cy, pe, stored, fo } from './europe.js';
 import { india, mn, lk, kr, th } from './asia.js';
 import { cr, bo, gt, bb, ca, dominican, MX } from './america.js';
 import { ng } from './africa.js';
@@ -742,8 +742,8 @@ const ALL = {
   CZ: { country: 'CZ', name: 'Czech Republic', fn: cz },
   HU: { country: 'HU', name: 'Hungary', fn: hu },
   SI: { country: 'SI', name: 'Slovenia', fn: si },
-  IT: { country: 'IT', name: 'Italy', fn: it, within: true }, // the whole country; its seven market zones have load only
-  ...Object.fromEntries(Object.entries(IT_ZONES).map(([name, id]) => [`IT-${id}`, { country: 'IT', name: `${name} Italy`.replace(/^(Calabria|Sicily|Sardinia) Italy$/, '$1'), fn: itZone, arg: id }])),
+  IT: { country: 'IT', name: 'Italy', fn: it, within: true }, // the whole country, from Terna; its seven market zones are what Terna sends to ENTSO-E
+  ...Object.fromEntries(Object.entries(IT_ZONES).map(([name, id]) => [`IT-${id}`, { country: 'IT', name: `${name} Italy`.replace(/^(Calabria|Sicily|Sardinia) Italy$/, '$1'), fn: italianZone, arg: id }])),
   RS: { country: 'RS', name: 'Serbia', fn: rs },
   ME: { country: 'ME', name: 'Montenegro', fn: me },
   PT: { country: 'PT', name: 'Portugal (mainland)', fn: pt },

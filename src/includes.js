@@ -2,6 +2,7 @@
 // basis: is generation net (what leaves the plant) or gross (with what the plant uses itself)? null: not confirmed. entsoe: ours against ENTSO-E's own hours, 28-29 December 2026 (NO, SE, BE 27 December).
 const ALL = 'Everything fed into the grid, imports included.';
 const P = (generation, load = null, basis = null, entsoe) => ({ generation, load, basis, entsoe });
+const ITALIAN = P('All net generation of the market zone, as Terna sends it to ENTSO-E. The power producers use on site is not included. Other is plants Terna does not name by type: beside its totals for Italy, mostly small thermal and hydro plants.', 'Total load of the market zone, without the power producers use on site. The seven zones add up to mw_without_own_use of Italy.', 'net', 'The same figures.');
 const PLACES = {
   /* Europe */
   DE: P('Power fed into the public grid. What factories and roofs use on site is not included.', 'Grid load (Netzlast), as the grid operators report it.', 'net', 'Load the same.'),
@@ -29,13 +30,13 @@ const PLACES = {
   RO: P('All plants Transelectrica measures.', 'Consumption.', 'probably gross', 'Load within 1%, generation 5% above. Nuclear is about 9% above, which points to gross figures.'),
   GR: P('Plants on the transmission grid, plus small renewable and combined heat and power plants on local grids.', 'Load on the transmission grid plus what small local plants supply. Pumping is not included.', null, 'Load 2% and generation 3% above, as small local plants are included here.'),
   IT: P('All net generation, with the power producers use on site ("other").', 'mw is the total load, with the power producers use on site. mw_without_own_use is the load without it.', 'net', "Load 12% and generation 16% above, as on-site use is included here. mw_without_own_use is the same as ENTSO-E's load."),
-  'IT-NORD': P(null, 'Total load of the market zone, as Terna reports it.'),
-  'IT-CNOR': P(null, 'Total load of the market zone, as Terna reports it.'),
-  'IT-CSUD': P(null, 'Total load of the market zone, as Terna reports it.'),
-  'IT-SUD': P(null, 'Total load of the market zone, as Terna reports it.'),
-  'IT-CALA': P(null, 'Total load of the market zone, as Terna reports it.'),
-  'IT-SICI': P(null, 'Total load of the market zone, as Terna reports it.'),
-  'IT-SARD': P(null, 'Total load of the market zone, as Terna reports it.'),
+  'IT-NORD': ITALIAN,
+  'IT-CNOR': ITALIAN,
+  'IT-CSUD': ITALIAN,
+  'IT-SUD': ITALIAN,
+  'IT-CALA': ITALIAN,
+  'IT-SICI': ITALIAN,
+  'IT-SARD': { ...ITALIAN, generation: `${ITALIAN.generation} Gas is what ENTSO-E calls gas made from coal: there is no natural gas among the figures.` },
   CY: P('All plants. Solar and other on the distribution grid are estimated by TSOC.', 'Total demand.'),
   AL: P("By month, from Eurostat: net generation of all producers. Coal includes gas made from coal.", 'Generation plus net imports, less pumping; grid losses are included.', 'net'),
   ES: P('Power fed into the grid of mainland Spain. Solar includes solar thermal; other is cogeneration and waste. Gas includes the Aboño plant, which also burns gas from steelworks. The Canaries, Balearics, Ceuta and Melilla are not included.', 'Demand of mainland Spain. Solar power used on site is taken off.', null, 'Load within 1%.'),
