@@ -36,7 +36,7 @@ const PLACES = {
   'IT-SUD': ITALIAN,
   'IT-CALA': ITALIAN,
   'IT-SICI': ITALIAN,
-  'IT-SARD': { ...ITALIAN, generation: `${ITALIAN.generation} Gas is what ENTSO-E calls gas made from coal: there is no natural gas among the figures.` },
+  'IT-SARD': { ...ITALIAN, generation: `${ITALIAN.generation} Gas is what ENTSO-E calls gas made from coal: natural gas and waste, sent for some hours in January and February 2025, are left out as wrong.` },
   CY: P('All plants. Solar and other on the distribution grid are estimated by TSOC.', 'Total demand.'),
   AL: P("By month, from Eurostat: net generation of all producers. Coal includes gas made from coal.", 'Generation plus net imports, less pumping; grid losses are included.', 'net'),
   ES: P('Power fed into the grid of mainland Spain. Solar includes solar thermal; other is cogeneration and waste. Gas includes the Aboño plant, which also burns gas from steelworks. The Canaries, Balearics, Ceuta and Melilla are not included.', 'Demand of mainland Spain. Solar power used on site is taken off.', null, 'Load within 1%.'),

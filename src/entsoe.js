@@ -179,6 +179,25 @@ export async function collectItaly(env) {
   }
   await env.GT.put('itz', JSON.stringify(state));
 }
+// Types that cannot be there: from 31 October 2024 to 3 February 2025 some zones were sent others' plants as well, such as 1,000 MW of natural gas in Sardinia, which has none, and 3,000 MW of oil in the centre-north.
+const STRAY = { CNOR: ['B05', 'B06'], CALA: ['B05', 'B06'], SICI: ['B05', 'B17'], SARD: ['B04', 'B17'] };
+// A type that stands still is often left out, solar at night too. That is zero where the type is never more than a hundredth of the zone's peak, or for less than a day
+// between values near zero; any other gap stays one. rows: [ms, type, MW] on one time step.
+export function fillZeros(rows, step) {
+  const times = [...new Set(rows.map((r) => r[0]))].sort((a, b) => a - b), types = {}, sum = new Map(), out = [];
+  for (const [ms, type, mw] of rows) { (types[type] ||= new Map()).set(ms, mw); sum.set(ms, (sum.get(ms) || 0) + mw); }
+  const peak = Math.max(...sum.values());
+  for (const [type, m] of Object.entries(types)) {
+    const top = Math.max(...m.values()), low = (ms) => ms === undefined || m.get(ms) <= top / (type === 'B16' ? 4 : 20); // solar can be well above zero an hour before it is left out
+    for (let i = 0; i < times.length; i++) {
+      if (m.has(times[i])) continue;
+      let k = i; while (k < times.length && !m.has(times[k])) k++;
+      if (top <= peak / 100 || ((k - i) * step < 20 * HOUR && low(times[i - 1]) && low(times[k]))) for (let j = i; j < k; j++) out.push([times[j], type, 0]);
+      i = k;
+    }
+  }
+  return [...rows, ...out];
+}
 export async function italianZone({ since, until }, env, zone) {
   if (!env?.GT) throw Object.assign(new Error('European data store not set up yet'), { status: 503 });
   const names = []; for (let ms = since; ms < until; ms = monthStart(ms, 1)) names.push(monthOf(ms));
@@ -187,13 +206,15 @@ export async function italianZone({ since, until }, env, zone) {
   (await Promise.all(names.map((m) => env.GT.get(`itz:${zone}:${m}`, 'json')))).forEach((month, k) => {
     const start = Date.parse(`${names[k]}-01T00:00Z`), every = (month?.step || SLOT) / SLOT;
     let any = false;
-    for (const [type, v] of Object.entries(month?.v || {})) for (let i = 0; i < v.length; i += every) {
+    const { B15: twin, ...types } = month?.v || {};
+    if (twin) types.B25 = Array.from({ length: Math.max(twin.length, types.B25?.length || 0) }, (_, i) => types.B25?.[i] ?? twin[i] ?? null); // until July 2025 the batteries came twice, as "other renewable" too
+    for (const [type, v] of Object.entries(types)) for (let i = 0; i < v.length && !STRAY[zone]?.includes(type); i += every) {
       const ms = start + i * SLOT;
       if (v[i] !== null && ms >= since && ms < until && !(type === 'load' && ms >= whole)) { any = true; (type === 'load' ? use : gen).push([ms, type, v[i]]); }
     }
     if (any) step = Math.max(step, month.step);
   });
-  const z = gen.length ? tidy(gen, use, fuelOf, until < Date.now() - 3 * DAY) : { series: {} }, rows = Object.entries(z.series).flatMap(([f, v]) => v.map((x, i) => [z.from + i * z.step, f, x]));
+  const z = gen.length ? tidy(fillZeros(gen, step), use, fuelOf, until < Date.now() - 3 * DAY) : { series: {} }, rows = Object.entries(z.series).flatMap(([f, v]) => v.map((x, i) => [z.from + i * z.step, f, x]));
   const out = build(rows, { whole: true, resolution: NAME[step], source: { name: 'ENTSO-E', url: 'https://transparency.entsoe.eu/', licence: "ENTSO-E's terms", credit: 'Terna, ENTSO-E' },
     note: 'Net generation, as Terna sends it to ENTSO-E. The power that producers use on site is not included.', load: { rows: use.map(([ms, , mw]) => [ms, mw]), resolution: NAME[step], note: 'Total load, without the power that producers use on site.' } });
   return rows.length ? out : { ...out, t: out.load.t };
