@@ -208,7 +208,7 @@ export async function italianZone({ since, until }, env, zone) {
     let any = false;
     const { B15: twin, ...types } = month?.v || {};
     if (twin) types.B25 = Array.from({ length: Math.max(twin.length, types.B25?.length || 0) }, (_, i) => types.B25?.[i] ?? twin[i] ?? null); // until July 2025 the batteries came twice, as "other renewable" too
-    for (const [type, v] of Object.entries(types)) for (let i = 0; i < v.length && !STRAY[zone]?.includes(type); i += every) {
+    for (const [type, v] of Object.entries(types)) for (let i = 0; i < v.length && !STRAY[zone]?.includes(type) && !(type === 'B09' && zone !== 'CNOR'); i += every) { // geothermal is only in the centre-north, and sent as zero elsewhere for some months
       const ms = start + i * SLOT;
       if (v[i] !== null && ms >= since && ms < until && !(type === 'load' && ms >= whole)) { any = true; (type === 'load' ? use : gen).push([ms, type, v[i]]); }
     }

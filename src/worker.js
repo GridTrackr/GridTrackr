@@ -29,7 +29,7 @@ import { capacityOf } from '../public/js/capacity.js';
 import { network } from '../public/js/network.js';
 
 const CACHE_SECONDS = 300;
-const EDITION = 29; // raise it when figures are corrected, so that no answer stored before that is served again
+const EDITION = 30; // raise it when figures are corrected, so that no answer stored before that is served again
 const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), {
   status,
   headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', ...extra },
