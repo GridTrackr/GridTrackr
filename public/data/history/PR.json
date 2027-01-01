@@ -1,1 +1,1 @@
-{"first":"2026-12-29","series":{"biomass":[4,3],"coal":[367,354],"gas":[613,609],"hydro":[2,2],"oil":[919,892],"solar":[26,18],"wind":[23,10]},"load":[null,null]}
+{"first":"2026-12-29","series":{"biomass":[4,3,2],"coal":[367,354,390],"gas":[613,609,659],"hydro":[2,2,2],"oil":[919,892,811],"solar":[26,18,19],"wind":[23,10,8]},"load":[null,null,null]}
